@@ -1,6 +1,9 @@
 > [!WARNING]
 > **Versión de pruebas: úsala con datos de prueba y no como única copia de tus contraseñas.**
 
+> [!CAUTION]
+> **AVISO:** Bóveda es un proyecto personal en fase de pruebas. Se ofrece tal cual, sin ninguna garantía. Úsalo bajo tu propia responsabilidad: el autor no se hace responsable de pérdidas de datos, daños en el dispositivo ni de ningún otro problema derivado de su uso. Haz siempre copias de seguridad y no guardes todavía datos reales. Este aviso se suma a la ausencia de garantía que ya indica la licencia GPL-3.0.
+
 # Bóveda
 
 **Bóveda — firmware para LilyGO T-Deck Plus**
