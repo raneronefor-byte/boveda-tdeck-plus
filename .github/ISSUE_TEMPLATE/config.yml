@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Fallo de seguridad (en privado)
+    url: https://github.com/raneronefor-byte/boveda-tdeck-plus/security/advisories/new
+    about: Los fallos de seguridad no se cuentan en una incidencia pública. Avísalos aquí, en privado.

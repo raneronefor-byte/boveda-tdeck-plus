@@ -1,0 +1,54 @@
+name: Fallo
+description: Algo no funciona como debería en Bóveda.
+title: "[Fallo] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por probar Bóveda y avisar.
+
+        **No pegues nunca contraseñas, notas, códigos de recuperación, respuestas de seguridad ni nada de tu
+        bóveda**, ni en el texto ni en capturas de pantalla. Prueba con datos inventados.
+
+        Si es un **fallo de seguridad**, no lo cuentes aquí: avísalo en privado (pestaña «Security» →
+        «Report a vulnerability»; mira [SECURITY.md](../blob/main/SECURITY.md)).
+  - type: input
+    id: version
+    attributes:
+      label: Versión y huella del firmware
+      description: Salen en Configuración → Diagnóstico (por ejemplo «v0.7.7 · huella 1a2b3c4d»).
+    validations:
+      required: true
+  - type: textarea
+    id: que_pasa
+    attributes:
+      label: Qué pasa
+      description: Qué hiciste, qué esperabas que pasara y qué pasó. Si se puede repetir, los pasos uno a uno.
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: Informe de «Probarlo todo»
+      description: |
+        En el T-Deck: Configuración → Diagnóstico → «Probarlo todo» (son unos minutos). Al terminar deja en la
+        microSD el archivo `/boveda_diagnostico/probarlo_todo_NNN.txt`: arrástralo aquí o pega su texto.
+        Si el T-Deck se reinició por un fallo, añade también el `fallo_NNN.txt` de esa carpeta.
+        Esos informes solo llevan los resultados de las pruebas, nunca tus datos; aun así, ábrelos y míralos
+        antes de subirlos.
+      placeholder: Arrastra aquí probarlo_todo_NNN.txt
+    validations:
+      required: true
+  - type: input
+    id: equipo
+    attributes:
+      label: Equipo
+      description: Modelo (Bóveda solo se ha probado en el LilyGO T-Deck Plus) y versión de M5Launcher, si la sabes.
+  - type: checkboxes
+    id: sin_datos
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: No he pegado contraseñas, notas, códigos ni respuestas de mi bóveda (tampoco en capturas).
+          required: true

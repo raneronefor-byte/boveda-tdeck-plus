@@ -1,0 +1,220 @@
+// prueba_cripto.cpp — Se ejecuta en la Raspberry Pi, NO en el T-Deck.
+// Ejecuta las MISMAS pruebas que Configuración → Diagnóstico (src/autoprueba.cpp), con
+// OpenSSL en lugar de mbedTLS (pruebas/mbedtls_pi/) y una carpeta temporal como
+// "tarjeta". Añade comprobaciones que solo tienen sentido aquí.
+// Uso: ./pruebas/prueba_cripto.sh
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <sys/random.h>
+#include <sys/stat.h>
+#include <openssl/core_names.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
+#include "../src/autoprueba.h"
+#include "../src/boveda.h"
+#include "../src/crypto.h"
+#include "../src/storage_seguro.h"
+
+// --- Lo que en el T-Deck pone crypto_esp.cpp / storage.cpp -------------------------
+bool trng_llenar(void *buf, size_t n)
+{
+    uint8_t *p = (uint8_t *)buf;
+    size_t hecho = 0;
+    while (hecho < n) {
+        ssize_t k = getrandom(p + hecho, n - hecho, 0);
+        if (k <= 0) return false;
+        hecho += (size_t)k;
+    }
+    return true;
+}
+
+uint32_t cripto_ms()
+{
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+}
+
+void ss_bloquear() {}
+void ss_desbloquear() {}
+
+// ------------------------------------------------------------------------------------
+static int g_fallos = 0, g_pruebas = 0;
+
+static void lista(const char *titulo, const Prueba *p, size_t n)
+{
+    printf("%s\n", titulo);
+    bool omitir = false;
+    for (size_t i = 0; i < n; i++) {
+        g_pruebas++;
+        if (omitir && !(p[i].flags & PR_SIEMPRE)) {
+            g_fallos++;
+            printf("  OMIT %s\n", p[i].nombre);
+            continue;
+        }
+        char d[128] = "";
+        uint32_t t0 = cripto_ms();
+        bool ok = p[i].fn(d, sizeof(d));
+        uint32_t t = cripto_ms() - t0;
+        if (!ok) {
+            g_fallos++;
+            if (p[i].flags & PR_CRITICA) omitir = true;
+        }
+        printf("  %s %-44s %s%s(%u ms)\n", ok ? "OK " : "MAL", p[i].nombre, d, d[0] ? "  " : "", t);
+    }
+}
+
+static void comprobar(const char *nombre, bool cond)
+{
+    g_pruebas++;
+    if (!cond) g_fallos++;
+    printf("  %s %s\n", cond ? "OK " : "MAL", nombre);
+}
+
+static bool existe_en_disco(const char *raiz, const char *ruta)
+{
+    char abs[512];
+    snprintf(abs, sizeof(abs), "%s%s", raiz, ruta);
+    struct stat st;
+    return stat(abs, &st) == 0;
+}
+
+// HKDF de OpenSSL (otra implementación) para compararlo con el nuestro.
+static bool hkdf_openssl(const uint8_t *sal, size_t ns, const uint8_t *ikm, size_t ni, const uint8_t *info,
+                         size_t nf, uint8_t *out, size_t L)
+{
+    EVP_KDF *kdf = EVP_KDF_fetch(nullptr, "HKDF", nullptr);
+    EVP_KDF_CTX *c = kdf ? EVP_KDF_CTX_new(kdf) : nullptr;
+    EVP_KDF_free(kdf);
+    char dig[] = "SHA256";
+    OSSL_PARAM p[5], *q = p;
+    *q++ = OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, dig, 0);
+    *q++ = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, (void *)ikm, ni);
+    if (ns) *q++ = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, (void *)sal, ns);
+    if (nf) *q++ = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, (void *)info, nf);
+    *q = OSSL_PARAM_construct_end();
+    bool ok = c && EVP_KDF_derive(c, out, L, p) == 1;
+    EVP_KDF_CTX_free(c);
+    return ok;
+}
+
+static void extras(const char *raiz)
+{
+    printf("Solo en la Pi\n");
+
+    // Nuestro HKDF (RFC 5869) == el de OpenSSL con entradas al azar de todos los tamaños.
+    bool iguales = true;
+    for (int i = 0; i < 300 && iguales; i++) {
+        uint8_t r[4], sal[80], ikm[80], info[80], a[255], b[255];
+        trng_llenar(r, sizeof(r));
+        size_t ns = r[0] % 81, ni = 1 + r[1] % 80, nf = r[2] % 81, L = 1 + r[3] % 255;
+        trng_llenar(sal, sizeof(sal));
+        trng_llenar(ikm, sizeof(ikm));
+        trng_llenar(info, sizeof(info));
+        iguales = hkdf_sha256_rfc5869(ns ? sal : nullptr, ns, ikm, ni, info, nf, a, L) &&
+                  hkdf_openssl(sal, ns, ikm, ni, info, nf, b, L) && memcmp(a, b, L) == 0;
+    }
+    comprobar("nuestro HKDF (RFC 5869) = HKDF de OpenSSL en 300 casos al azar", iguales);
+
+    // Rutas: nada fuera de /carpeta_segura.
+    comprobar("rutas válidas dentro de /carpeta_segura",
+              ss_ruta_valida("/carpeta_segura") && ss_ruta_valida("/carpeta_segura/a/b.bvd"));
+    comprobar("rutas fuera de /carpeta_segura rechazadas",
+              !ss_ruta_valida("/") && !ss_ruta_valida("/launcher.bin") && !ss_ruta_valida("carpeta_segura/x") &&
+              !ss_ruta_valida("/carpeta_seguraX") && !ss_ruta_valida("/carpeta_segura_mala/x") &&
+              !ss_ruta_valida("/carpeta_segura/../mapas") && !ss_ruta_valida("/carpeta_segura//x") &&
+              !ss_ruta_valida(nullptr));
+    comprobar("no escribe ni borra fuera de /carpeta_segura",
+              !ss_escribir_atomico("/fuera.txt", "x", 1, nullptr, nullptr, 0) && !existe_en_disco(raiz, "/fuera.txt") &&
+              !ss_borrar_arbol("/") && !ss_borrar_arbol("/carpeta_segura/..") && !ss_borrar("/mapas/x"));
+
+    // Contenedor: otra DEK, truncado, magia o longitud cambiadas -> rechazo.
+    uint8_t dek[CLAVE_TAM], otra[CLAVE_TAM], cifrado[200], claro[200];
+    const char *txt = "datos falsos de prueba";
+    size_t n = strlen(txt), nc = 0, tam = cont_tam(n);
+    uint8_t tipo = 0;
+    trng_llenar(dek, sizeof(dek));
+    trng_llenar(otra, sizeof(otra));
+    bool ok = cont_cifrar(dek, CONT_BASE_DATOS, txt, n, cifrado) &&
+              cont_descifrar(dek, cifrado, tam, &tipo, claro, &nc) && nc == n && memcmp(claro, txt, n) == 0 &&
+              tipo == CONT_BASE_DATOS;
+    comprobar("contenedor: cifra y descifra", ok);
+    comprobar("contenedor: otra DEK no descifra", !cont_descifrar(otra, cifrado, tam, nullptr, claro, &nc));
+    comprobar("contenedor: truncado se rechaza", !cont_descifrar(dek, cifrado, tam - 1, nullptr, claro, &nc));
+    cifrado[5] = CONT_INDICE;   // el tipo va en la AAD: cambiarlo se detecta
+    comprobar("contenedor: tipo cambiado se rechaza", !cont_descifrar(dek, cifrado, tam, nullptr, claro, &nc));
+    cifrado[5] = CONT_BASE_DATOS;
+    cifrado[0] = 'X';
+    comprobar("contenedor: magia cambiada se rechaza", !cont_descifrar(dek, cifrado, tam, nullptr, claro, &nc));
+    uint8_t dos[200];
+    ok = cont_cifrar(dek, CONT_BASE_DATOS, txt, n, cifrado) && cont_cifrar(dek, CONT_BASE_DATOS, txt, n, dos) &&
+         memcmp(cifrado + 8, dos + 8, SAL_TAM + NONCE_TAM) != 0 && memcmp(cifrado + CONT_CAB, dos + CONT_CAB, n) != 0;
+    comprobar("contenedor: cada guardado lleva sal y nonce nuevos", ok);
+
+    // Cabecera: cambiar N en el archivo (aunque se rehaga la suma) impide abrir;
+    // otra DEK no valida el HMAC de la cabecera.
+    CabeceraClaves c, c2;
+    uint8_t k[CLAVE_TAM], dek2[CLAVE_TAM], bytes[CAB_TAM];
+    const char *pwd = "frase de prueba para la cabecera";
+    ok = cab_nueva(&c, 2000) && cab_derivar(c, c.sal_m, pwd, strlen(pwd), k) && cab_envolver_maestra(&c, k, dek) &&
+         cab_serializar(&c, dek, bytes) && cab_desde_bytes(bytes, CAB_TAM, &c2) &&
+         cab_abrir(c2, k, dek2) == CLAVE_OK && memcmp(dek, dek2, CLAVE_TAM) == 0 && cab_comprobar_hmac(c2, dek) &&
+         !cab_comprobar_hmac(c2, otra);
+    comprobar("cabecera: ida y vuelta, HMAC solo con su DEK", ok);
+    bytes[8] ^= 0x01;   // N (docs/FORMATO.md: posición 8)
+    comprobar("cabecera: un byte cambiado rompe la suma", !cab_desde_bytes(bytes, CAB_TAM, &c2));
+    sha256(bytes, 872, bytes + 872);   // rehacer la suma (posición 872)
+    ok = cab_desde_bytes(bytes, CAB_TAM, &c2) && c2.iteraciones == 2001 && cab_abrir(c2, k, dek2) == CLAVE_MAL &&
+         !cab_comprobar_hmac(c2, dek);
+    comprobar("cabecera: N cambiado (con la suma rehecha) no abre", ok);
+    comprobar("cabecera: tamaño equivocado se rechaza", !cab_desde_bytes(bytes, CAB_TAM - 1, &c2));
+
+    // Escritura atómica: si la verificación falla, lo anterior sigue intacto y no queda .tmp.
+    ss_crear_carpeta("/carpeta_segura/x");
+    ok = ss_escribir_atomico("/carpeta_segura/x/a.bin", "uno", 3, nullptr, nullptr, 2);
+    auto nunca = [](const uint8_t *, size_t, void *) { return false; };
+    ok = ok && !ss_escribir_atomico("/carpeta_segura/x/a.bin", "dos", 3, nunca, nullptr, 2);
+    size_t m = 0;
+    uint8_t *leido = ss_leer("/carpeta_segura/x/a.bin", &m, 100);
+    ok = ok && leido && m == 3 && memcmp(leido, "uno", 3) == 0 && !ss_existe("/carpeta_segura/x/a.bin.tmp");
+    free(leido);
+    comprobar("escritura atómica: si no verifica, nada cambia", ok);
+    // Rotación con 2 copias tras 4 guardados: archivo = 4, copias = 3 y 2.
+    const char *v[4] = {"v1", "v2", "v3", "v4"};
+    ok = true;
+    for (int i = 0; i < 4; i++) ok = ok && ss_escribir_atomico("/carpeta_segura/x/b.bin", v[i], 2, nullptr, nullptr, 2);
+    char r1[SS_RUTA_MAX], r2[SS_RUTA_MAX], r3[SS_RUTA_MAX];
+    ss_ruta_copia("/carpeta_segura/x/b.bin", 1, r1, sizeof(r1));
+    ss_ruta_copia("/carpeta_segura/x/b.bin", 2, r2, sizeof(r2));
+    ss_ruta_copia("/carpeta_segura/x/b.bin", 3, r3, sizeof(r3));
+    uint8_t *a0 = ss_leer("/carpeta_segura/x/b.bin", &m, 10), *a1 = ss_leer(r1, &m, 10), *a2 = ss_leer(r2, &m, 10);
+    ok = ok && a0 && a1 && a2 && !memcmp(a0, "v4", 2) && !memcmp(a1, "v3", 2) && !memcmp(a2, "v2", 2) && !ss_existe(r3) &&
+         strcmp(r1, "/carpeta_segura/x/backup/b.bin.1") == 0;
+    free(a0);
+    free(a1);
+    free(a2);
+    comprobar("copias rotativas: .1 la más reciente", ok);
+    comprobar("borrar una carpeta entera", ss_borrar_arbol("/carpeta_segura/x") && !ss_existe("/carpeta_segura/x"));
+    ss_borrar_carpeta_vacia("/carpeta_segura");
+    comprobar("la \"tarjeta\" queda como estaba", !existe_en_disco(raiz, "/carpeta_segura"));
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Uso: prueba_cripto <carpeta temporal>\n");
+        return 2;
+    }
+    if (!ss_fijar_raiz(argv[1])) {
+        printf("La carpeta temporal tiene una ruta demasiado larga: %s\n", argv[1]);
+        return 2;
+    }
+    lista("Pruebas de cifrado (las mismas que en Diagnóstico)", PRUEBAS_CIFRADO, N_PRUEBAS_CIFRADO);
+    lista("Velocidad de PBKDF2 (en la Pi; en el T-Deck será más lento)", PRUEBAS_PBKDF2, N_PRUEBAS_PBKDF2);
+    lista("Bóveda de prueba (la \"tarjeta\" es una carpeta temporal)", PRUEBAS_BOVEDA, N_PRUEBAS_BOVEDA);
+    extras(argv[1]);
+    printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
+    return g_fallos ? 1 : 0;
+}

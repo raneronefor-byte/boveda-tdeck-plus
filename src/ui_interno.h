@@ -1,0 +1,258 @@
+// ui_interno.h — Piezas comunes de la interfaz, compartidas entre ui.cpp y las
+// pantallas que viven en otros archivos (ui_cripto.cpp, ui_auth.cpp y las de las fases
+// siguientes).
+// Regla de accesibilidad: todo texto usa los papeles T_PEQ/T_NORMAL/
+// T_CAMPO y va en columnas con scroll (cuerpo()); todo campo de texto, con crear_campo().
+#pragma once
+#include <lvgl.h>
+#include "ajustes.h"
+
+// Colores
+#define C_FONDO      lv_color_hex(0x0E1217)
+#define C_TARJETA    lv_color_hex(0x1B222C)
+#define C_TARJETA_F  lv_color_hex(0x283445)
+#define C_TEXTO      lv_color_hex(0xECEFF4)
+#define C_TEXTO2     lv_color_hex(0x8A96A8)
+#define C_AMBAR      lv_color_hex(0xFFB300)
+#define C_TURQUESA   lv_color_hex(0x26C6DA)
+#define C_GRIS_AZUL  lv_color_hex(0x90A4AE)
+#define C_VIOLETA    lv_color_hex(0xB388FF)
+#define C_VERDE      lv_color_hex(0x66BB6A)
+#define C_ROJO       lv_color_hex(0xEF5350)
+
+// Tamaño de letra (Accesibilidad): cada texto tiene un papel; su fuente depende del
+// ajuste "normal" o "grande".
+enum RolTexto : uint8_t { T_PEQ, T_NORMAL, T_CAMPO };
+const lv_font_t *fuente(RolTexto r);
+lv_coord_t alto_fila();
+
+// Pantallas. Las nuevas se añaden al final (el número se guarda en el registro de fallos).
+enum PantallaId : uint8_t {
+    P_INICIO = 0, P_NOTAS, P_CLAVES, P_AJUSTES, P_USB, P_TECLADO, P_INFO,
+    P_ARRANQUE, P_DIAG, P_DIAG_TECLAS, P_DIAG_REINICIO, P_ACCESIBILIDAD,
+    P_DIAG_CIFRADO, P_DIAG_PBKDF2, P_DIAG_BOVEDA,
+    P_UTILIDADES,
+    // Acceso (Fase 3, ui_auth.cpp): se ven SIN haber entrado (pantalla_publica()).
+    P_SIN_SD, P_CABECERA_MAL, P_BIENVENIDA, P_ASIS_CONTRASENA, P_ASIS_PREGUNTAS,
+    P_ASIS_COACCION, P_ESPERA, P_ASIS_CODIGO, P_ASIS_CONFIRMAR, P_LOGIN, P_RECUPERAR,
+    P_NUEVA_CONTRASENA, P_PREGUNTA, P_VINCULAR, P_REPARAR,
+    // Notas y Contraseñas (Fase 4, ui_bd.cpp): P_NOTAS y P_CLAVES son las listas.
+    P_NOTA, P_WEB, P_CUENTA,
+    // Diagnóstico (ui_cripto.cpp): pruebas de la Fase 4 y «Probarlo todo».
+    P_DIAG_FASE4, P_DIAG_TODO,
+    // Diagnóstico: pruebas de la memoria (v0.4.3).
+    P_DIAG_MEMORIA,
+    // Utilidades (Fase 5, ui_util.cpp). P_UTILIDADES (arriba) es su lista.
+    P_UT_CALC, P_UT_CAL, P_UT_DIA, P_UT_GPS, P_UT_LUGAR, P_UT_GEN, P_UT_TOTP, P_UT_TOTP_ED,
+    P_UT_CRONO, P_UT_SOL, P_UT_EQUIPO, P_UT_LINTERNA, P_UT_AZAR,
+    // Diagnóstico: pruebas de las Utilidades (Fase 5).
+    P_DIAG_UTIL,
+    // Configuración completa (Fase 6, ui_ajustes.cpp): Wi-Fi, hora, tiempo y seguridad.
+    P_AJ_WIFI, P_AJ_BUSCAR, P_AJ_RED, P_AJ_HORA, P_AJ_ZONA, P_AJ_FECHA, P_AJ_TIEMPO,
+    P_AJ_TIEMPO_LUGAR, P_AJ_SEGURIDAD, P_AJ_COMPROBAR, P_AJ_CONTRASENA, P_AJ_PREGUNTAS,
+    P_AJ_COACCION, P_AJ_CODIGO, P_AJ_CODIGO_OK,
+    // Diagnóstico: pruebas del Wi-Fi, la hora y el tiempo (Fase 6).
+    P_DIAG_RED,
+    // Transferir (Fase 7, ui_transferir.cpp). P_USB (arriba) es su pantalla de entrada («Transferir»).
+    P_TR_WEB, P_AJ_CERT,
+    // Diagnóstico: pruebas de Transferir (Fase 7).
+    P_DIAG_WEB,
+    // Transferir → «Archivos guardados»: la lista y leer uno.
+    P_TR_ARCH, P_TR_VER,
+    // Diagnóstico: pruebas del teclado en pantalla.
+    P_DIAG_TP,
+    P_N
+};
+
+struct Pantalla {
+    lv_obj_t *scr = nullptr;
+    lv_group_t *grp = nullptr;
+    PantallaId padre = P_INICIO;
+    void (*al_mostrar)() = nullptr;
+    void (*al_ocultar)() = nullptr;
+    // Antes de salir hacia 'destino': false = no se sale (p. ej. "¿Guardar o descartar
+    // cambios?" en un editor con cambios sin guardar).
+    bool (*puede_salir)(PantallaId destino) = nullptr;
+};
+
+extern lv_style_t st_tarjeta, st_tarjeta_foco, st_fila_foco;
+
+Pantalla &nueva_pantalla(PantallaId id, PantallaId padre);
+Pantalla &pantalla(PantallaId id);
+const char *nombre_pantalla(PantallaId id);   // "Calculadora"… (para los registros y las pruebas)
+
+// Bus compartido con la SD (v0.5.2, ver volcar() en ui.cpp). Con el bus tomado: deja el reloj en
+// reposo como lo quiere la pantalla, sin nadie seleccionado. Lo usan el dibujo y su prueba.
+void ui_preparar_bus_pantalla();
+void ui_spi_pantalla(uint32_t *hz, uint8_t *modo);   // los ajustes del bus de la pantalla (TFT_eSPI)
+struct InfoBusPantalla {
+    uint32_t volcados;               // envíos de LVGL a la pantalla desde el arranque
+    uint32_t preparados;             // veces que se preparó el bus antes de dibujar
+    uint32_t volcados_al_preparar;   // cuántos envíos había al prepararlo la última vez
+};
+void ui_bus_info(InfoBusPantalla *i);
+PantallaId pantalla_actual();
+PantallaId pantalla_anterior();   // de dónde se vino a la actual
+// Cambia de pantalla. Sin la sesión abierta solo se ven las pantallas del acceso: cualquier
+// otra lleva a la de entrada (login, asistente…).
+void mostrar(PantallaId id);
+// Rehace todas las pantallas (en ui_loop, fuera de los eventos) y muestra 'destino'.
+void pedir_reconstruccion(PantallaId destino, int foco);
+// Cabecera con el botón Atrás (grande si así está en Accesibilidad) y el título.
+// Devuelve el botón: se añade al grupo al final, para que el foco empiece en el contenido.
+// 'titulo_out' (opcional) recibe la etiqueta del título, para cambiarlo después.
+lv_obj_t *cabecera(Pantalla &p, const char *icono, const char *titulo, lv_color_t color,
+                   lv_obj_t **titulo_out = nullptr);
+// Columna con scroll bajo la cabecera. (Al abrir el teclado en pantalla, se le añade sitio abajo para que el
+// campo pueda subir por encima del teclado; al cerrarlo, vuelve a como estaba.)
+lv_obj_t *cuerpo(Pantalla &p, bool con_campos);
+lv_obj_t *parrafo(lv_obj_t *padre, RolTexto rol, lv_color_t color, const char *txt);
+lv_obj_t *boton_texto(lv_obj_t *padre, lv_group_t *g, const char *texto, lv_event_cb_t cb, void *dato = nullptr);
+// TODOS los campos de texto se crean aquí: letra según el ajuste, ojo en
+// las contraseñas e icono del teclado en pantalla. 'max' = caracteres como mucho (0 = sin límite).
+// 'alto' > 0: campo de varias líneas de ese alto (Intro = salto de línea).
+lv_obj_t *crear_campo(lv_obj_t *padre, lv_group_t *g, bool contrasena, const char *ayuda, uint32_t max = 0,
+                      lv_coord_t alto = 0);
+// Borra de la RAM lo escrito en un campo (contraseñas, respuestas…) y lo deja vacío.
+void borrar_campo(lv_obj_t *ta);
+// Pone un texto en un campo; en los de contraseña, sin que se vea nunca en claro (LVGL
+// enseñaría el texto 1,5 s). Usar siempre esta, no lv_textarea_set_text.
+void poner_en_campo(lv_obj_t *ta, const char *txt);
+
+// --- Teclado en pantalla (ui_teclado_pantalla.cpp) ----------
+// El de LVGL (lv_keyboard) con los colores del tema, en la mitad de abajo de la pantalla; sustituye al botón «Ñ á».
+#define TP_ALTO   120              // la mitad de abajo (la pantalla tiene 240 de alto)
+#define TP_ARRIBA (240 - TP_ALTO)  // dónde empieza el teclado
+// Marcas en los objetos (LVGL deja 4 libres para el programa):
+#define FLAG_CAMPO      LV_OBJ_FLAG_USER_1   // campo hecho con crear_campo (la prueba lo comprueba)
+#define FLAG_CONTRASENA LV_OBJ_FLAG_USER_2   // campo de contraseña: el teclado va sin «burbuja»
+#define FLAG_ICONO_TP   LV_OBJ_FLAG_USER_3   // el icono de teclado de un campo
+enum CapaTp : uint8_t { TP_MIN, TP_MAY, TP_SIM, TP_ENE, TP_CAPAS };   // minúsculas, mayúsculas, 1#, «ñá»
+void tp_crear();                                            // una vez, en la capa de encima
+void tp_preparar_campo(lv_obj_t *fila, lv_obj_t *ta, bool contrasena);   // desde crear_campo
+void tp_abrir(lv_obj_t *ta);                                // (el icono; también sigue al foco)
+void tp_cerrar();                                           // lo escrito se queda
+bool tp_abierto();
+lv_obj_t *tp_destino();                                     // el campo en el que escribe (o nullptr)
+void tp_loop(lv_obj_t *foco_texto);                         // sigue al foco, Bloq Mayús y toques fuera
+// Atrás, Salir (Alt+C), deslizar hacia abajo… con el teclado abierto: lo cierran. true = ya está atendida
+// (la pulsación larga de la bola lo cierra y además va al menú: false).
+bool tp_atender(uint8_t accion);
+// Para las pruebas (autoprueba_tp.cpp)
+lv_obj_t *tp_teclado();                                     // el lv_keyboard
+bool tp_pulsar(uint16_t id);                                // lo mismo que tocar esa tecla
+uint8_t tp_capa();
+void tp_poner_capa(uint8_t capa);
+void tp_sincronizar_mayus();                                // la capa sigue al Bloq Mayús
+bool tp_toque_cierra(lv_point_t p);                         // ¿tocar ahí lo cierra?
+const lv_font_t *tp_fuente_tecla(const char *txt, bool burbuja, lv_coord_t ancho);   // ancho: el de la tecla
+lv_obj_t *tp_icono_de(lv_obj_t *ta);                        // el icono de un campo (o nullptr)
+
+// Pantallas de Diagnóstico de la Fase 2 (ui_cripto.cpp)
+void crear_pantallas_cripto();
+void ui_cripto_loop();   // avanza las pruebas en marcha (se llama en cada vuelta de ui_loop)
+
+// Acceso a la bóveda, Fase 3 (ui_auth.cpp)
+void crear_pantallas_auth();
+void ui_auth_loop();                    // trabajos en marcha, esperas y bloqueo automático
+PantallaId ui_auth_entrada();           // tras el arranque: asistente, login, pregunta…
+PantallaId ui_auth_raiz();              // la pantalla de entrada actual (sin leer la SD)
+bool pantalla_publica(PantallaId id);   // se puede ver sin haber entrado
+void ui_auth_bloquear(const char *motivo);   // borra la DEK y vuelve al login (5.7)
+bool ui_auth_bloqueo_pendiente();            // se pidió bloquear y aún no se ha hecho (espera a guardados)
+
+// Notas y Contraseñas, Fase 4 (ui_bd.cpp)
+void crear_pantallas_bd();
+void ui_bd_loop();                   // trabajos (cargar, guardar), búsqueda y avisos
+void ui_bd_abrir();                  // tras entrar: lee la base de datos de la tarjeta
+void ui_bd_cerrar();                 // al bloquear: todo fuera de la RAM
+bool ui_bd_listo_para_bloquear();    // false mientras guarda (también lo que se editaba)
+
+// Utilidades, Fase 5 (ui_util.cpp)
+void crear_pantallas_util();
+void ui_util_loop();                 // relojes, avisos del temporizador, altavoz, refrescos
+bool ui_util_listo_para_bloquear();  // false mientras guarda lo que se escribía en una utilidad
+void ui_util_cerrar();               // al bloquear: lo de las utilidades fuera de la RAM
+bool ui_prueba_avisos(char *d, size_t n);   // (ui.cpp) tocar los avisos Mayús/Alt/Sym los fija y los quita
+// «Sugerir contraseña» del editor de contraseñas (ui_bd.cpp): el panel del generador de Utilidades dentro de
+// la pantalla del editor, en el contenedor 'c'. «Usar esta» llama a 'usar' con la contraseña.
+void ui_util_sugerir_crear(Pantalla &p, lv_obj_t *c, void (*usar)(const char *clave));
+bool ui_util_sugerir_abrir();        // pinta las opciones, genera una y pone el foco en «Usar esta»
+void ui_util_sugerir_cerrar();       // borra lo generado
+const char *ui_util_sugerir_clave(); // (pruebas) lo que hay en su campo
+lv_obj_t *ui_util_sugerir_boton_usar();
+
+// Configuración completa, Fase 6 (ui_ajustes.cpp)
+#include "net.h"
+void crear_pantallas_ajustes();
+void ui_ajustes_loop();                  // trabajos de Seguridad, resultados del Wi-Fi, refrescos
+void ui_ajustes_cerrar();                // al bloquear: apaga el Wi-Fi y borra lo de estas pantallas
+bool ui_ajustes_listo_para_bloquear();   // false mientras guarda algo de la bóveda o la cabecera
+void ui_ajustes_inicio_visto();          // se ve la pantalla principal: ¿toca actualizar el tiempo?
+// El tiempo para la pantalla principal (icono, grados y una línea: «Nubes · 18:30» o por qué no hay).
+struct TiempoInicio {
+    bool hay;
+    IconoTiempo ico;
+    int grados;
+    char linea[64];   // (cabe entero lo más largo: nunca se corta a medio carácter)
+};
+void ui_ajustes_tiempo(TiempoInicio *t);
+const char *ui_ajustes_sin_hora();       // qué se espera para tener hora (según el origen elegido)
+
+// Lo que ui_bd.cpp da a las Utilidades: la misma base de datos y el mismo guardado cifrado.
+struct BaseDatos;
+BaseDatos *ui_bd_datos();            // nullptr si no está lista (cerrada, abriéndose o dañada)
+const char *ui_bd_por_que_no();      // por qué no está lista, para enseñarlo
+bool ui_bd_ocupada();                // guardando o abriendo
+uint32_t ui_bd_ahora();              // hora Unix si es válida (0 si no)
+// Guarda con un cambio ya hecho en la RAM; si no se puede, 'deshacer' lo quita. 'listo' avisa al
+// terminar. false si no se puede empezar (entonces quien llama deshace su cambio).
+bool ui_bd_guardar_util(void (*deshacer)(), void (*listo)(bool ok));
+// Transferir (Fase 7): la DEK y la carpeta de la bóveda en uso (en Diagnóstico, las de la bóveda de prueba).
+// Los archivos subidos van en <carpeta>/archivos/. nullptr si no hay sesión.
+const uint8_t *ui_bd_dek();
+const char *ui_bd_carpeta();
+// Editor de una contraseña nueva con 'clave' ya puesta (generador); Atrás vuelve a 'volver'.
+bool ui_bd_nueva_cuenta_con_clave(const char *clave, PantallaId volver);
+// Bóveda de prueba de Diagnóstico (las mismas piezas que las pruebas de la Fase 4).
+bool ui_bd_prueba_preparar(char *d, size_t n);
+bool ui_bd_prueba_esperar(char *d, size_t n);
+bool ui_bd_prueba_recargar(char *d, size_t n);
+bool ui_bd_prueba_devolver(char *d, size_t n);
+bool ui_bd_en_prueba();
+bool ui_bd_prueba_campo_clave_es(const char *clave);
+void ui_bd_paso();   // lanza y recoge los guardados pendientes (para las pruebas que no pasan por ui_loop)
+bool ui_bd_prueba_archivo_tiene(const char *claro, bool *tiene);   // ¿se lee 'claro' sin cifrar en la tarjeta?
+void ui_bd_prueba_cerrar_editor();
+
+// Transferir, Fase 7 (ui_transferir.cpp): la parte web.
+void crear_pantallas_transferir();
+void ui_transferir_loop();                 // peticiones del navegador, encender/apagar, tiempos y pantalla
+bool ui_transferir_activo();               // encendido (o encendiéndose o apagándose)
+void ui_transferir_al_bloquear();          // 5.7: la sesión web se cierra al momento y se pide apagar
+bool ui_transferir_listo_para_bloquear();  // pide apagar; true cuando ya está apagado del todo
+void ui_transferir_cerrar();               // al bloquear: lo de Transferir fuera de la RAM
+// Para las pruebas de Diagnóstico (autoprueba_web_equipo.cpp): bóveda de prueba de ui_bd.cpp y contador de
+// fallos de prueba (el de la NVS no se toca; pasado el límite, se para pero no se bloquea).
+bool ui_transferir_prueba_encender(char *d, size_t n, bool https);   // con el modo que elige la prueba
+bool ui_transferir_prueba_en_marcha();     // lo encendió una prueba (el Wi-Fi está reservado para ella)
+bool ui_transferir_prueba_modo(bool https, char *d, size_t n);       // como el botón de Configuración (y guarda)
+size_t ui_transferir_prueba_lista(char *primero, size_t n);         // rehace «Archivos guardados»: cuántos y el 1.º
+// Abre un archivo en el lector: devuelve sus trozos seguidos (sin los saltos de línea donde se partió; memoria
+// que se borra, soltarla con mem_liberar), cuántos trozos y el mayor (bytes). nullptr si no se pudo abrir.
+#define TR_TROZO_VER 200   // bytes de texto por trozo del lector (unas 5 líneas; 7 con la letra grande)
+char *ui_transferir_prueba_ver(uint32_t id, size_t *n, uint32_t *trozos, size_t *mayor, bool *utf8_ok);
+uint32_t ui_transferir_prueba_cerrar_ver();  // cierra el lector: lo que queda dentro (0 = nada)
+bool ui_transferir_prueba_apagar(char *d, size_t n);
+void ui_transferir_prueba_paso();          // lo que haría ui_loop: atender al navegador y guardar
+const char *ui_transferir_prueba_clave();  // la contraseña web, como sale en la pantalla
+bool ui_transferir_prueba_qr(char *out, size_t n);       // el código del QR de la página (27 bytes)
+bool ui_transferir_prueba_cert_pem(char *out, size_t n);
+bool ui_transferir_prueba_huella(uint8_t h[32]);
+void ui_transferir_prueba_fallos(uint16_t fallos);       // y sin esperas
+uint16_t ui_transferir_prueba_fallos_ahora();
+bool ui_transferir_prueba_limite();        // se pasó el límite (en la prueba no se bloquea el T-Deck)
+void ui_transferir_prueba_envejecer_sesion();            // como si llevase más de 5 min sin usarse
+uint32_t ui_transferir_prueba_espera_ms();
+bool ui_transferir_prueba_sesion_abierta();
+void ui_transferir_prueba_limpiar();

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Bóveda · Transferir</title>
+<link rel="stylesheet" href="/estilo.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header id="cab">
+  <h1>Bóveda <span class="sub">Transferir</span></h1>
+  <div id="sesion" hidden>
+    <span id="caduca"></span>
+    <button id="salir" type="button">Salir</button>
+  </div>
+</header>
+
+<main>
+  <!-- Entrar: la contraseña web sale en la pantalla del T-Deck (nueva cada vez) -->
+  <section id="v-entrar">
+    <p>Escribe la <b>contraseña web</b> que sale en la pantalla del T-Deck, o escanea su segundo código QR.</p>
+    <label for="clave-web">Contraseña web</label>
+    <div class="con-ojo">
+      <input id="clave-web" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <button type="button" class="ojo" data-campo="clave-web">Ver</button>
+    </div>
+    <button id="entrar" type="button" class="grande">Entrar</button>
+    <p id="msg-entrar" class="msg" role="status"></p>
+    <p class="nota">Antes de escribirla, comprueba que la huella del certificado que enseña el navegador es la misma que sale en el T-Deck.</p>
+  </section>
+
+  <section id="v-app" hidden>
+    <nav id="pestanas">
+      <button type="button" data-panel="p-notas" class="activa">Notas</button>
+      <button type="button" data-panel="p-claves">Contraseñas</button>
+      <button type="button" data-panel="p-archivos">Archivos</button>
+      <button type="button" data-panel="p-importar">Importar</button>
+    </nav>
+    <p id="msg" class="msg" role="status"></p>
+
+    <!-- Notas -->
+    <div id="p-notas" class="panel">
+      <button id="nota-nueva" type="button" class="grande">+ Nueva nota</button>
+      <ul id="lista-notas" class="lista"></ul>
+    </div>
+    <div id="p-nota" class="panel" hidden>
+      <label for="nota-t">Título</label>
+      <input id="nota-t" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false">
+      <label for="nota-x">Texto</label>
+      <textarea id="nota-x" rows="10" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
+      <label for="nota-c">Color</label>
+      <select id="nota-c" autocomplete="off">
+        <option value="0">Ámbar</option>
+        <option value="1">Turquesa</option>
+        <option value="2">Verde</option>
+        <option value="3">Rojo</option>
+        <option value="4">Violeta</option>
+        <option value="5">Azul</option>
+        <option value="6">Rosa</option>
+        <option value="7">Gris</option>
+      </select>
+      <div class="botones">
+        <button id="nota-guardar" type="button" class="grande">Guardar</button>
+        <button id="nota-volver" type="button">Volver</button>
+        <button id="nota-borrar" type="button" class="peligro">Borrar</button>
+      </div>
+    </div>
+
+    <!-- Contraseñas -->
+    <div id="p-claves" class="panel" hidden>
+      <nav id="grupos" class="grupos">
+        <button type="button" id="grupo-mias" class="activa">Mías</button>
+        <button type="button" id="grupo-google">Google (CSV)</button>
+      </nav>
+      <button id="clave-nueva" type="button" class="grande">+ Nueva contraseña</button>
+      <input id="buscar" type="search" placeholder="Buscar (web o usuario)" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <ul id="lista-claves" class="lista"></ul>
+    </div>
+    <div id="p-clave" class="panel" hidden>
+      <p id="clave-grupo" class="aviso" hidden>Importada del CSV de Google (grupo «Google»).</p>
+      <label for="clave-w">Web (o un nombre, p. ej. «Banco»)</label>
+      <input id="clave-w" type="text" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label for="clave-u">Usuario</label>
+      <input id="clave-u" type="text" maxlength="120" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label for="clave-p">Contraseña</label>
+      <div class="con-ojo">
+        <input id="clave-p" type="password" maxlength="120" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <button type="button" class="ojo" data-campo="clave-p">Ver</button>
+      </div>
+      <button id="clave-sugerir" type="button">Sugerir contraseña</button>
+      <!-- «Sugerir contraseña»: la crea el T-Deck con las mismas opciones que allí -->
+      <div id="sugerir" hidden>
+        <p class="nota">La crea el T-Deck con su generador al azar. Tus opciones se recuerdan.</p>
+        <div class="con-ojo">
+          <input id="sug-p" type="password" readonly autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Contraseña sugerida">
+          <button type="button" class="ojo" data-campo="sug-p">Ver</button>
+        </div>
+        <p id="sug-info" class="msg"></p>
+        <div class="botones">
+          <button id="sug-otra" type="button">Otra</button>
+          <button id="sug-usar" type="button" class="grande">Usar esta</button>
+          <button id="sug-cerrar" type="button">Cerrar</button>
+        </div>
+        <label for="sug-l">Largo: <span id="sug-l-n">20</span> caracteres</label>
+        <input id="sug-l" type="range" min="8" max="64" step="1" value="20" autocomplete="off">
+        <div class="marcas">
+          <label><input id="sug-j1" type="checkbox" autocomplete="off"> ABC</label>
+          <label><input id="sug-j2" type="checkbox" autocomplete="off"> abc</label>
+          <label><input id="sug-j4" type="checkbox" autocomplete="off"> 123</label>
+        </div>
+        <p class="etiqueta">Símbolos</p>
+        <div class="marcas">
+          <label><input name="sug-s" type="radio" value="0" autocomplete="off"> Ninguno</label>
+          <label><input name="sug-s" type="radio" value="1" autocomplete="off"> - _</label>
+          <label><input name="sug-s" type="radio" value="2" autocomplete="off"> Todos</label>
+          <label><input name="sug-s" type="radio" value="3" autocomplete="off"> Los míos</label>
+        </div>
+        <input id="sug-m" type="text" maxlength="32" placeholder="Tus símbolos, p. ej. -_.!" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Tus símbolos" hidden>
+        <p class="nota">«Todos»: <span id="sug-todos"></span></p>
+        <div class="marcas">
+          <label><input id="sug-sp" type="checkbox" autocomplete="off"> Sin parecidos (0 O 1 l I)</label>
+        </div>
+      </div>
+      <label for="clave-n">Nombre (opcional)</label>
+      <input id="clave-n" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+      <label for="clave-o">Nota (opcional)</label>
+      <textarea id="clave-o" rows="3" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
+      <div class="botones">
+        <button id="clave-guardar" type="button" class="grande">Guardar</button>
+        <button id="clave-volver" type="button">Volver</button>
+        <button id="clave-borrar" type="button" class="peligro">Borrar</button>
+      </div>
+      <button id="clave-mias" type="button" hidden>Pasar a Mis contraseñas</button>
+    </div>
+
+    <!-- Archivos de texto -->
+    <div id="p-archivos" class="panel" hidden>
+      <label for="subir">Subir un archivo de texto (.txt, .md o .csv, hasta 64 KB). Se guarda cifrado en la bóveda.</label>
+      <input id="subir" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" autocomplete="off">
+      <ul id="lista-archivos" class="lista"></ul>
+    </div>
+
+    <!-- Importar el CSV de Google -->
+    <div id="p-importar" class="panel" hidden>
+      <p>Importa las contraseñas que exportaste de Google (passwords.google.com → Ajustes → Exportar). El archivo solo pasa por la memoria del T-Deck: no se guarda sin cifrar en ningún sitio.</p>
+      <label for="csv">Archivo CSV de Google</label>
+      <input id="csv" type="file" accept=".csv,text/csv" autocomplete="off">
+      <div id="resumen"></div>
+      <p class="aviso">Después, borra ese archivo CSV de tu móvil u ordenador (también de Descargas y de la papelera): lleva todas tus contraseñas sin cifrar.</p>
+    </div>
+  </section>
+</main>
+
+<!-- «¿Guardar o descartar cambios?» -->
+<div id="dialogo" hidden>
+  <div class="caja" role="dialog" aria-modal="true" aria-labelledby="dialogo-txt">
+    <p id="dialogo-txt"></p>
+    <div class="botones">
+      <button id="dialogo-1" type="button" class="grande"></button>
+      <button id="dialogo-2" type="button"></button>
+      <button id="dialogo-3" type="button"></button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

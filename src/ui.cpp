@@ -1,0 +1,1808 @@
+// ui.cpp — Interfaz LVGL de la Bóveda.
+// Fase 1: arranque (motivo del último reinicio), pantalla principal (hora, fecha,
+// tiempo, GPS, SD), menús vacíos, Diagnóstico y Accesibilidad.
+// Fase 2: las pruebas de criptografía de Diagnóstico están en ui_cripto.cpp.
+// Fase 3: el acceso (asistente, login, preguntas…) está en ui_auth.cpp. Sin la sesión
+// abierta, mostrar() solo deja ver esas pantallas. Pantalla principal en 3 columnas.
+// Fase 4: Notas y Contraseñas en ui_bd.cpp; mostrar() pregunta antes de salir de un editor
+// con cambios sin guardar (Pantalla::puede_salir).
+#include <Arduino.h>
+#include <TFT_eSPI.h>
+#include <lvgl.h>
+#include <time.h>
+#include "board.h"
+#include "ajustes.h"
+#include "auth.h"
+#include "crypto.h"
+#include "diag.h"
+#include "entrada.h"
+#include "gps.h"
+#include "storage.h"
+#include "ui.h"
+#include "ui_interno.h"
+#include "utf8.h"
+#include "version.h"
+
+LV_FONT_DECLARE(font_reloj_56);
+LV_FONT_DECLARE(font_iconos_26);
+LV_FONT_DECLARE(font_tiempo_40);
+
+// Iconos (FontAwesome 5) en UTF-8
+#define ICO_NOTA     "\xEF\x89\x89"   // f249
+#define ICO_LLAVE    "\xEF\x82\x84"   // f084
+#define ICO_AJUSTES  "\xEF\x80\x93"   // f013
+#define ICO_USB      "\xEF\x8A\x87"   // f287
+#define ICO_TRANSFERIR "\xEF\x8D\xA2" // f362 (flechas de ida y vuelta)
+#define ICO_SOLNUBE  "\xEF\x9B\x84"   // f6c4
+#define ICO_SOL      "\xEF\x86\x85"   // f185
+#define ICO_LLUVIA   "\xEF\x9C\xBD"   // f73d
+#define ICO_TECLADO  "\xEF\x84\x9C"   // f11c
+#define ICO_UTIL     "\xEF\x95\x92"   // f552 caja de herramientas
+
+// ---------------------------------------------------------------------------
+// Tamaño de letra (Accesibilidad): cada texto tiene un papel y su fuente
+// depende del ajuste "normal" o "grande" (RolTexto, en ui_interno.h).
+// ---------------------------------------------------------------------------
+const lv_font_t *fuente(RolTexto r)
+{
+    bool g = ajustes_acc().letra_grande;
+    switch (r) {
+    case T_PEQ:    return g ? &font_es_14 : &font_es_12;
+    case T_NORMAL: return g ? &font_es_18 : &font_es_14;
+    default:       return g ? &font_es_22 : &font_es_18;
+    }
+}
+
+lv_coord_t alto_fila() { return ajustes_acc().letra_grande ? 46 : 40; }
+
+// ---------------------------------------------------------------------------
+// Pantalla física (TFT_eSPI) y LVGL
+// ---------------------------------------------------------------------------
+static TFT_eSPI s_tft;
+static lv_disp_t *s_disp = nullptr;
+static const uint16_t ANCHO = 320, ALTO = 240, LINEAS_BUF = 40;
+
+// Bus compartido (v0.5.2). La pantalla (ST7789) va en modo SPI 3: el reloj descansa en ALTO. La SD
+// y el LoRa van en modo 0: el reloj descansa en BAJO. En el ESP32-S3, el modo que pide
+// beginTransaction() no llega al reloj hasta el primer envío, y TFT_eSPI selecciona la pantalla
+// (su CS en bajo) ANTES de ese envío. Así, tras usar la SD, el reloj subía con la pantalla ya
+// escuchando: la pantalla contaba un bit de más y todo el primer envío llegaba corrido un bit y se
+// perdía. Eso dejaba restos de la pantalla anterior (la franja de arriba al entrar en la bóveda, y
+// el circulito de la v0.4.5).
+// Arreglo: si otro ha usado el bus, primero un byte con los ajustes de la pantalla y NADIE
+// seleccionado (todos los CS en alto): el reloj queda en alto antes de seleccionar la pantalla.
+static uint32_t s_volcados = 0, s_preparados = 0, s_volcados_al_preparar = 0;
+
+void ui_spi_pantalla(uint32_t *hz, uint8_t *modo)
+{
+    *hz = SPI_FREQUENCY;
+    *modo = TFT_SPI_MODE;
+}
+
+void ui_preparar_bus_pantalla()
+{
+    SPI.beginTransaction(SPISettings(SPI_FREQUENCY, MSBFIRST, TFT_SPI_MODE));
+    SPI.write(0xFF);   // nadie escucha: la SD, el LoRa y la pantalla tienen su CS en alto
+    SPI.endTransaction();
+    s_preparados++;
+    s_volcados_al_preparar = s_volcados;
+}
+
+static void preparar_si_hace_falta()   // con el bus tomado (SpiLockPantalla)
+{
+    if (board_spi_usado_por_otro()) ui_preparar_bus_pantalla();
+}
+
+void ui_bus_info(InfoBusPantalla *i)
+{
+    i->volcados = s_volcados;
+    i->preparados = s_preparados;
+    i->volcados_al_preparar = s_volcados_al_preparar;
+}
+
+static void volcar(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color_p)
+{
+    uint32_t w = area->x2 - area->x1 + 1;
+    uint32_t h = area->y2 - area->y1 + 1;
+    {
+        SpiLockPantalla l;   // el bus es compartido con la SD y el LoRa
+        preparar_si_hace_falta();
+        s_tft.startWrite();
+        s_tft.setAddrWindow(area->x1, area->y1, w, h);
+        s_tft.pushColors((uint16_t *)&color_p->full, w * h, false);
+        s_tft.endWrite();
+    }
+    s_volcados++;
+    lv_disp_flush_ready(disp);
+}
+
+static void aplicar_tema()
+{
+    lv_theme_t *th = lv_theme_default_init(s_disp, C_TURQUESA, C_AMBAR, true, fuente(T_NORMAL));
+    lv_disp_set_theme(s_disp, th);
+}
+
+static bool s_tft_listo = false;   // ya la encendió ui_arranque_iniciar()
+
+static void encender_tft()
+{
+    SpiLockPantalla l;
+    preparar_si_hace_falta();   // antes, el LoRa (modo 0) y quizá M5Launcher usaron el bus
+    s_tft.begin();
+    s_tft.setRotation(1);   // horizontal 320 x 240
+    s_tft.fillScreen(TFT_BLACK);
+    s_tft_listo = true;
+}
+
+static void iniciar_lvgl()
+{
+    if (!s_tft_listo) encender_tft();
+    lv_init();
+
+    static lv_disp_draw_buf_t draw_buf;
+    size_t n = ANCHO * LINEAS_BUF;
+    lv_color_t *b1 = (lv_color_t *)heap_caps_malloc(n * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    lv_color_t *b2 = (lv_color_t *)heap_caps_malloc(n * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!b1) b1 = (lv_color_t *)ps_malloc(n * sizeof(lv_color_t));
+    lv_disp_draw_buf_init(&draw_buf, b1, b2, n);
+
+    static lv_disp_drv_t drv;
+    lv_disp_drv_init(&drv);
+    drv.hor_res = ANCHO;
+    drv.ver_res = ALTO;
+    drv.flush_cb = volcar;
+    drv.draw_buf = &draw_buf;
+    s_disp = lv_disp_drv_register(&drv);
+    aplicar_tema();
+}
+
+// ---------------------------------------------------------------------------
+// Pantallas (PantallaId y Pantalla, en ui_interno.h)
+// ---------------------------------------------------------------------------
+static const char *NOMBRE_PANTALLA[P_N] = {
+    "Inicio", "Notas", "Contraseñas", "Configuración", "Transferir", "Escribir con ñ",
+    "Información", "Arranque", "Diagnóstico", "Códigos de teclas", "Último reinicio",
+    "Accesibilidad", "Pruebas de cifrado", "Velocidad de PBKDF2", "Bóveda de prueba",
+    "Utilidades", "Falta la microSD", "Cabecera dañada", "Bóveda nueva", "Asistente: contraseña",
+    "Asistente: preguntas", "Asistente: coacción", "Espera", "Código de recuperación",
+    "Comprobar el código", "Contraseña (login)", "Recuperar", "Contraseña nueva",
+    "Pregunta (límite)", "Vincular", "Aviso de la cabecera", "Nota", "Web (usuarios)", "Contraseña (editar)",
+    "Pruebas de Notas y Contraseñas", "Probarlo todo", "Pruebas de memoria",
+    "Calculadora", "Calendario", "Nota del día", "GPS y lugares", "Lugar", "Generador",
+    "Códigos de verificación", "Cuenta (códigos)", "Cronómetro y temporizador", "Sol", "Estado del equipo",
+    "Linterna", "Dados y moneda", "Pruebas de las Utilidades",
+    "Wi-Fi", "Redes cercanas", "Red Wi-Fi", "Hora y zona horaria", "Zona horaria", "Hora a mano", "Tiempo",
+    "Tiempo de dónde", "Seguridad", "Seguridad: tu contraseña", "Seguridad: contraseña nueva",
+    "Seguridad: preguntas", "Seguridad: coacción", "Seguridad: código nuevo", "Seguridad: comprobar el código",
+    "Pruebas del Wi-Fi, la hora y el tiempo",
+    "Transferir por la web", "Ajustes de Transferir", "Pruebas de Transferir",
+    "Archivos guardados", "Leer un archivo", "Pruebas del teclado en pantalla",
+};
+static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
+
+const char *nombre_pantalla(PantallaId id) { return id < P_N ? NOMBRE_PANTALLA[id] : "?"; }
+
+static Pantalla s_p[P_N];
+static PantallaId s_actual = P_ARRANQUE;
+static PantallaId s_anterior = P_ARRANQUE;   // de dónde se vino a la pantalla actual
+
+static void ocultar_contrasenas();
+
+Pantalla &pantalla(PantallaId id) { return s_p[id]; }
+PantallaId pantalla_actual() { return s_actual; }
+PantallaId pantalla_anterior() { return s_anterior; }
+
+void mostrar(PantallaId id)
+{
+    // Sin haber entrado, solo las pantallas del acceso: nada de la bóveda.
+    if (!auth_sesion_abierta() && !pantalla_publica(id)) id = ui_auth_raiz();
+    // Un editor con cambios sin guardar pregunta antes de dejar salir.
+    if (s_actual != id && s_p[s_actual].puede_salir && !s_p[s_actual].puede_salir(id)) return;
+    tp_cerrar();             // el teclado en pantalla se cierra (lo escrito se queda)
+    ocultar_contrasenas();   // al cambiar de pantalla, las contraseñas vuelven a ocultarse
+    if (s_p[s_actual].al_ocultar && s_actual != id) s_p[s_actual].al_ocultar();
+    if (s_actual != id) s_anterior = s_actual;
+    s_actual = id;
+    Pantalla &p = s_p[id];
+    lv_scr_load(p.scr);
+    entrada_set_grupo(p.grp);
+    diag_marcar_pantalla(id);
+    if (p.al_mostrar) p.al_mostrar();
+}
+
+static void atras()
+{
+    // Las pantallas sin "padre" (la de entrada, la principal…) no tienen a dónde volver.
+    if (s_actual != P_INICIO && s_actual != P_ARRANQUE && s_p[s_actual].padre != s_actual)
+        mostrar(s_p[s_actual].padre);
+}
+
+// Estilos comunes
+static lv_style_t st_pantalla;
+lv_style_t st_tarjeta, st_tarjeta_foco, st_fila_foco;
+
+static void crear_estilos()
+{
+    lv_style_init(&st_pantalla);
+    lv_style_set_bg_color(&st_pantalla, C_FONDO);
+    lv_style_set_bg_opa(&st_pantalla, LV_OPA_COVER);
+    lv_style_set_text_color(&st_pantalla, C_TEXTO);
+    lv_style_set_pad_all(&st_pantalla, 0);
+
+    lv_style_init(&st_tarjeta);
+    lv_style_set_bg_color(&st_tarjeta, C_TARJETA);
+    lv_style_set_bg_opa(&st_tarjeta, LV_OPA_COVER);
+    lv_style_set_radius(&st_tarjeta, 14);
+    lv_style_set_border_width(&st_tarjeta, 0);
+    lv_style_set_shadow_width(&st_tarjeta, 0);
+    lv_style_set_text_color(&st_tarjeta, C_TEXTO);
+    lv_style_set_pad_all(&st_tarjeta, 4);
+
+    // Foco muy visible: borde grueso de color + fondo más claro
+    lv_style_init(&st_tarjeta_foco);
+    lv_style_set_bg_color(&st_tarjeta_foco, C_TARJETA_F);
+    lv_style_set_outline_width(&st_tarjeta_foco, 3);
+    lv_style_set_outline_pad(&st_tarjeta_foco, 1);
+    lv_style_set_outline_opa(&st_tarjeta_foco, LV_OPA_COVER);
+
+    lv_style_init(&st_fila_foco);
+    lv_style_set_bg_color(&st_fila_foco, C_TARJETA_F);
+    lv_style_set_bg_opa(&st_fila_foco, LV_OPA_COVER);
+    lv_style_set_border_side(&st_fila_foco, LV_BORDER_SIDE_LEFT);
+    lv_style_set_border_width(&st_fila_foco, 4);
+    lv_style_set_border_color(&st_fila_foco, C_TURQUESA);
+    lv_style_set_text_color(&st_fila_foco, C_TEXTO);
+}
+
+static void ir_a_cb(lv_event_t *e)
+{
+    mostrar((PantallaId)(uintptr_t)lv_event_get_user_data(e));
+}
+
+static void atras_cb(lv_event_t *e)
+{
+    (void)e;
+    atras();
+}
+
+Pantalla &nueva_pantalla(PantallaId id, PantallaId padre)
+{
+    Pantalla &p = s_p[id];
+    p.scr = lv_obj_create(nullptr);
+    lv_obj_add_style(p.scr, &st_pantalla, 0);
+    lv_obj_clear_flag(p.scr, LV_OBJ_FLAG_SCROLLABLE);
+    p.grp = lv_group_create();
+    lv_group_set_wrap(p.grp, true);
+    p.padre = padre;
+    return p;
+}
+
+// Cabecera de las pantallas secundarias: botón Atrás + título. Devuelve el botón
+// (se añade al grupo al final, para que el foco empiece en el contenido).
+// Con "Botón Atrás grande" (Accesibilidad) el botón lleva texto y es más grande.
+lv_obj_t *cabecera(Pantalla &p, const char *icono, const char *titulo, lv_color_t color, lv_obj_t **titulo_out)
+{
+    bool grande = ajustes_acc().atras_grande;
+    lv_obj_t *barra = lv_obj_create(p.scr);
+    lv_obj_remove_style_all(barra);
+    lv_obj_set_size(barra, ANCHO, 40);
+    lv_obj_set_style_bg_color(barra, C_TARJETA, 0);
+    lv_obj_set_style_bg_opa(barra, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(barra, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *btn = lv_btn_create(barra);
+    lv_obj_set_size(btn, grande ? 100 : 44, grande ? 34 : 32);
+    lv_obj_align(btn, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_add_style(btn, &st_tarjeta, 0);
+    lv_obj_set_style_bg_color(btn, grande ? C_TARJETA_F : C_FONDO, 0);
+    lv_obj_add_style(btn, &st_tarjeta_foco, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_color(btn, C_TURQUESA, LV_STATE_FOCUSED);
+    lv_obj_t *l = lv_label_create(btn);
+    lv_obj_set_style_text_font(l, &font_es_18, 0);
+    lv_label_set_text(l, grande ? LV_SYMBOL_LEFT " Atrás" : LV_SYMBOL_LEFT);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(btn, atras_cb, LV_EVENT_CLICKED, nullptr);
+
+    lv_coord_t x_titulo = grande ? 112 : 96;
+    if (!grande) {
+        lv_obj_t *ico = lv_label_create(barra);
+        lv_obj_set_style_text_font(ico, &font_iconos_26, 0);
+        lv_obj_set_style_text_color(ico, color, 0);
+        lv_label_set_text(ico, icono);
+        lv_obj_align(ico, LV_ALIGN_LEFT_MID, 58, 0);
+    }
+
+    lv_obj_t *t = lv_label_create(barra);
+    lv_obj_set_style_text_font(t, &font_es_18, 0);
+    lv_obj_set_width(t, ANCHO - x_titulo - 4);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(t, titulo);
+    lv_obj_align(t, LV_ALIGN_LEFT_MID, x_titulo, 1);
+    if (titulo_out) *titulo_out = t;
+    return btn;
+}
+
+// Cuerpo con scroll vertical bajo la cabecera: los elementos van uno debajo de
+// otro, así la letra grande nunca se sale de la pantalla.
+lv_obj_t *cuerpo(Pantalla &p, bool con_campos)
+{
+    lv_obj_t *c = lv_obj_create(p.scr);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_size(c, ANCHO, ALTO - 40);
+    lv_obj_set_pos(c, 0, 40);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_hor(c, 10, 0);
+    lv_obj_set_style_pad_top(c, 6, 0);
+    // Hueco abajo. (El botón flotante «Ñ á», que necesitaba 54 px, ya no existe: lo sustituye el icono del teclado en
+    // pantalla de cada campo; al abrirlo, el teclado añade su propio sitio para que el campo suba.)
+    lv_obj_set_style_pad_bottom(c, con_campos ? 12 : 8, 0);
+    lv_obj_set_style_pad_row(c, 6, 0);
+    lv_obj_set_scroll_dir(c, LV_DIR_VER);
+    return c;
+}
+
+lv_obj_t *parrafo(lv_obj_t *padre, RolTexto rol, lv_color_t color, const char *txt)
+{
+    lv_obj_t *l = lv_label_create(padre);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(l, fuente(rol), 0);
+    lv_obj_set_style_text_color(l, color, 0);
+    lv_label_set_text(l, txt);
+    return l;
+}
+
+// Mensaje central para las pantallas que aún no tienen contenido.
+static void aviso_vacio(Pantalla &p, const char *icono, lv_color_t color, const char *texto)
+{
+    lv_obj_t *ico = lv_label_create(p.scr);
+    lv_obj_set_style_text_font(ico, &font_iconos_26, 0);
+    lv_obj_set_style_text_color(ico, color, 0);
+    lv_label_set_text(ico, icono);
+    lv_obj_align(ico, LV_ALIGN_CENTER, 0, -14);
+
+    lv_obj_t *l = lv_label_create(p.scr);
+    lv_obj_set_style_text_font(l, fuente(T_NORMAL), 0);
+    lv_obj_set_style_text_color(l, C_TEXTO2, 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(l, texto);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, 38);
+}
+
+__attribute__((unused)) static void pantalla_vacia(PantallaId id, const char *icono, const char *titulo, lv_color_t color, const char *texto)
+{
+    Pantalla &p = nueva_pantalla(id, P_INICIO);
+    lv_obj_t *atras_btn = cabecera(p, icono, titulo, color);
+    aviso_vacio(p, icono, color, texto);
+    lv_group_add_obj(p.grp, atras_btn);
+}
+
+static lv_obj_t *fila_lista(lv_obj_t *lista, lv_group_t *g, const char *simbolo, const char *texto)
+{
+    lv_obj_t *b = lv_list_add_btn(lista, simbolo, texto);
+    lv_obj_set_style_bg_color(b, C_TARJETA, 0);
+    lv_obj_set_style_text_color(b, C_TEXTO, 0);
+    lv_obj_set_style_text_font(b, fuente(T_NORMAL), 0);
+    lv_obj_set_height(b, alto_fila());
+    lv_obj_add_style(b, &st_fila_foco, LV_STATE_FOCUSED);
+    lv_obj_add_style(b, &st_fila_foco, LV_STATE_FOCUS_KEY);
+    lv_group_add_obj(g, b);
+    return b;
+}
+
+static lv_obj_t *lista_bajo_cabecera(Pantalla &p)
+{
+    lv_obj_t *lista = lv_list_create(p.scr);
+    lv_obj_set_size(lista, ANCHO, ALTO - 40);
+    lv_obj_set_pos(lista, 0, 40);
+    lv_obj_set_style_bg_color(lista, C_FONDO, 0);
+    lv_obj_set_style_border_width(lista, 0, 0);
+    lv_obj_set_style_radius(lista, 0, 0);
+    lv_obj_set_style_pad_all(lista, 4, 0);
+    lv_obj_set_style_pad_row(lista, 4, 0);
+    return lista;
+}
+
+static lv_obj_t *etiqueta(lv_obj_t *padre, const lv_font_t *f, lv_color_t c, lv_coord_t x, lv_coord_t y)
+{
+    lv_obj_t *l = lv_label_create(padre);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, c, 0);
+    lv_obj_set_pos(l, x, y);
+    lv_label_set_text(l, "");
+    return l;
+}
+
+lv_obj_t *boton_texto(lv_obj_t *padre, lv_group_t *g, const char *texto, lv_event_cb_t cb, void *dato)
+{
+    lv_obj_t *b = lv_btn_create(padre);
+    lv_obj_set_height(b, alto_fila() - 4);
+    lv_obj_set_width(b, LV_SIZE_CONTENT);
+    lv_obj_add_style(b, &st_tarjeta, 0);
+    lv_obj_set_style_pad_hor(b, 14, 0);
+    lv_obj_add_style(b, &st_tarjeta_foco, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_color(b, C_TURQUESA, LV_STATE_FOCUSED);
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, fuente(T_NORMAL), 0);
+    lv_label_set_text(l, texto);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, dato);
+    if (g) lv_group_add_obj(g, b);
+    return b;
+}
+
+// ---------------------------------------------------------------------------
+// Campos de texto (TODOS los campos se crean aquí): letra según el ajuste, en las contraseñas
+// botón de ojo para ver lo que se escribe, y a la derecha el icono del teclado en pantalla.
+// ---------------------------------------------------------------------------
+struct CampoPwd { lv_obj_t *ta, *ojo; };
+static CampoPwd s_pwd[24];   // (13 del acceso y las notas + 2 de las Utilidades + margen)
+static uint8_t s_pwd_n = 0;
+
+static void icono_ojo(lv_obj_t *ojo, bool oculto)
+{
+    if (!ojo) return;
+    lv_label_set_text(lv_obj_get_child(ojo, 0), oculto ? LV_SYMBOL_EYE_OPEN : LV_SYMBOL_EYE_CLOSE);
+}
+
+static void ojo_cb(lv_event_t *e)
+{
+    lv_obj_t *ta = (lv_obj_t *)lv_event_get_user_data(e);
+    bool oculto = !lv_textarea_get_password_mode(ta);   // nuevo estado
+    lv_textarea_set_password_mode(ta, oculto);
+    icono_ojo(lv_event_get_target(e), oculto);
+    lv_group_focus_obj(ta);                              // seguir escribiendo en el campo
+}
+
+static void ocultar_contrasenas()
+{
+    for (uint8_t i = 0; i < s_pwd_n; i++) {
+        if (s_pwd[i].ta && lv_obj_is_valid(s_pwd[i].ta) && !lv_textarea_get_password_mode(s_pwd[i].ta)) {
+            lv_textarea_set_password_mode(s_pwd[i].ta, true);
+            icono_ojo(s_pwd[i].ojo, true);
+        }
+    }
+}
+
+// Un campo de contraseña que se borra sale de la lista (si no, su sitio en la memoria podría ser luego de otro
+// objeto y ocultar_contrasenas lo trataría como un campo: p. ej. los campos de prueba del teclado en pantalla).
+static void pwd_borrado_cb(lv_event_t *e)
+{
+    lv_obj_t *ta = lv_event_get_target(e);
+    for (uint8_t i = 0; i < s_pwd_n; i++) {
+        if (s_pwd[i].ta != ta) continue;
+        s_pwd[i] = s_pwd[--s_pwd_n];
+        return;
+    }
+}
+
+// Límite de caracteres de los campos de varias líneas. (lv_textarea_set_max_length haría
+// que LVGL metiera el texto letra a letra al abrir una nota larga: varios segundos.)
+static void limitar_cb(lv_event_t *e)
+{
+    lv_obj_t *ta = lv_event_get_target(e);
+    const char *nuevo = (const char *)lv_event_get_param(e);
+    uint32_t max = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    if (nuevo && utf8_longitud(lv_textarea_get_text(ta)) + utf8_longitud(nuevo) > max)
+        lv_textarea_set_insert_replace(ta, "");
+}
+
+lv_obj_t *crear_campo(lv_obj_t *padre, lv_group_t *g, bool contrasena, const char *ayuda, uint32_t max,
+                      lv_coord_t alto)
+{
+    lv_obj_t *fila = lv_obj_create(padre);
+    lv_obj_remove_style_all(fila);
+    lv_obj_set_size(fila, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(fila, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(fila, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(fila, 6, 0);
+    lv_obj_set_style_pad_all(fila, 4, 0);   // sitio para el marco de foco
+    lv_obj_clear_flag(fila, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *ta = lv_textarea_create(fila);
+    if (alto > 0) {
+        lv_obj_set_height(ta, alto);   // varias líneas: Intro = salto de línea
+        if (max) lv_obj_add_event_cb(ta, limitar_cb, LV_EVENT_INSERT, (void *)(uintptr_t)max);
+    } else {
+        lv_textarea_set_one_line(ta, true);
+        if (max) lv_textarea_set_max_length(ta, max);
+    }
+    lv_textarea_set_placeholder_text(ta, ayuda);
+    lv_obj_set_flex_grow(ta, 1);
+    lv_obj_set_style_text_font(ta, fuente(T_CAMPO), 0);
+    lv_group_add_obj(g, ta);
+
+    if (contrasena) {
+        lv_textarea_set_password_mode(ta, true);
+        lv_obj_t *ojo = nullptr;
+        if (ajustes_acc().ojo) {
+            ojo = lv_btn_create(fila);
+            lv_obj_set_size(ojo, 52, 42);
+            lv_obj_add_style(ojo, &st_tarjeta, 0);
+            lv_obj_add_style(ojo, &st_tarjeta_foco, LV_STATE_FOCUSED);
+            lv_obj_set_style_outline_color(ojo, C_TURQUESA, LV_STATE_FOCUSED);
+            lv_obj_t *l = lv_label_create(ojo);
+            lv_obj_set_style_text_font(l, &font_es_22, 0);
+            lv_label_set_text(l, LV_SYMBOL_EYE_OPEN);
+            lv_obj_center(l);
+            lv_obj_add_event_cb(ojo, ojo_cb, LV_EVENT_CLICKED, ta);
+            lv_group_add_obj(g, ojo);
+        }
+        if (s_pwd_n < sizeof(s_pwd) / sizeof(s_pwd[0])) s_pwd[s_pwd_n++] = CampoPwd{ta, ojo};
+        lv_obj_add_event_cb(ta, pwd_borrado_cb, LV_EVENT_DELETE, nullptr);
+    }
+    tp_preparar_campo(fila, ta, contrasena);   // marca el campo y pone el icono del teclado (si está activado)
+    return ta;
+}
+
+// Pone un texto en un campo. Si es de contraseña, LVGL lo enseñaría en claro 1,5 s (lo que
+// tarda en tapar lo último escrito): se rellena con ese tiempo a 0 y nunca se ve.
+void poner_en_campo(lv_obj_t *ta, const char *txt)
+{
+    if (!ta || !lv_obj_is_valid(ta)) return;
+    uint16_t t = lv_textarea_get_password_show_time(ta);
+    lv_textarea_set_password_show_time(ta, 0);
+    lv_textarea_set_text(ta, txt ? txt : "");
+    lv_textarea_set_password_show_time(ta, t);
+}
+
+// Lo escrito se borra de la RAM antes de vaciar el campo. En modo contraseña, LVGL guarda
+// el texto de verdad aparte (lo que devuelve lv_textarea_get_text) y en la etiqueta pone
+// puntos (o la última letra un momento): se borran los dos.
+void borrar_campo(lv_obj_t *ta)
+{
+    if (!ta || !lv_obj_is_valid(ta)) return;
+    char *t = (char *)lv_textarea_get_text(ta);
+    if (t) cripto_borrar(t, strlen(t));
+    lv_obj_t *l = lv_textarea_get_label(ta);
+    char *lt = l ? lv_label_get_text(l) : nullptr;
+    if (lt) cripto_borrar(lt, strlen(lt));
+    lv_textarea_set_text(ta, "");
+}
+
+// Pasos del arranque (se apuntan en el registro de fallos en el sitio de la pantalla,
+// como PASO_BASE + paso: así, si falla al arrancar, se sabe en qué paso).
+static const uint8_t PASO_BASE = 0xC0;
+static const char *const PASO_NOMBRE[] = {"", "cifrado", "ajustes", "microSD", "GPS", "interfaz",
+                                          "LVGL", "teclado y bola", "pantallas", "primera imagen"};
+static const uint8_t PASOS_N = sizeof(PASO_NOMBRE) / sizeof(PASO_NOMBRE[0]);
+
+// Texto de un fallo guardado (sin datos del usuario: solo direcciones del programa).
+static void formatear_fallo(const InfoFallo &f, char *buf, size_t n)
+{
+    size_t u = 0;
+    if (f.con_detalle) {
+        u += snprintf(buf + u, n - u, "Tipo: %s", diag_tipo_fallo(f.tipo));
+        if (f.motivo[0]) u += snprintf(buf + u, n - u, " (%s)", f.motivo);
+        u += snprintf(buf + u, n - u, "\nDirección: 0x%08lX  (núcleo %lu)\nPila:",
+                      (unsigned long)f.pc, (unsigned long)f.nucleo);
+        for (int i = 0; i < 4 && u < n; i++)
+            if (f.pila[i]) u += snprintf(buf + u, n - u, " 0x%08lX", (unsigned long)f.pila[i]);
+    } else {
+        u += snprintf(buf + u, n - u, "Sin detalle del programa (bloqueo o tensión)");
+    }
+    if (u < n) {
+        if (f.pantalla >= PASO_BASE && f.pantalla < PASO_BASE + PASOS_N) {
+            u += snprintf(buf + u, n - u, "\nArrancando (paso %lu: %s), a los %lu s encendido",
+                          (unsigned long)(f.pantalla - PASO_BASE), PASO_NOMBRE[f.pantalla - PASO_BASE],
+                          (unsigned long)f.segundos);
+        } else {
+            const char *pant = f.pantalla < P_N ? NOMBRE_PANTALLA[f.pantalla] : "?";
+            u += snprintf(buf + u, n - u, "\nPantalla: %s, a los %lu s encendido", pant, (unsigned long)f.segundos);
+        }
+    }
+    if (u < n)
+        snprintf(buf + u, n - u, "\nFirmware %02x%02x%02x%02x · fallos seguidos: %lu",
+                 f.elf[0], f.elf[1], f.elf[2], f.elf[3], (unsigned long)f.fallos_seguidos);
+}
+
+void ui_texto_fallo(const InfoFallo &f, char *buf, unsigned n)
+{
+    if (buf && n) formatear_fallo(f, buf, n);
+}
+
+static lv_color_t color_gravedad(GravedadReinicio g)
+{
+    return g == REINICIO_FALLO ? C_ROJO : (g == REINICIO_AVISO ? C_AMBAR : C_VERDE);
+}
+
+// ---------------------------------------------------------------------------
+// Arranque: motivo del último reinicio (unos segundos)
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_arr_pie;
+static uint32_t s_arr_inicio = 0, s_arr_duracion = 0;
+
+static void crear_arranque()
+{
+    Pantalla &p = nueva_pantalla(P_ARRANQUE, P_INICIO);
+    lv_obj_t *s = p.scr;
+
+    lv_obj_t *t = etiqueta(s, &font_es_22, C_TEXTO, 12, 10);
+    lv_label_set_text(t, "Bóveda");
+    lv_obj_t *v = etiqueta(s, &font_es_14, C_TEXTO2, 120, 16);
+    lv_label_set_text_fmt(v, "v%s · %s", BOVEDA_VERSION, BOVEDA_FASE);
+
+    lv_obj_t *l = etiqueta(s, &font_es_14, C_TEXTO2, 12, 48);
+    lv_label_set_text(l, "Último reinicio:");
+    lv_obj_t *m = etiqueta(s, &font_es_18, color_gravedad(diag_gravedad()), 12, 68);
+    lv_obj_set_width(m, 296);
+    lv_label_set_long_mode(m, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(m, diag_motivo());
+
+    InfoFallo f;
+    if (diag_fallo_actual(&f)) {
+        static char buf[320];
+        formatear_fallo(f, buf, sizeof(buf));
+        lv_obj_t *d = etiqueta(s, fuente(T_PEQ), C_TEXTO, 12, 112);
+        lv_obj_set_width(d, 296);
+        lv_label_set_long_mode(d, LV_LABEL_LONG_WRAP);
+        lv_label_set_text(d, buf);
+    }
+
+    s_arr_pie = etiqueta(s, &font_es_12, C_TEXTO2, 12, 222);
+
+    switch (diag_gravedad()) {
+    case REINICIO_FALLO: s_arr_duracion = 15000; break;
+    case REINICIO_AVISO: s_arr_duracion = 5000; break;
+    default:             s_arr_duracion = 2000; break;
+    }
+}
+
+static void actualizar_arranque()
+{
+    uint32_t pasado = millis() - s_arr_inicio;
+    uint32_t quedan = pasado < s_arr_duracion ? (s_arr_duracion - pasado + 999) / 1000 : 0;
+    lv_label_set_text_fmt(s_arr_pie, "Sigue en %lu s · pulsa una tecla para continuar", (unsigned long)quedan);
+}
+
+// ---------------------------------------------------------------------------
+// Pantalla principal
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_reloj, *s_fecha, *s_estado_gps, *s_estado_sd, *s_temp, *s_tiempo_txt, *s_tiempo_ico;
+
+static const char *DIAS[] = {"Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"};
+static const char *MESES[] = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+                              "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+
+// Menú en 3 columnas sin que nada se superponga: Notas y
+// Configuración a la izquierda, Utilidades (alto, ocupa las dos filas) en el centro y
+// Contraseñas y Bóveda USB a la derecha. Los textos van con la letra de 14 px: medidos con
+// la fuente, "Configuración" ocupa 101 px y "Utilidades" 72 px; con la de 18 px no caben
+// tres columnas. Todo con un margen de 4 px: así el marco de foco (4 px) no tapa nada.
+static const lv_coord_t MENU_Y = 106, MENU_MARGEN = 4, MENU_HUECO = 4, MENU_FILA = 60;
+static const lv_coord_t MENU_LADO = 105;
+static const lv_coord_t MENU_CENTRO = ANCHO - 2 * MENU_MARGEN - 2 * MENU_HUECO - 2 * MENU_LADO;   // 94
+static const lv_coord_t MENU_X_CENTRO = MENU_MARGEN + MENU_LADO + MENU_HUECO;                    // 113
+static const lv_coord_t MENU_X_DERECHA = MENU_X_CENTRO + MENU_CENTRO + MENU_HUECO;               // 211
+static_assert(MENU_X_DERECHA + MENU_LADO + MENU_MARGEN == ANCHO, "las 3 columnas llenan el ancho");
+static_assert(MENU_Y + MENU_MARGEN + 2 * MENU_FILA + MENU_HUECO <= ALTO - MENU_MARGEN, "y el alto");
+
+static lv_obj_t *boton_menu(lv_obj_t *padre, lv_group_t *g, const char *icono, const lv_font_t *f_icono,
+                            const char *texto, lv_color_t color, PantallaId destino,
+                            lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h)
+{
+    lv_obj_t *b = lv_btn_create(padre);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_set_size(b, w, h);
+    lv_obj_add_style(b, &st_tarjeta, 0);
+    lv_obj_set_style_pad_hor(b, 2, 0);
+    lv_obj_add_style(b, &st_tarjeta_foco, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_color(b, color, LV_STATE_FOCUSED);
+    lv_obj_set_style_bg_color(b, C_FONDO, LV_STATE_PRESSED);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(b, 4, 0);
+
+    lv_obj_t *ico = lv_label_create(b);
+    lv_obj_set_style_text_font(ico, f_icono, 0);
+    lv_obj_set_style_text_color(ico, color, 0);
+    lv_label_set_text(ico, icono);
+
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &font_es_14, 0);
+    lv_label_set_text(l, texto);
+
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)destino);
+    lv_group_add_obj(g, b);
+    return b;
+}
+
+static void actualizar_inicio()
+{
+    if (hora_valida()) {
+        time_t t = time(nullptr);
+        struct tm lt;
+        localtime_r(&t, &lt);
+        lv_label_set_text_fmt(s_reloj, "%02d:%02d", lt.tm_hour, lt.tm_min);
+        lv_label_set_text_fmt(s_fecha, "%s, %d de %s", DIAS[lt.tm_wday], lt.tm_mday, MESES[lt.tm_mon]);
+    } else {
+        lv_label_set_text(s_reloj, "--:--");
+        lv_label_set_text(s_fecha, ui_ajustes_sin_hora());
+    }
+
+    // Tiempo (Fase 6): lo último que trajo Open-Meteo, o por qué no hay dato.
+    TiempoInicio ti;
+    ui_ajustes_tiempo(&ti);
+    static const char *const ICO[3] = {ICO_SOL, ICO_SOLNUBE, ICO_LLUVIA};
+    const char *ico = ti.hay ? ICO[ti.ico <= TIEMPO_LLUVIA ? ti.ico : TIEMPO_SOLNUBE] : ICO_SOLNUBE;
+    if (strcmp(lv_label_get_text(s_tiempo_ico), ico) != 0) lv_label_set_text(s_tiempo_ico, ico);
+    lv_obj_set_style_text_color(s_tiempo_ico, !ti.hay ? C_TEXTO2 : ti.ico == TIEMPO_SOL ? C_AMBAR
+                                              : ti.ico == TIEMPO_LLUVIA ? C_TURQUESA : C_TEXTO, 0);
+    char g[16];
+    if (ti.hay) snprintf(g, sizeof(g), "%d°", ti.grados);
+    else snprintf(g, sizeof(g), "--°");
+    if (strcmp(lv_label_get_text(s_temp), g) != 0) lv_label_set_text(s_temp, g);
+    if (strcmp(lv_label_get_text(s_tiempo_txt), ti.linea) != 0) lv_label_set_text(s_tiempo_txt, ti.linea);
+
+    switch (gps_estado()) {
+    case GPS_DETECTANDO:
+        lv_label_set_text(s_estado_gps, LV_SYMBOL_GPS "  Buscando el GPS…");
+        lv_obj_set_style_text_color(s_estado_gps, C_TEXTO2, 0);
+        break;
+    case GPS_NO_ENCONTRADO:
+        lv_label_set_text(s_estado_gps, LV_SYMBOL_GPS "  GPS no detectado");
+        lv_obj_set_style_text_color(s_estado_gps, C_ROJO, 0);
+        break;
+    case GPS_SIN_POSICION:
+        lv_label_set_text_fmt(s_estado_gps, LV_SYMBOL_GPS "  GPS sin señal (%u sat.)", gps_satelites());
+        lv_obj_set_style_text_color(s_estado_gps, C_AMBAR, 0);
+        break;
+    case GPS_CON_POSICION:
+        lv_label_set_text_fmt(s_estado_gps, LV_SYMBOL_GPS "  GPS: %u satélites", gps_satelites());
+        lv_obj_set_style_text_color(s_estado_gps, C_VERDE, 0);
+        break;
+    }
+
+    if (storage_sd_lista()) {
+        lv_label_set_text(s_estado_sd, LV_SYMBOL_SD_CARD "  SD");
+        lv_obj_set_style_text_color(s_estado_sd, C_VERDE, 0);
+    } else {
+        lv_label_set_text(s_estado_sd, LV_SYMBOL_SD_CARD "  Sin SD");
+        lv_obj_set_style_text_color(s_estado_sd, C_ROJO, 0);
+    }
+}
+
+static void al_mostrar_inicio()
+{
+    actualizar_inicio();
+    ui_ajustes_inicio_visto();   // ¿toca actualizar el tiempo o la hora por Internet?
+}
+
+static void crear_inicio()
+{
+    Pantalla &p = nueva_pantalla(P_INICIO, P_INICIO);
+    lv_obj_t *s = p.scr;
+
+    s_reloj = lv_label_create(s);
+    lv_obj_set_style_text_font(s_reloj, &font_reloj_56, 0);
+    lv_label_set_text(s_reloj, "--:--");
+    lv_obj_set_pos(s_reloj, 10, 0);
+
+    s_fecha = lv_label_create(s);
+    lv_obj_set_style_text_font(s_fecha, &font_es_18, 0);
+    lv_obj_set_pos(s_fecha, 12, 60);
+
+    s_estado_gps = lv_label_create(s);
+    lv_obj_set_style_text_font(s_estado_gps, fuente(T_PEQ), 0);
+    lv_obj_set_pos(s_estado_gps, 12, 86);
+
+    s_estado_sd = lv_label_create(s);
+    lv_obj_set_style_text_font(s_estado_sd, fuente(T_PEQ), 0);
+    lv_obj_align(s_estado_sd, LV_ALIGN_TOP_RIGHT, -12, 86);
+
+    // Tiempo (Fase 6, Open-Meteo: ui_ajustes.cpp)
+    s_tiempo_ico = lv_label_create(s);
+    lv_obj_set_style_text_font(s_tiempo_ico, &font_tiempo_40, 0);
+    lv_obj_set_style_text_color(s_tiempo_ico, C_TEXTO2, 0);
+    lv_label_set_text(s_tiempo_ico, ICO_SOLNUBE);
+    lv_obj_set_pos(s_tiempo_ico, 214, 8);
+
+    s_temp = lv_label_create(s);
+    lv_obj_set_style_text_font(s_temp, &font_es_22, 0);
+    lv_label_set_text(s_temp, "--°");
+    lv_obj_set_pos(s_temp, 264, 16);
+
+    s_tiempo_txt = lv_label_create(s);
+    lv_obj_set_style_text_font(s_tiempo_txt, &font_es_12, 0);
+    lv_obj_set_style_text_color(s_tiempo_txt, C_TEXTO2, 0);
+    lv_label_set_text(s_tiempo_txt, "Sin datos");
+    // Una sola línea a la derecha, sin pisar el reloj (si no cabe, acaba en «...»).
+    lv_obj_set_width(s_tiempo_txt, 140);
+    lv_label_set_long_mode(s_tiempo_txt, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(s_tiempo_txt, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(s_tiempo_txt, LV_ALIGN_TOP_RIGHT, -12, 44);
+
+    // Menú: 3 columnas (ver MENU_*). El foco va por filas: Notas, Utilidades, Contraseñas,
+    // Configuración y Bóveda USB.
+    lv_obj_t *rejilla = lv_obj_create(s);
+    lv_obj_remove_style_all(rejilla);
+    lv_obj_set_size(rejilla, ANCHO, ALTO - MENU_Y);
+    lv_obj_set_pos(rejilla, 0, MENU_Y);
+    lv_obj_clear_flag(rejilla, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(rejilla, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // que el marco de foco no se corte
+
+    const lv_coord_t y1 = MENU_MARGEN, y2 = MENU_MARGEN + MENU_FILA + MENU_HUECO;
+    boton_menu(rejilla, p.grp, ICO_NOTA, &font_iconos_26, "Notas", C_AMBAR, P_NOTAS,
+               MENU_MARGEN, y1, MENU_LADO, MENU_FILA);
+    boton_menu(rejilla, p.grp, ICO_UTIL, &font_tiempo_40, "Utilidades", C_VERDE, P_UTILIDADES,
+               MENU_X_CENTRO, y1, MENU_CENTRO, 2 * MENU_FILA + MENU_HUECO);
+    boton_menu(rejilla, p.grp, ICO_LLAVE, &font_iconos_26, "Contraseñas", C_TURQUESA, P_CLAVES,
+               MENU_X_DERECHA, y1, MENU_LADO, MENU_FILA);
+    boton_menu(rejilla, p.grp, ICO_AJUSTES, &font_iconos_26, "Configuración", C_GRIS_AZUL, P_AJUSTES,
+               MENU_MARGEN, y2, MENU_LADO, MENU_FILA);
+    boton_menu(rejilla, p.grp, ICO_TRANSFERIR, &font_iconos_26, "Transferir", C_VIOLETA, P_USB,
+               MENU_X_DERECHA, y2, MENU_LADO, MENU_FILA);
+
+    p.al_mostrar = al_mostrar_inicio;
+}
+
+// ---------------------------------------------------------------------------
+// Configuración
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_btn_bola_txt;
+
+static void texto_bola()
+{
+    lv_label_set_text(s_btn_bola_txt, ajustes_modo_bola() == BOLA_RATON
+                      ? "Bola: ratón (flechita)" : "Bola: navegación / scroll");
+}
+
+static void cambiar_bola_cb(lv_event_t *e)
+{
+    (void)e;
+    ModoBola m = (ajustes_modo_bola() == BOLA_RATON) ? BOLA_NAVEGACION : BOLA_RATON;
+    ajustes_set_modo_bola(m);
+    entrada_set_modo_bola(m);
+    texto_bola();
+}
+
+static void bloquear_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_auth_bloquear("Bóveda bloqueada.");
+}
+
+static void crear_ajustes()
+{
+    Pantalla &p = nueva_pantalla(P_AJUSTES, P_INICIO);
+    lv_obj_t *atras_btn = cabecera(p, ICO_AJUSTES, "Configuración", C_GRIS_AZUL);
+    lv_obj_t *lista = lista_bajo_cabecera(p);
+
+    lv_obj_t *b = fila_lista(lista, p.grp, LV_SYMBOL_SHUFFLE, "");
+    s_btn_bola_txt = lv_obj_get_child(b, 1);
+    texto_bola();
+    lv_obj_add_event_cb(b, cambiar_bola_cb, LV_EVENT_CLICKED, nullptr);
+
+    // Fase 6
+    b = fila_lista(lista, p.grp, LV_SYMBOL_WIFI, "Wi-Fi");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_WIFI);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_BELL, "Hora y zona horaria");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_HORA);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_IMAGE, "Tiempo");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_TIEMPO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_WARNING, "Seguridad");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_SEGURIDAD);
+    // Fase 7
+    b = fila_lista(lista, p.grp, LV_SYMBOL_LOOP, "Transferir (http o https)");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_CERT);
+
+    b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Accesibilidad");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_ACCESIBILIDAD);
+
+    b = fila_lista(lista, p.grp, LV_SYMBOL_EYE_OPEN, "Diagnóstico");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG);
+
+    b = fila_lista(lista, p.grp, LV_SYMBOL_EYE_CLOSE, "Bloquear ahora");
+    lv_obj_add_event_cb(b, bloquear_cb, LV_EVENT_CLICKED, nullptr);
+
+    lv_obj_t *nota = lv_label_create(lista);
+    lv_obj_set_style_text_font(nota, fuente(T_PEQ), 0);
+    lv_obj_set_style_text_color(nota, C_TEXTO2, 0);
+    lv_obj_set_width(nota, LV_PCT(100));
+    lv_label_set_long_mode(nota, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(nota, "Seguridad: límite de fallos, bloqueo automático, contraseña, preguntas, "
+                            "código de coacción y código de recuperación nuevo.");
+
+    lv_group_add_obj(p.grp, atras_btn);
+}
+
+// ---------------------------------------------------------------------------
+// Configuración → Accesibilidad
+// ---------------------------------------------------------------------------
+enum OpcAcc : uint8_t { A_PERS, A_LARGA, A_LARGA_MS, A_ENE, A_ATRAS, A_OJO, A_LETRA, A_BOLA, A_REBOTE, A_N };
+static lv_obj_t *s_acc_btn[A_N], *s_acc_lbl[A_N];
+static const uint16_t LARGA_OPC[] = {400, 500, 600, 800, 1000, 1200};
+static const uint16_t REBOTE_OPC[] = {0, 150, 250, 400};
+static bool s_reconstruir = false;
+static PantallaId s_reconstruir_destino = P_INICIO;
+static int s_reconstruir_foco = -1;
+
+void pedir_reconstruccion(PantallaId destino, int foco)
+{
+    s_reconstruir = true;   // se hace en ui_loop(), fuera de los eventos de LVGL
+    s_reconstruir_destino = destino;
+    s_reconstruir_foco = foco;
+}
+
+static void segundos_txt(char *b, size_t n, uint16_t ms)
+{
+    if (ms % 100 == 0) snprintf(b, n, "%u,%u s", ms / 1000, (ms % 1000) / 100);
+    else snprintf(b, n, "%u,%02u s", ms / 1000, (ms % 1000) / 10);
+}
+
+static void texto_opc_acc(OpcAcc o, char *b, size_t n)
+{
+    const ConfigAcc &a = ajustes_acc();
+    const char *SI = "#66BB6A Sí#", *NO = "#8A96A8 No#";
+    char s[16];
+    switch (o) {
+    case A_PERS:     snprintf(b, n, "Teclas persistentes: %s", a.persistentes ? SI : NO); break;
+    case A_LARGA:    snprintf(b, n, "Pulsación larga = tilde: %s", a.pulsacion_larga ? SI : NO); break;
+    case A_LARGA_MS: segundos_txt(s, sizeof(s), a.larga_ms); snprintf(b, n, "Tiempo de pulsación: #26C6DA %s#", s); break;
+    case A_ENE:      snprintf(b, n, "Teclado en pantalla: %s", a.teclado_pantalla ? SI : NO); break;
+    case A_ATRAS:    snprintf(b, n, "Botón Atrás grande: %s", a.atras_grande ? SI : NO); break;
+    case A_OJO:      snprintf(b, n, "Ojo en contraseñas: %s", a.ojo ? SI : NO); break;
+    case A_LETRA:    snprintf(b, n, "Tamaño de letra: #26C6DA %s#", a.letra_grande ? "Grande" : "Normal"); break;
+    case A_BOLA: {
+        static const char *V[3] = {"Lenta", "Normal", "Rápida"};
+        snprintf(b, n, "Velocidad de la bola: #26C6DA %s#", V[a.vel_bola > 2 ? 1 : a.vel_bola]);
+        break;
+    }
+    case A_REBOTE:
+        if (!a.rebote_ms) snprintf(b, n, "Ignorar repeticiones: %s", NO);
+        else { segundos_txt(s, sizeof(s), a.rebote_ms); snprintf(b, n, "Ignorar repeticiones: #26C6DA %s#", s); }
+        break;
+    default: b[0] = 0; break;
+    }
+}
+
+static void refrescar_acc()
+{
+    char b[96];
+    for (int o = 0; o < A_N; o++) {
+        texto_opc_acc((OpcAcc)o, b, sizeof(b));
+        lv_label_set_text(s_acc_lbl[o], b);
+    }
+}
+
+template <size_t N> static uint16_t siguiente(const uint16_t (&opc)[N], uint16_t actual)
+{
+    for (size_t i = 0; i < N; i++) if (opc[i] == actual) return opc[(i + 1) % N];
+    return opc[0];
+}
+
+static void acc_cb(lv_event_t *e)
+{
+    OpcAcc o = (OpcAcc)(uintptr_t)lv_event_get_user_data(e);
+    ConfigAcc a = ajustes_acc();
+    bool rehacer = false;
+    switch (o) {
+    case A_PERS:
+        a.persistentes = !a.persistentes;
+        if (!a.persistentes)
+            for (int m = 0; m < MOD_N; m++) entrada_set_estado_mod((Modificador)m, MOD_LIBRE);
+        break;
+    case A_LARGA:    a.pulsacion_larga = !a.pulsacion_larga; break;
+    case A_LARGA_MS: a.larga_ms = siguiente(LARGA_OPC, a.larga_ms); break;
+    case A_ENE:      a.teclado_pantalla = !a.teclado_pantalla; rehacer = true; break;   // (el icono de cada campo)
+    case A_ATRAS:    a.atras_grande = !a.atras_grande; rehacer = true; break;
+    case A_OJO:      a.ojo = !a.ojo; rehacer = true; break;
+    case A_LETRA:    a.letra_grande = !a.letra_grande; rehacer = true; break;
+    case A_BOLA:     a.vel_bola = (a.vel_bola + 1) % 3; break;
+    case A_REBOTE:   a.rebote_ms = siguiente(REBOTE_OPC, a.rebote_ms); break;
+    default: break;
+    }
+    ajustes_set_acc(a);
+    if (rehacer) pedir_reconstruccion(P_ACCESIBILIDAD, o);
+    else refrescar_acc();
+}
+
+static lv_obj_t *s_acc_aviso_raw;
+
+static void al_mostrar_acc()
+{
+    refrescar_acc();
+    bool raw = entrada_modo_teclado() == TEC_RAW;
+    if (raw) lv_obj_add_flag(s_acc_aviso_raw, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(s_acc_aviso_raw, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void crear_accesibilidad()
+{
+    Pantalla &p = nueva_pantalla(P_ACCESIBILIDAD, P_AJUSTES);
+    lv_obj_t *atras_btn = cabecera(p, LV_SYMBOL_KEYBOARD, "Accesibilidad", C_GRIS_AZUL);
+    lv_obj_t *lista = lista_bajo_cabecera(p);
+
+    lv_obj_t *intro = lv_label_create(lista);
+    lv_obj_set_width(intro, LV_PCT(100));
+    lv_label_set_long_mode(intro, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(intro, fuente(T_PEQ), 0);
+    lv_obj_set_style_text_color(intro, C_TEXTO2, 0);
+    lv_label_set_text(intro, "Para escribir con los pulgares sin pulsar varias teclas a la vez. "
+                             "Toca una opción para cambiarla.");
+
+    s_acc_aviso_raw = lv_label_create(lista);
+    lv_obj_set_width(s_acc_aviso_raw, LV_PCT(100));
+    lv_label_set_long_mode(s_acc_aviso_raw, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(s_acc_aviso_raw, fuente(T_PEQ), 0);
+    lv_obj_set_style_text_color(s_acc_aviso_raw, C_AMBAR, 0);
+    lv_label_set_text(s_acc_aviso_raw, "Aviso: el teclado no está en modo raw; las teclas persistentes "
+                                       "y la pulsación larga no funcionan (usa $ + letra o la capa «ñá» del teclado en pantalla).");
+
+    static const char *ICO[A_N] = {
+        LV_SYMBOL_KEYBOARD, LV_SYMBOL_EDIT, LV_SYMBOL_LOOP, LV_SYMBOL_PLUS, LV_SYMBOL_LEFT,
+        LV_SYMBOL_EYE_OPEN, LV_SYMBOL_BARS, LV_SYMBOL_SHUFFLE, LV_SYMBOL_STOP,
+    };
+    for (int o = 0; o < A_N; o++) {
+        s_acc_btn[o] = fila_lista(lista, p.grp, ICO[o], "");
+        s_acc_lbl[o] = lv_obj_get_child(s_acc_btn[o], 1);
+        lv_label_set_recolor(s_acc_lbl[o], true);
+        lv_obj_add_event_cb(s_acc_btn[o], acc_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)o);
+    }
+
+    lv_obj_t *ayuda = lv_label_create(lista);
+    lv_obj_set_width(ayuda, LV_PCT(100));
+    lv_label_set_long_mode(ayuda, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(ayuda, fuente(T_PEQ), 0);
+    lv_obj_set_style_text_color(ayuda, C_TEXTO2, 0);
+    lv_label_set_text(ayuda,
+        "Teclas persistentes: toca Mayús, Alt o Sym y suéltala; vale para la siguiente tecla. "
+        "Doble toque = fija (Mayús fija = Bloq Mayús). Otro toque la quita. Arriba a la derecha "
+        "se ve cuál está activa (tócala para quitarla).\n"
+        "Pulsación larga: mantén n, a, e, i, o, u, ? o ! para ñ, á, é, í, ó, ú, ¿, ¡.\n"
+        "Teclado en pantalla: toca el icono del teclado a la derecha de un campo. La tecla «ñá» lleva a las "
+        "tildes, la ñ, ¿ ¡ € ° y Bloq Mayús. Se cierra con la X, Alt+C, deslizando el dedo hacia abajo sobre él "
+        "o tocando fuera; lo escrito se queda.\n"
+        "Ignorar repeticiones: la misma tecla pulsada otra vez antes de ese tiempo no cuenta "
+        "(ojo con las letras dobles: ll, rr, cc).");
+
+    refrescar_acc();
+    lv_group_add_obj(p.grp, atras_btn);
+    p.al_mostrar = al_mostrar_acc;
+}
+
+// ---------------------------------------------------------------------------
+// Diagnóstico (menú)
+// ---------------------------------------------------------------------------
+static void crear_diag()
+{
+    Pantalla &p = nueva_pantalla(P_DIAG, P_AJUSTES);
+    lv_obj_t *atras_btn = cabecera(p, ICO_AJUSTES, "Diagnóstico", C_GRIS_AZUL);
+    lv_obj_t *lista = lista_bajo_cabecera(p);
+
+    // Primero «Probarlo todo»: todas las pruebas automáticas seguidas.
+    lv_obj_t *b = fila_lista(lista, p.grp, LV_SYMBOL_PLAY, "Probarlo todo");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TODO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_DRIVE, "Memoria (RAM interna y PSRAM)");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_MEMORIA);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_OK, "Pruebas de cifrado (NIST, RFC)");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_CIFRADO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_CHARGE, "Velocidad de PBKDF2");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_PBKDF2);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_SD_CARD, "Bóveda de prueba en la SD");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_BOVEDA);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_FILE, "Pruebas de Notas y Contraseñas");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_FASE4);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_SETTINGS, "Pruebas de las Utilidades");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_UTIL);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_WIFI, "Wi-Fi, hora y tiempo");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_RED);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_UPLOAD, "Transferir por la web");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_WEB);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Teclado en pantalla");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TP);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Códigos de teclas (modo raw)");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TECLAS);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_EDIT, "Escribir con ñ y tildes");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_TECLADO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_REFRESH, "Último reinicio y fallo");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_REINICIO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_LIST, "Información del equipo");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_INFO);
+
+    lv_group_add_obj(p.grp, atras_btn);
+}
+
+// ---------------------------------------------------------------------------
+// Diagnóstico: códigos de teclas
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_dt_modo, *s_dt_i2c, *s_dt_lista;
+static char s_dt_lineas[6][96];
+static uint32_t s_dt_refresco = 0;
+
+static void texto_resultado(uint32_t r, char *out, size_t n)
+{
+    switch (r) {
+    case 0:                snprintf(out, n, "(nada)"); return;
+    case RES_TECLA_MUERTA: snprintf(out, n, "tecla muerta $: falta la letra"); return;
+    case RES_MOD_UNA_VEZ:  snprintf(out, n, "activa para la siguiente tecla"); return;
+    case RES_MOD_FIJO:     snprintf(out, n, "FIJADA (doble toque)"); return;
+    case RES_MOD_LIBRE:    snprintf(out, n, "desactivada"); return;
+    case RES_IGNORADA:     snprintf(out, n, "ignorada (repetida muy rápido)"); return;
+    case RES_LUZ:          snprintf(out, n, "luz del teclado"); return;
+    case LV_KEY_ENTER:     snprintf(out, n, "Intro"); return;
+    case LV_KEY_BACKSPACE: snprintf(out, n, "Retroceso"); return;
+    case LV_KEY_ESC:       snprintf(out, n, "Salir"); return;
+    case LV_KEY_PREV:      snprintf(out, n, "foco anterior"); return;
+    case LV_KEY_NEXT:      snprintf(out, n, "foco siguiente"); return;
+    default: break;
+    }
+    char b[5] = {0};
+    uint8_t k = utf8_codificar(r, b);
+    size_t u = 0;
+    if (r == ' ') u += snprintf(out + u, n - u, "espacio");
+    else if (k) u += snprintf(out + u, n - u, "%s", b);
+    u += snprintf(out + u, n - u, "  U+%04lX ", (unsigned long)r);
+    for (uint8_t i = 0; i < k && u < n; i++) u += snprintf(out + u, n - u, " %02X", (uint8_t)b[i]);
+}
+
+static void dt_nueva_linea(const EventoTecla &e)
+{
+    for (int i = 5; i > 0; i--) memcpy(s_dt_lineas[i], s_dt_lineas[i - 1], sizeof(s_dt_lineas[0]));
+    char res[48];
+    texto_resultado(e.resultado, res, sizeof(res));
+    char *l = s_dt_lineas[0];
+    size_t n = sizeof(s_dt_lineas[0]);
+    if (e.origen == 0) {
+        const char *nombre = entrada_nombre_tecla(e.col, e.fila);
+        bool es_mod = !strcmp(nombre, "Sym") || !strcmp(nombre, "Alt") || !strncmp(nombre, "Mayús", 6);
+        snprintf(l, n, "%s%s%s%s (c%u f%u) → %s",
+                 (!es_mod && (e.mods & 1)) ? "Sym+" : "", (!es_mod && (e.mods & 2)) ? "Alt+" : "",
+                 (!es_mod && (e.mods & 4)) ? "Mayús+" : "", nombre, e.col, e.fila, res);
+    } else {
+        if (e.byte >= 0x20 && e.byte < 0x7F)
+            snprintf(l, n, "byte 0x%02X '%c' → %s", e.byte, e.byte, res);
+        else
+            snprintf(l, n, "byte 0x%02X → %s", e.byte, res);
+    }
+    char todo[6 * 96 + 8];
+    size_t u = 0;
+    for (int i = 0; i < 6 && s_dt_lineas[i][0]; i++)
+        u += snprintf(todo + u, sizeof(todo) - u, "%s%s", i ? "\n" : "", s_dt_lineas[i]);
+    lv_label_set_text(s_dt_lista, u ? todo : "");
+}
+
+static const char *color_mod(bool fisico, EstadoMod e)
+{
+    if (fisico) return "#66BB6A";          // mantenida
+    if (e == MOD_FIJO) return "#26C6DA";   // fijada
+    if (e == MOD_UNA_VEZ) return "#FFB300"; // una vez
+    return "#4A5566";
+}
+
+static void actualizar_diag_teclas()
+{
+    EventoTecla e;
+    while (entrada_tomar_evento(&e)) dt_nueva_linea(e);
+
+    uint32_t ahora = millis();
+    if (ahora - s_dt_refresco < 100) return;
+    s_dt_refresco = ahora;
+
+    switch (entrada_modo_teclado()) {
+    case TEC_RAW:
+        lv_label_set_text(s_dt_modo, "Modo raw: ACTIVO " LV_SYMBOL_OK "  (Alt+n = ñ)");
+        lv_obj_set_style_text_color(s_dt_modo, C_VERDE, 0);
+        break;
+    case TEC_TECLA_MUERTA:
+        lv_label_set_text(s_dt_modo, "Modo raw: NO  (tecla muerta: $ y luego n = ñ)");
+        lv_obj_set_style_text_color(s_dt_modo, C_TURQUESA, 0);
+        break;
+    case TEC_DETECTANDO:
+        lv_label_set_text(s_dt_modo, "Modo raw: detectando… pulsa una letra");
+        lv_obj_set_style_text_color(s_dt_modo, C_AMBAR, 0);
+        break;
+    default:
+        lv_label_set_text(s_dt_modo, "Teclado no detectado");
+        lv_obj_set_style_text_color(s_dt_modo, C_ROJO, 0);
+        break;
+    }
+
+    uint8_t b[5], n = 0;
+    entrada_ultima_lectura_i2c(b, &n);
+    if (entrada_modo_teclado() == TEC_RAW || entrada_modo_teclado() == TEC_DETECTANDO) {
+        bool sym = b[0] & 4, alt = b[0] & 16, may = (b[1] & 64) || (b[2] & 8);
+        lv_label_set_text_fmt(s_dt_i2c, "I2C %u bytes: %02X %02X %02X %02X %02X   %s Sym# %s Alt# %s Mayús#",
+                              n, b[0], b[1], b[2], b[3], b[4],
+                              color_mod(sym, entrada_estado_mod(MOD_SYM)),
+                              color_mod(alt, entrada_estado_mod(MOD_ALT)),
+                              color_mod(may, entrada_estado_mod(MOD_MAYUS)));
+    } else {
+        lv_label_set_text_fmt(s_dt_i2c, "I2C %u byte: 0x%02X", n, b[0]);
+    }
+}
+
+static void al_mostrar_diag_teclas()
+{
+    memset(s_dt_lineas, 0, sizeof(s_dt_lineas));
+    lv_label_set_text(s_dt_lista, "Pulsa teclas: aquí sale el código de cada una.\n"
+                                  "En esta pantalla las teclas no actúan.");
+    entrada_set_captura(true);
+    actualizar_diag_teclas();
+}
+
+static void al_ocultar_diag_teclas() { entrada_set_captura(false); }
+
+static void crear_diag_teclas()
+{
+    Pantalla &p = nueva_pantalla(P_DIAG_TECLAS, P_DIAG);
+    lv_obj_t *atras_btn = cabecera(p, ICO_TECLADO, "Códigos de teclas", C_GRIS_AZUL);
+    lv_obj_t *c = cuerpo(p, false);
+
+    s_dt_modo = parrafo(c, T_NORMAL, C_TEXTO, "");
+    s_dt_i2c = parrafo(c, T_PEQ, C_TEXTO2, "");
+    lv_label_set_recolor(s_dt_i2c, true);
+
+    s_dt_lista = parrafo(c, T_PEQ, C_TEXTO, "");
+    lv_obj_set_height(s_dt_lista, lv_font_get_line_height(fuente(T_PEQ)) * 6 + 4);
+    lv_label_set_long_mode(s_dt_lista, LV_LABEL_LONG_CLIP);
+
+    lv_obj_t *muestra = parrafo(c, T_PEQ, C_AMBAR, "");
+    lv_obj_set_style_text_font(muestra, &font_es_18, 0);
+    lv_label_set_text(muestra, "ñ Ñ á é í ó ú ü ¿ ¡ ° € …");
+
+    parrafo(c, T_PEQ, C_TEXTO2, "Salir: Alt+C, deslizar → o mantener la bola");
+
+    lv_group_add_obj(p.grp, atras_btn);
+    p.al_mostrar = al_mostrar_diag_teclas;
+    p.al_ocultar = al_ocultar_diag_teclas;
+}
+
+// ---------------------------------------------------------------------------
+// Diagnóstico: último reinicio y fallo
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_dr_actual, *s_dr_fallo, *s_dr_borrar;
+
+static void al_mostrar_diag_reinicio()
+{
+    lv_label_set_text_fmt(s_dr_actual, "Este arranque: %s", diag_motivo());
+    lv_obj_set_style_text_color(s_dr_actual, color_gravedad(diag_gravedad()), 0);
+    InfoFallo f;
+    if (diag_fallo_guardado(&f)) {
+        static char buf[320];
+        formatear_fallo(f, buf, sizeof(buf));
+        lv_label_set_text(s_dr_fallo, buf);
+        lv_obj_clear_state(s_dr_borrar, LV_STATE_DISABLED);
+    } else {
+        lv_label_set_text(s_dr_fallo, "No hay ningún fallo guardado.");
+        lv_obj_add_state(s_dr_borrar, LV_STATE_DISABLED);
+    }
+}
+
+static void borrar_fallo_cb(lv_event_t *e)
+{
+    (void)e;
+    diag_borrar_fallo_guardado();
+    al_mostrar_diag_reinicio();
+}
+
+static void crear_diag_reinicio()
+{
+    Pantalla &p = nueva_pantalla(P_DIAG_REINICIO, P_DIAG);
+    lv_obj_t *atras_btn = cabecera(p, LV_SYMBOL_REFRESH, "Último reinicio", C_GRIS_AZUL);
+    lv_obj_t *c = cuerpo(p, false);
+
+    s_dr_actual = parrafo(c, T_NORMAL, C_TEXTO, "");
+    parrafo(c, T_NORMAL, C_TEXTO2, "Último fallo guardado:");
+    s_dr_fallo = parrafo(c, T_PEQ, C_TEXTO, "");
+    s_dr_borrar = boton_texto(c, p.grp, LV_SYMBOL_TRASH "  Borrar registro", borrar_fallo_cb);
+
+    lv_group_add_obj(p.grp, atras_btn);
+    p.al_mostrar = al_mostrar_diag_reinicio;
+}
+
+// ---------------------------------------------------------------------------
+// Diagnóstico: escribir con ñ y tildes (+ campo de contraseña de prueba)
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_tec_modo, *s_tec_ayuda, *s_tec_area, *s_tec_pwd, *s_tec_eco;
+
+static void actualizar_teclado()
+{
+    const ConfigAcc &a = ajustes_acc();
+    switch (entrada_modo_teclado()) {
+    case TEC_NO_DETECTADO:
+        lv_label_set_text(s_tec_modo, "Teclado: no detectado");
+        lv_obj_set_style_text_color(s_tec_modo, C_ROJO, 0);
+        lv_label_set_text(s_tec_ayuda, "");
+        break;
+    case TEC_DETECTANDO:
+        lv_label_set_text(s_tec_modo, "Teclado: pulsa una letra para detectar el modo");
+        lv_obj_set_style_text_color(s_tec_modo, C_AMBAR, 0);
+        lv_label_set_text(s_tec_ayuda, "");
+        break;
+    case TEC_RAW: {
+        lv_label_set_text(s_tec_modo, "Teclado: modo raw " LV_SYMBOL_OK);
+        lv_obj_set_style_text_color(s_tec_modo, C_VERDE, 0);
+        // Corto y ARRIBA de los campos: así se ve entero (y el teclado en pantalla no lo tapa).
+        static char ayuda[256];
+        char s[16];
+        segundos_txt(s, sizeof(s), a.larga_ms);
+        snprintf(ayuda, sizeof(ayuda), "Alt+n = ñ · Alt+vocal = tilde · Alt+y = ü · Alt+C = Salir%s%s%s%s%s",
+                 a.pulsacion_larga ? "\nMantén n a e i o u ? ! (" : "",
+                 a.pulsacion_larga ? s : "",
+                 a.pulsacion_larga ? "): ñ á é í ó ú ¿ ¡" : "",
+                 a.persistentes ? "\nMayús, Alt, Sym: toca y suelta (2 toques = fija)" : "",
+                 "\nRetroceso con el campo vacío = Atrás");
+        if (strcmp(lv_label_get_text(s_tec_ayuda), ayuda) != 0) lv_label_set_text(s_tec_ayuda, ayuda);
+        break;
+    }
+    case TEC_TECLA_MUERTA:
+        lv_label_set_text(s_tec_modo, entrada_tecla_muerta_pendiente()
+                          ? "Teclado: $ pulsado, escribe la letra…"
+                          : "Teclado: modo tecla muerta ($)");
+        lv_obj_set_style_text_color(s_tec_modo, C_TURQUESA, 0);
+        lv_label_set_text(s_tec_ayuda, "$ n = ñ · $ vocal = tilde · $ y = ü · $ ? = ¿ · $ ! = ¡ · $ $ = $\n"
+                                       "Alt+C = Salir · Retroceso con el campo vacío = Atrás");
+        break;
+    }
+}
+
+static void teclado_listo_cb(lv_event_t *e)
+{
+    lv_obj_t *ta = lv_event_get_target(e);
+    if (ta == s_tec_pwd) {
+        // Nunca se repite la contraseña en pantalla: solo cuántos caracteres tiene.
+        lv_label_set_text_fmt(s_tec_eco, "Intro " LV_SYMBOL_OK "  contraseña de %u caracteres",
+                              (unsigned)utf8_longitud(lv_textarea_get_text(ta)));
+    } else {
+        lv_label_set_text_fmt(s_tec_eco, "Intro " LV_SYMBOL_OK "  %s", lv_textarea_get_text(ta));
+    }
+    lv_group_focus_next(s_p[P_TECLADO].grp);
+}
+
+static void al_mostrar_teclado()
+{
+    actualizar_teclado();
+    lv_group_focus_obj(s_tec_area);
+}
+
+static void crear_teclado()
+{
+    Pantalla &p = nueva_pantalla(P_TECLADO, P_DIAG);
+    lv_obj_t *atras_btn = cabecera(p, ICO_TECLADO, "Escribir con ñ", C_GRIS_AZUL);
+    lv_obj_t *c = cuerpo(p, true);
+
+    // La ayuda va arriba (antes estaba abajo: se cortaba y la tapaba el botón «Ñ á», que ya no existe).
+    s_tec_modo = parrafo(c, T_NORMAL, C_TEXTO, "");
+    s_tec_ayuda = parrafo(c, T_PEQ, C_TEXTO2, "");
+    s_tec_area = crear_campo(c, p.grp, false, "Escribe: ¿Qué tal? Año, ñandú…");
+    lv_obj_add_event_cb(s_tec_area, teclado_listo_cb, LV_EVENT_READY, nullptr);
+
+    parrafo(c, T_PEQ, C_TEXTO2, "Contraseña de prueba (el ojo la enseña):");
+    s_tec_pwd = crear_campo(c, p.grp, true, "Contraseña");
+    lv_obj_add_event_cb(s_tec_pwd, teclado_listo_cb, LV_EVENT_READY, nullptr);
+
+    s_tec_eco = parrafo(c, T_NORMAL, C_TEXTO, "");
+    lv_label_set_long_mode(s_tec_eco, LV_LABEL_LONG_CLIP);
+
+    lv_group_add_obj(p.grp, atras_btn);
+    p.al_mostrar = al_mostrar_teclado;
+}
+
+// ---------------------------------------------------------------------------
+// Información del equipo
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_info_lista, *s_info_atras;
+
+static void info_fila(const char *simbolo, const char *texto)
+{
+    lv_obj_t *b = fila_lista(s_info_lista, s_p[P_INFO].grp, simbolo, texto);
+    lv_obj_set_height(b, alto_fila() - 6);
+}
+
+static void al_mostrar_info()
+{
+    lv_group_remove_all_objs(s_p[P_INFO].grp);
+    lv_obj_clean(s_info_lista);
+    char t[96];
+
+    uint8_t elf[4];
+    diag_elf_actual(elf);
+    snprintf(t, sizeof(t), "Bóveda v%s (%s) · %02x%02x%02x%02x", BOVEDA_VERSION, BOVEDA_FASE,
+             elf[0], elf[1], elf[2], elf[3]);
+    info_fila(LV_SYMBOL_HOME, t);
+
+    const char *tec = "no detectado";
+    switch (entrada_modo_teclado()) {
+    case TEC_DETECTANDO: tec = "detectando (pulsa una tecla)"; break;
+    case TEC_RAW: tec = "modo raw (Alt+n = ñ)"; break;
+    case TEC_TECLA_MUERTA: tec = "tecla muerta ($ + n = ñ)"; break;
+    default: break;
+    }
+    snprintf(t, sizeof(t), "Teclado: %s", tec);
+    info_fila(LV_SYMBOL_KEYBOARD, t);
+
+    snprintf(t, sizeof(t), "Táctil GT911: %s", entrada_tactil_ok() ? "OK" : "no detectado");
+    info_fila(LV_SYMBOL_EDIT, t);
+
+    snprintf(t, sizeof(t), "Bola: %s", ajustes_modo_bola() == BOLA_RATON ? "ratón" : "navegación");
+    info_fila(LV_SYMBOL_SHUFFLE, t);
+
+    const char *g = "buscando";
+    switch (gps_estado()) {
+    case GPS_NO_ENCONTRADO: g = "no detectado"; break;
+    case GPS_SIN_POSICION: g = "sin posición"; break;
+    case GPS_CON_POSICION: g = "con posición"; break;
+    default: break;
+    }
+    if (gps_baudios()) snprintf(t, sizeof(t), "GPS: %s, %lu baudios, %u sat.", g, (unsigned long)gps_baudios(), gps_satelites());
+    else snprintf(t, sizeof(t), "GPS: %s", g);
+    info_fila(LV_SYMBOL_GPS, t);
+
+    if (storage_sd_lista())
+        snprintf(t, sizeof(t), "SD: %lu MB usados de %lu MB", (unsigned long)storage_sd_usado_mb(),
+                 (unsigned long)storage_sd_total_mb());
+    else snprintf(t, sizeof(t), "SD: no hay tarjeta");
+    info_fila(LV_SYMBOL_SD_CARD, t);
+
+    snprintf(t, sizeof(t), "PSRAM libre: %lu KB de %lu KB", (unsigned long)(ESP.getFreePsram() / 1024),
+             (unsigned long)(ESP.getPsramSize() / 1024));
+    info_fila(LV_SYMBOL_DRIVE, t);
+
+    snprintf(t, sizeof(t), "RAM interna libre: %lu KB", (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    info_fila(LV_SYMBOL_DRIVE, t);
+
+    snprintf(t, sizeof(t), "LoRa: %s   Bluetooth: apagado", board_lora_dormido() ? "dormido" : "apagado (CS en alto)");
+    info_fila(LV_SYMBOL_CLOSE, t);
+
+    lv_group_add_obj(s_p[P_INFO].grp, s_info_atras);
+}
+
+static void crear_info()
+{
+    Pantalla &p = nueva_pantalla(P_INFO, P_DIAG);
+    s_info_atras = cabecera(p, ICO_AJUSTES, "Información", C_GRIS_AZUL);
+    s_info_lista = lista_bajo_cabecera(p);
+    p.al_mostrar = al_mostrar_info;
+}
+
+// ---------------------------------------------------------------------------
+// Capa superior (encima de todas las pantallas): indicadores de Mayús/Alt/Sym y el
+// teclado en pantalla (ui_teclado_pantalla.cpp).
+// ---------------------------------------------------------------------------
+static lv_obj_t *s_ind_cont, *s_ind[MOD_N], *s_ind_lbl[MOD_N];
+static uint8_t s_ind_visto[MOD_N] = {0xFF, 0xFF, 0xFF};
+static const char *IND_UNA[MOD_N] = {"Mayús", "Alt", "Sym"};
+static const char *IND_FIJO[MOD_N] = {"BLOQ MAYÚS", "ALT FIJO", "SYM FIJO"};
+
+// Tocar un aviso: «Sym» (de una vez) se queda fijo («SYM FIJO»: números y
+// signos sin mantener Sym); tocar el fijo lo quita. Igual con Mayús y Alt.
+static void indicador_cb(lv_event_t *e)
+{
+    entrada_aviso_tocado((Modificador)(uintptr_t)lv_event_get_user_data(e));
+}
+
+static void crear_indicadores()
+{
+    s_ind_cont = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_ind_cont);
+    lv_obj_set_size(s_ind_cont, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(s_ind_cont, LV_ALIGN_TOP_RIGHT, -4, 4);
+    lv_obj_set_flex_flow(s_ind_cont, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(s_ind_cont, 4, 0);
+    lv_obj_clear_flag(s_ind_cont, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(s_ind_cont, LV_OBJ_FLAG_SCROLLABLE);
+    for (int m = 0; m < MOD_N; m++) {
+        lv_obj_t *p = lv_obj_create(s_ind_cont);
+        lv_obj_remove_style_all(p);
+        lv_obj_set_size(p, LV_SIZE_CONTENT, 32);
+        lv_obj_set_style_radius(p, 10, 0);
+        lv_obj_set_style_border_width(p, 2, 0);
+        lv_obj_set_style_border_color(p, C_AMBAR, 0);
+        lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_hor(p, 10, 0);
+        lv_obj_clear_flag(p, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+        lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_t *l = lv_label_create(p);
+        lv_obj_set_style_text_font(l, &font_es_18, 0);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(p, indicador_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)m);
+        s_ind[m] = p;
+        s_ind_lbl[m] = l;
+    }
+}
+
+static void actualizar_indicadores();
+
+// Prueba (Diagnóstico → «Teclado en pantalla» y «Probarlo todo»): cada aviso, de una vez → tocarlo → fijo (con su
+// texto) → tocarlo → se quita. Deja los modificadores como estaban.
+bool ui_prueba_avisos(char *d, size_t n)
+{
+    EstadoMod antes[MOD_N];
+    for (int m = 0; m < MOD_N; m++) antes[m] = entrada_estado_mod((Modificador)m);
+    bool ok = true;
+    for (int m = 0; m < MOD_N && ok; m++) {
+        for (int k = 0; k < MOD_N; k++) entrada_set_estado_mod((Modificador)k, MOD_LIBRE);
+        entrada_set_estado_mod((Modificador)m, MOD_UNA_VEZ);
+        actualizar_indicadores();
+        if (lv_obj_has_flag(s_ind[m], LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(s_ind_lbl[m]), IND_UNA[m])) {
+            snprintf(d, n, "no sale el aviso «%s»", IND_UNA[m]);
+            ok = false;
+            break;
+        }
+        lv_event_send(s_ind[m], LV_EVENT_CLICKED, nullptr);
+        actualizar_indicadores();
+        if (entrada_estado_mod((Modificador)m) != MOD_FIJO || strcmp(lv_label_get_text(s_ind_lbl[m]), IND_FIJO[m])) {
+            snprintf(d, n, "tocar «%s» no lo deja fijo («%s»)", IND_UNA[m], IND_FIJO[m]);
+            ok = false;
+            break;
+        }
+        lv_event_send(s_ind[m], LV_EVENT_CLICKED, nullptr);
+        actualizar_indicadores();
+        if (entrada_estado_mod((Modificador)m) != MOD_LIBRE || !lv_obj_has_flag(s_ind[m], LV_OBJ_FLAG_HIDDEN)) {
+            snprintf(d, n, "tocar «%s» no lo quita", IND_FIJO[m]);
+            ok = false;
+        }
+    }
+    for (int m = 0; m < MOD_N; m++) entrada_set_estado_mod((Modificador)m, antes[m]);
+    actualizar_indicadores();
+    if (ok) snprintf(d, n, "Mayús → BLOQ MAYÚS, Alt → ALT FIJO, Sym → SYM FIJO; otro toque los quita");
+    return ok;
+}
+
+static void actualizar_indicadores()
+{
+    for (int m = 0; m < MOD_N; m++) {
+        EstadoMod e = entrada_estado_mod((Modificador)m);
+        if (s_ind_visto[m] == e) continue;
+        s_ind_visto[m] = e;
+        if (e == MOD_LIBRE) {
+            lv_obj_add_flag(s_ind[m], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        bool fijo = (e == MOD_FIJO);
+        lv_obj_set_style_bg_color(s_ind[m], fijo ? C_AMBAR : C_FONDO, 0);
+        lv_obj_set_style_text_color(s_ind_lbl[m], fijo ? C_FONDO : C_AMBAR, 0);
+        lv_label_set_text(s_ind_lbl[m], fijo ? IND_FIJO[m] : IND_UNA[m]);
+        lv_obj_clear_flag(s_ind[m], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// --- Teclado en pantalla (ui_teclado_pantalla.cpp) ------------------------------------------------
+// Sustituye al botón «Ñ á» y a su panel: el campo con el foco.
+static lv_obj_t *foco_texto_actual()
+{
+    lv_obj_t *f = lv_group_get_focused(s_p[s_actual].grp);
+    return (f && lv_obj_check_type(f, &lv_textarea_class)) ? f : nullptr;
+}
+
+static void actualizar_capa_superior()
+{
+    actualizar_indicadores();
+
+    // El teclado en pantalla sigue al foco (o se cierra), al Bloq Mayús y a los toques fuera de él. El teclado
+    // físico sigue escribiendo a la vez (con él abierto no se cierra, al revés que el panel «Ñ á»).
+    tp_loop(foco_texto_actual());
+}
+
+// ---------------------------------------------------------------------------
+// Crear / reconstruir todas las pantallas
+// ---------------------------------------------------------------------------
+static void crear_pantallas()
+{
+    s_pwd_n = 0;
+    crear_arranque();
+    crear_inicio();
+    crear_ajustes();
+    crear_accesibilidad();
+    crear_diag();
+    crear_diag_teclas();
+    crear_diag_reinicio();
+    crear_teclado();
+    crear_info();
+    crear_pantallas_cripto();
+    crear_pantallas_auth();
+    crear_pantallas_bd();   // Notas y Contraseñas (Fase 4)
+    crear_pantallas_util(); // Utilidades (Fase 5)
+    crear_pantallas_ajustes(); // Configuración completa (Fase 6)
+    crear_pantallas_transferir(); // Transferir por la web (Fase 7)
+}
+
+// Cambiar el tamaño de letra, el botón Atrás o el ojo rehace todas las pantallas
+// al momento (sin reiniciar). Se llama desde ui_loop(), nunca desde un evento.
+static void reconstruir_ahora()
+{
+    tp_cerrar();
+    Pantalla viejas[P_N];
+    for (int i = 0; i < P_N; i++) {
+        viejas[i] = s_p[i];
+        s_p[i] = Pantalla();
+    }
+    aplicar_tema();
+    lv_obj_report_style_change(nullptr);
+    crear_pantallas();
+
+    PantallaId destino = s_reconstruir_destino;
+    s_actual = destino;          // sin llamar a al_ocultar de la pantalla vieja
+    mostrar(destino);
+    if (destino == P_ACCESIBILIDAD && s_reconstruir_foco >= 0 && s_reconstruir_foco < A_N)
+        lv_group_focus_obj(s_acc_btn[s_reconstruir_foco]);
+
+    // Borrar lo viejo: primero los grupos (sus objetos aún existen) y luego las pantallas.
+    for (int i = 0; i < P_N; i++) if (viejas[i].grp) lv_group_del(viejas[i].grp);
+    for (int i = 0; i < P_N; i++) if (viejas[i].scr) lv_obj_del(viejas[i].scr);
+}
+
+// ---------------------------------------------------------------------------
+// Bucle
+// ---------------------------------------------------------------------------
+static uint32_t s_ult_refresco = 0;
+
+void ui_iniciar()
+{
+    bool luz = s_tft_listo;   // con la pantalla de emergencia, la luz ya está encendida
+    ui_arranque_paso(6);
+    iniciar_lvgl();
+    crear_estilos();
+    ui_arranque_paso(7);
+    entrada_iniciar();
+    ui_arranque_paso(8);
+    crear_pantallas();
+    crear_indicadores();
+    tp_crear();   // el teclado en pantalla (capa de encima)
+
+    // Primero, unos segundos, el motivo del último reinicio.
+    ui_arranque_paso(9);
+    mostrar(P_ARRANQUE);
+    s_arr_inicio = millis();
+    actualizar_arranque();
+    lv_timer_handler();
+
+    if (!luz) {   // (solo si no se llamó a ui_arranque_iniciar)
+        pinMode(BOARD_BL_PIN, OUTPUT);
+        for (int i = 0; i <= 16; ++i) {
+            board_set_brightness(i);
+            delay(20);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Arranque de emergencia (desde la v0.4.1): la pantalla y su luz se encienden LO PRIMERO,
+// antes de LVGL, y se escribe con las letras del propio controlador (TFT_eSPI). Así, si
+// algo falla al arrancar, se ve en qué paso y por qué, en vez de una pantalla negra.
+// Esas letras solo traen ASCII: aquí se escribe sin tildes.
+// ---------------------------------------------------------------------------
+static void a_ascii(const char *in, char *out, size_t n)
+{
+    size_t u = 0;
+    const unsigned char *p = (const unsigned char *)in;
+    while (*p && u + 1 < n) {
+        if (*p < 0x80) {
+            out[u++] = (char)*p++;
+            continue;
+        }
+        char c = '?';
+        size_t usa = 1;
+        if (p[0] == 0xC3 && p[1]) {
+            static const char MAPA[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
+            if (p[1] >= 0x80 && p[1] <= 0xBF) c = MAPA[p[1] - 0x80];
+            usa = 2;
+        } else if (p[0] == 0xC2 && p[1]) {
+            c = (p[1] == 0xBF || p[1] == 0xA1) ? 0 : (p[1] == 0xB7 ? '.' : '?');   // ¿ ¡ fuera
+            usa = 2;
+        } else {
+            uint8_t k = utf8_secuencia((const char *)p);
+            usa = k ? k : 1;
+        }
+        p += usa;
+        if (c) out[u++] = c;
+    }
+    out[u] = 0;
+}
+
+static void tft_texto(const char *txt, int16_t x, int16_t y, uint16_t color, bool varias_lineas = false)
+{
+    char a[400];
+    a_ascii(txt, a, sizeof(a));
+    SpiLockPantalla l;
+    preparar_si_hace_falta();   // entre paso y paso del arranque se usa la SD
+    s_tft.setTextFont(2);   // 16 px
+    s_tft.setTextColor(color, TFT_BLACK);
+    if (varias_lineas) {
+        s_tft.setTextWrap(true);
+        s_tft.setCursor(x, y);
+        s_tft.print(a);
+    } else {
+        s_tft.fillRect(0, y, 320, 16, TFT_BLACK);
+        s_tft.drawString(a, x, y);
+    }
+}
+
+void ui_arranque_iniciar()
+{
+    encender_tft();
+    pinMode(BOARD_BL_PIN, OUTPUT);
+    board_set_brightness(16);   // la luz ya: nunca más una pantalla negra sin explicación
+
+    char t[120];
+    uint8_t elf[4];
+    diag_elf_actual(elf);
+    snprintf(t, sizeof(t), "Boveda v%s (%s) - huella %02x%02x%02x%02x", BOVEDA_VERSION, BOVEDA_FASE, elf[0], elf[1],
+             elf[2], elf[3]);
+    tft_texto(t, 4, 4, TFT_WHITE);
+    tft_texto("Arrancando...", 4, 24, TFT_CYAN);
+
+    InfoFallo f;
+    if (diag_gravedad() != REINICIO_FALLO || !diag_fallo_actual(&f)) return;
+    // El arranque anterior acabó en un fallo: se enseña ya, antes de que pueda repetirse.
+    static char buf[320];
+    formatear_fallo(f, buf, sizeof(buf));
+    tft_texto("EL ARRANQUE ANTERIOR FALLO:", 4, 48, TFT_RED);
+    tft_texto(buf, 4, 66, TFT_YELLOW, true);
+    if (f.fallos_seguidos < 2) return;
+    // Falla una y otra vez: se para aquí un rato para poder leerlo (o hacerle una foto).
+    pinMode(BOARD_BOOT_PIN, INPUT);
+    for (int s = 30; s > 0; s--) {
+        snprintf(t, sizeof(t), "Falla %lu veces seguidas. Pulsa la bola o espera %d s.",
+                 (unsigned long)f.fallos_seguidos, s);
+        tft_texto(t, 4, 222, TFT_WHITE);
+        for (int k = 0; k < 10; k++) {
+            if (digitalRead(BOARD_BOOT_PIN) == LOW) return;
+            delay(100);
+        }
+    }
+}
+
+void ui_arranque_paso(uint8_t paso)
+{
+    if (paso >= PASOS_N) return;
+    diag_marcar_pantalla((uint8_t)(PASO_BASE + paso));   // si falla aquí, el registro lo dirá
+    if (!s_tft_listo) return;
+    char t[64];
+    snprintf(t, sizeof(t), "Arrancando: %s...", PASO_NOMBRE[paso]);
+    tft_texto(t, 4, 24, TFT_CYAN);
+}
+
+void ui_loop()
+{
+    lv_timer_handler();
+
+    if (s_reconstruir) {
+        s_reconstruir = false;
+        reconstruir_ahora();
+    }
+
+    Accion a = entrada_tomar_accion();
+    bool dentro = auth_sesion_abierta();
+    if (s_actual == P_ARRANQUE) {
+        // Cualquier tecla, toque o movimiento (o el tiempo) pasa al acceso: asistente,
+        // login… (Fase 3). La pantalla principal solo se ve tras la contraseña.
+        bool tocado = (int32_t)(entrada_ultima_actividad() - s_arr_inicio) > 300;
+        if (tocado || a != ACC_NINGUNA || millis() - s_arr_inicio >= s_arr_duracion)
+            mostrar(dentro ? P_INICIO : ui_auth_entrada());
+    } else if (tp_atender(a)) {
+        // Con el teclado en pantalla abierto, Atrás, Salir (Alt+C) y deslizar hacia abajo solo lo cierran (lo
+        // escrito se queda). La pulsación larga de la bola lo cierra y además va al menú (abajo).
+    } else {
+        switch (a) {
+        case ACC_ATRAS: atras(); break;
+        case ACC_SALIR:
+        case ACC_INICIO:
+            // Sin haber entrado no hay menú principal: Salir es como Atrás.
+            if (!dentro) atras();
+            else if (s_actual != P_INICIO) mostrar(P_INICIO);
+            break;
+        default: break;
+        }
+    }
+
+    actualizar_capa_superior();
+    if (s_actual == P_DIAG_TECLAS) actualizar_diag_teclas();
+    ui_cripto_loop();
+    ui_auth_loop();
+    ui_bd_loop();
+    ui_util_loop();
+    ui_ajustes_loop();
+    ui_transferir_loop();
+
+    uint32_t ahora = millis();
+    if (ahora - s_ult_refresco >= 500) {
+        s_ult_refresco = ahora;
+        diag_tick();
+        if (s_actual == P_INICIO) actualizar_inicio();
+        else if (s_actual == P_TECLADO) actualizar_teclado();
+        else if (s_actual == P_ARRANQUE) actualizar_arranque();
+    }
+}
