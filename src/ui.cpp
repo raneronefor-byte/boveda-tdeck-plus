@@ -177,6 +177,7 @@ static const char *NOMBRE_PANTALLA[P_N] = {
     "Pruebas del Wi-Fi, la hora y el tiempo",
     "Transferir por la web", "Ajustes de Transferir", "Pruebas de Transferir",
     "Archivos guardados", "Leer un archivo", "Pruebas del teclado en pantalla",
+    "Grabadora", "Escuchar una grabación", "Pruebas de la Grabadora",
 };
 static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
 
@@ -1091,6 +1092,8 @@ static void crear_diag()
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_WEB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Teclado en pantalla");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TP);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_AUDIO, "Grabadora de voz");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_GRAB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Códigos de teclas (modo raw)");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TECLAS);
     b = fila_lista(lista, p.grp, LV_SYMBOL_EDIT, "Escribir con ñ y tildes");
@@ -1120,6 +1123,7 @@ static void texto_resultado(uint32_t r, char *out, size_t n)
     case RES_MOD_LIBRE:    snprintf(out, n, "desactivada"); return;
     case RES_IGNORADA:     snprintf(out, n, "ignorada (repetida muy rápido)"); return;
     case RES_LUZ:          snprintf(out, n, "luz del teclado"); return;
+    case RES_MICRO:        snprintf(out, n, "micrófono (Grabadora)"); return;
     case LV_KEY_ENTER:     snprintf(out, n, "Intro"); return;
     case LV_KEY_BACKSPACE: snprintf(out, n, "Retroceso"); return;
     case LV_KEY_ESC:       snprintf(out, n, "Salir"); return;

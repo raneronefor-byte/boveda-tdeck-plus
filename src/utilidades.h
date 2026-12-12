@@ -70,7 +70,7 @@ const char *gen_fuerza(double bits);   // "débil", "aceptable", "fuerte", "muy 
 // Opciones del generador: las mismas en Utilidades → Generador, en «Sugerir»
 // del editor de contraseñas y en la web de Transferir. Se recuerdan dentro de la bóveda cifrada
 // (BaseDatos::gen, "gen" en el JSON). Símbolos: ninguno, solo - y _, todos (GEN_SIMBOLOS_TODOS) o los que
-// escriba Israel ('mios': solo signos ASCII, sin letras, cifras, espacios ni repetidos).
+// escriba el usuario ('mios': solo signos ASCII, sin letras, cifras, espacios ni repetidos).
 enum : uint8_t { GEN_SIM_NINGUNO = 0, GEN_SIM_GUIONES = 1, GEN_SIM_TODOS = 2, GEN_SIM_MIOS = 3 };
 #define GEN_MIOS_MAX 32      // (hay 32 signos ASCII: caben todos)
 #define GEN_SALIDA_MAX (GEN_LARGO_MAX + 160)   // bytes para lo generado (contraseña o frase)

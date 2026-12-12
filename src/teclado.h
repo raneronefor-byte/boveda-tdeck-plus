@@ -27,6 +27,7 @@ enum : uint32_t {
 #define RES_MOD_LIBRE     0xFFFFFF03u    // modificador desactivado
 #define RES_IGNORADA      0xFFFFFF04u    // tecla repetida demasiado rápido
 #define RES_LUZ           0xFFFFFF05u    // luz del teclado encendida/apagada
+#define RES_MICRO         0xFFFFFF06u    // tecla del micrófono (sin Sym): la Grabadora (0.7.8) empieza o para
 #define RES_TECLA_MUERTA  0xFFFFFFFFu    // se pulsó $ y falta la letra
 
 enum Modificador : uint8_t { MOD_MAYUS = 0, MOD_ALT, MOD_SYM, MOD_N };

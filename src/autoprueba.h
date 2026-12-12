@@ -99,3 +99,19 @@ void web_prueba_limpiar();   // si se interrumpen a mitad: Transferir apagado y 
 // los campos del programa con su icono. Con LVGL de verdad (también en la Pi: prueba_teclado_pantalla.sh).
 extern const Prueba PRUEBAS_TP[];
 extern const size_t N_PRUEBAS_TP;
+
+// Grabadora de voz (0.7.8):
+//  - lo que no necesita el micrófono (autoprueba_grab.cpp, sin Arduino: también en la Pi con prueba_grabadora.sh):
+//    cifrado en flujo (7.3) con audio FALSO, corte de luz, borrado seguro, .wav, límites, mezcla, volumen y anillo;
+//    desde la 0.7.10, también el filtro de 80 Hz, el nivel, la copia para escuchar y la microSD por trozos;
+//  - lo del aparato (ui_grabadora.cpp): grabar con audio falso por el camino de verdad (tarea, anillo, cifrado y
+//    tarjeta), escuchar con copia en la PSRAM y sin ella (y que la copia se pone a cero), bloquear y cortar la luz
+//    grabando, la lista, renombrar, borrar, la tecla del micrófono, los registros del ES7210, cada pareja de
+//    micrófonos, el micrófono y el altavoz de verdad (sin guardar el sonido) y la RAM interna que usan mientras
+//    suenan o graban.
+extern const Prueba PRUEBAS_GRAB[];
+extern const size_t N_PRUEBAS_GRAB;
+void autoprueba_grab_limpiar();
+extern const Prueba PRUEBAS_GRAB_EQUIPO[];
+extern const size_t N_PRUEBAS_GRAB_EQUIPO;
+void ui_grab_prueba_limpiar();   // si se interrumpen a mitad: micrófono y altavoz parados y tus datos de vuelta

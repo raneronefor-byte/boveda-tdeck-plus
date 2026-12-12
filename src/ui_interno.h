@@ -61,6 +61,8 @@ enum PantallaId : uint8_t {
     P_TR_ARCH, P_TR_VER,
     // Diagnóstico: pruebas del teclado en pantalla.
     P_DIAG_TP,
+    // Utilidades → Grabadora de voz (0.7.8, ui_grabadora.cpp): grabar y la lista; escuchar una. Y sus pruebas.
+    P_UT_GRAB, P_UT_GRAB_VER, P_DIAG_GRAB,
     P_N
 };
 
@@ -232,6 +234,15 @@ bool ui_transferir_activo();               // encendido (o encendiéndose o apag
 void ui_transferir_al_bloquear();          // 5.7: la sesión web se cierra al momento y se pide apagar
 bool ui_transferir_listo_para_bloquear();  // pide apagar; true cuando ya está apagado del todo
 void ui_transferir_cerrar();               // al bloquear: lo de Transferir fuera de la RAM
+
+// Grabadora de voz (0.7.8, ui_grabadora.cpp). Se llama desde ui_util.cpp.
+void crear_pantallas_grab();
+void ui_grab_loop();                       // escribir, parar, recuperar tras un corte, escuchar, borrar
+bool ui_grab_listo_para_bloquear();        // para y guarda lo grabado; true cuando ya no queda nada a medias
+void ui_grab_cerrar();                     // al bloquear: lo de estas pantallas fuera de la RAM
+bool ui_grab_ocupada();                    // grabando, sonando, guardando, recuperando o borrando
+// Dónde va el audio cifrado de una grabación: <carpeta de la bóveda>/grabaciones/<fid>.bvg
+void ui_grab_ruta(const char *fid, char *out, size_t n);
 // Para las pruebas de Diagnóstico (autoprueba_web_equipo.cpp): bóveda de prueba de ui_bd.cpp y contador de
 // fallos de prueba (el de la NVS no se toca; pasado el límite, se para pero no se bloquea).
 bool ui_transferir_prueba_encender(char *d, size_t n, bool https);   // con el modo que elige la prueba

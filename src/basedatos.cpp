@@ -71,6 +71,9 @@ void BaseDatos::vaciar()
     VectorSeguro<OperacionCalc>().swap(calc);
     VectorSeguro<RedWifi>().swap(redes);
     VectorSeguro<ArchivoBd>().swap(archivos);
+    VectorSeguro<GrabacionBd>().swap(grabaciones);
+    grab_vol = 6;
+    grab_sens = 1;
     web_clave.liberar();
     web_cert.liberar();
     wifi_preguntar = 0;
@@ -136,6 +139,13 @@ int BaseDatos::indice_red_ssid(const char *ssid) const
     return -1;
 }
 
+int BaseDatos::indice_grabacion(uint32_t id) const
+{
+    for (size_t i = 0; i < grabaciones.size(); i++)
+        if (grabaciones[i].id == id) return (int)i;
+    return -1;
+}
+
 int BaseDatos::indice_archivo(uint32_t id) const
 {
     for (size_t i = 0; i < archivos.size(); i++)
@@ -181,7 +191,7 @@ static void arreglar_ids(BaseDatos &bd)
 {
     VectorSeguro<uint32_t *> ids;
     ids.reserve(bd.notas.size() + bd.entradas.size() + bd.dias.size() + bd.lugares.size() + bd.totp.size() +
-                bd.redes.size() + bd.archivos.size());
+                bd.redes.size() + bd.archivos.size() + bd.grabaciones.size());
     uint32_t max = 0;
     for (Nota &x : bd.notas) ids.push_back(&x.id);
     for (Entrada &x : bd.entradas) ids.push_back(&x.id);
@@ -190,6 +200,7 @@ static void arreglar_ids(BaseDatos &bd)
     for (CuentaOtp &x : bd.totp) ids.push_back(&x.id);
     for (RedWifi &x : bd.redes) ids.push_back(&x.id);
     for (ArchivoBd &x : bd.archivos) ids.push_back(&x.id);
+    for (GrabacionBd &x : bd.grabaciones) ids.push_back(&x.id);
     for (uint32_t *p : ids) max = std::max(max, *p);
     std::stable_sort(ids.begin(), ids.end(), [](uint32_t *a, uint32_t *b) { return *a < *b; });
     // Ordenados por id, los repetidos quedan juntos: el primero conserva el suyo.
@@ -227,9 +238,11 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
     // (versiones 1 a 3: no hay archivos ni certificado)
     JsonArrayConst arch = raiz["arch"];
     JsonObjectConst web = raiz["web"];
+    // (versiones 1 a 5: no hay grabaciones)
+    JsonArrayConst grab = raiz["grab"];
     if (notas.size() > BD_MAX_NOTAS || claves.size() > BD_MAX_ENTRADAS || dias.size() > BD_MAX_DIAS ||
         lugares.size() > BD_MAX_LUGARES || totp.size() > BD_MAX_TOTP || redes.size() > BD_MAX_REDES ||
-        arch.size() > BD_MAX_ARCHIVOS)
+        arch.size() > BD_MAX_ARCHIVOS || grab.size() > BD_MAX_GRABACIONES)
         return BD_DEMASIADOS;
 
     bd.notas.reserve(notas.size());
@@ -351,6 +364,27 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
         }
         bd.archivos.push_back(std::move(x));
     }
+    bd.grabaciones.reserve(grab.size());
+    for (JsonObjectConst o : grab) {
+        GrabacionBd x;
+        x.id = o["id"] | 0u;
+        x.fecha = o["m"] | 0u;
+        x.bytes = o["b"] | 0u;
+        x.estado = (int)(o["e"] | 0) == GRAB_GRABANDO ? GRAB_GRABANDO : GRAB_LISTA;
+        x.recuperada = (int)(o["r"] | 0) ? 1 : 0;
+        uint32_t nv = o["p"] | 0u;   // (v0.7.10, opcional: las de antes no lo llevan)
+        x.nivel = nv > 32767u ? 32767u : (uint16_t)nv;
+        const char *f = o["f"] | "";
+        bool repetido = false;
+        for (const GrabacionBd &y : bd.grabaciones) repetido = repetido || strcmp(y.fid, f) == 0;
+        if (!bd_fid_valido(f) || repetido) continue;   // sin su archivo no sirve de nada
+        memcpy(x.fid, f, BD_ARCH_FID + 1);
+        if (!x.nombre.poner(o["n"] | "", BD_MAX_NOMBRE_GRAB)) {
+            bd.vaciar();
+            return BD_SIN_MEMORIA;
+        }
+        bd.grabaciones.push_back(std::move(x));
+    }
     const char *wk = web["k"] | "", *wc = web["c"] | "";
     if (es_base64(wk) && es_base64(wc) && strlen(wk) <= BD_MAX_WEB_B64 && strlen(wc) <= BD_MAX_WEB_B64) {
         if (!bd.web_clave.poner(wk, BD_MAX_WEB_B64) || !bd.web_cert.poner(wc, BD_MAX_WEB_B64)) {
@@ -363,6 +397,9 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
     int wh = aj["wh"] | 0;
     bd.web_https = wh ? 1 : 0;
     bd.tiempo_lugar = aj["tl"] | 0u;
+    int gv = aj["gv"] | 6, gs = aj["gs"] | 1;
+    bd.grab_vol = (uint8_t)(gv < 0 ? 0 : gv > 10 ? 10 : gv);
+    bd.grab_sens = (uint8_t)(gs < 0 || gs > 2 ? 1 : gs);
     JsonObjectConst ge = raiz["gen"];   // (opcional: sin él, las opciones de por defecto)
     if (!ge.isNull()) {
         OpcionesGen &g = bd.gen;
@@ -459,6 +496,8 @@ char *bd_a_json(const BaseDatos &bd, size_t *n)
     aj["wp"] = bd.wifi_preguntar ? 1 : 0;
     if (bd.tiempo_lugar) aj["tl"] = bd.tiempo_lugar;
     if (bd.web_https) aj["wh"] = 1;   // (sin él: http, lo de por defecto)
+    aj["gv"] = bd.grab_vol;
+    aj["gs"] = bd.grab_sens;
     JsonObject ge = doc["gen"].to<JsonObject>();
     const OpcionesGen &g = bd.gen;
     char sep[2] = {g.sep, 0};
@@ -478,6 +517,18 @@ char *bd_a_json(const BaseDatos &bd, size_t *n)
         o["id"] = x.id;
         if (x.mod) o["m"] = x.mod;
         o["t"] = x.tam;
+        o["f"] = x.fid;
+        o["n"] = x.nombre.c();
+    }
+    JsonArray ag = doc["grab"].to<JsonArray>();
+    for (const GrabacionBd &x : bd.grabaciones) {
+        JsonObject o = ag.add<JsonObject>();
+        o["id"] = x.id;
+        if (x.fecha) o["m"] = x.fecha;
+        o["b"] = x.bytes;
+        if (x.estado == GRAB_GRABANDO) o["e"] = 1;
+        if (x.recuperada) o["r"] = 1;
+        if (x.nivel) o["p"] = x.nivel;
         o["f"] = x.fid;
         o["n"] = x.nombre.c();
     }

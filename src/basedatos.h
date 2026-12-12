@@ -24,7 +24,10 @@
 // escribe encima (BD_VERSION_NUEVA): no se pierde nada.
 // También en la versión 5 (desde la 0.7.6): "gen", las opciones del generador de contraseñas (opcional: sin
 // él, las de por defecto).
-#define BD_VERSION       5
+// Versión 6 (0.7.8, la Grabadora de voz): "grab", el índice de las grabaciones, y en "aj" su volumen ("gv") y
+// la sensibilidad del micrófono ("gs"). Sube la versión para que un firmware anterior no abra la bóveda y, al
+// guardar, se deje fuera el índice (las grabaciones se quedarían en la tarjeta sin nombre ni forma de oírlas).
+#define BD_VERSION       6
 #define BD_MAX_NOTAS     2000
 #define BD_MAX_ENTRADAS  5000
 // Caracteres como mucho (los campos no dejan escribir más; al cargar se recorta).
@@ -56,6 +59,9 @@
 #define BD_MAX_NOMBRE_ARCH 80    // caracteres del nombre de un archivo
 #define BD_ARCH_FID        16    // cifras hexadecimales del nombre en la tarjeta (64 bits al azar)
 #define BD_MAX_WEB_B64     4096  // caracteres del certificado o de su clave (DER en base64)
+// Grabadora de voz (0.7.8)
+#define BD_MAX_GRABACIONES 200
+#define BD_MAX_NOMBRE_GRAB 60    // caracteres del nombre de una grabación
 
 // Texto que se borra de la RAM al cambiarlo o liberarlo. Vacío = sin memoria reservada.
 class Texto {
@@ -84,7 +90,7 @@ struct Nota {
 };
 
 // De dónde viene una contraseña: dos grupos que no se mezclan en la lista.
-//  - ORIGEN_MIA: las que escribe Israel (en el T-Deck, en la web o desde el generador).
+//  - ORIGEN_MIA: las que escribe el usuario (en el T-Deck, en la web o desde el generador).
 //  - ORIGEN_GOOGLE: las importadas del CSV de Google (csv_import). Se pueden borrar todas de golpe.
 // Al abrir una base de datos de antes de la versión 5, todas pasan a ORIGEN_GOOGLE (hasta
 // entonces venían del CSV; las propias se pasan a «Mías» con «Pasar a Mis contraseñas»).
@@ -154,6 +160,22 @@ struct ArchivoBd {
 // ¿Es 'fid' un id de archivo válido (16 cifras hexadecimales en minúscula)?
 bool bd_fid_valido(const char *fid);
 
+// Grabación de voz. El audio va cifrado en flujo (7.3, flujo.h) en
+// <carpeta de la bóveda>/grabaciones/<fid>.bvg; el nombre, la fecha y la duración solo están aquí.
+// GRAB_GRABANDO: se está grabando (se guarda así al empezar). Si al abrir la bóveda sigue así es que se cortó
+// la luz: se cierra con lo grabado hasta entonces (7.3) y queda «recuperada».
+enum EstadoGrab : uint8_t { GRAB_LISTA = 0, GRAB_GRABANDO = 1 };
+struct GrabacionBd {
+    uint32_t id = 0;
+    uint32_t fecha = 0;               // hora Unix del principio (0 = sin hora fiable)
+    uint32_t bytes = 0;               // bytes de audio (16 kHz, 16 bits: 32 000 por segundo)
+    uint8_t estado = GRAB_LISTA;
+    uint8_t recuperada = 0;           // 1 = se cerró tras un corte de luz
+    uint16_t nivel = 0;               // nivel de la voz al grabar (grabadora.h, v0.7.10; 0 = de antes: tal cual)
+    char fid[BD_ARCH_FID + 1] = "";
+    Texto nombre;
+};
+
 struct BaseDatos {
     VectorSeguro<Nota> notas;
     VectorSeguro<Entrada> entradas;
@@ -163,6 +185,7 @@ struct BaseDatos {
     VectorSeguro<OperacionCalc> calc;   // la más vieja primero
     VectorSeguro<RedWifi> redes;        // Fase 6
     VectorSeguro<ArchivoBd> archivos;   // Fase 7 (Transferir)
+    VectorSeguro<GrabacionBd> grabaciones;   // 0.7.8 (Grabadora), la más vieja primero
     // Certificado del HTTPS de Transferir (7.6): clave privada y certificado en DER, en base64. Vacíos =
     // aún no hay (se crea al encender Transferir o en Configuración → Seguridad).
     Texto web_clave, web_cert;
@@ -173,6 +196,8 @@ struct BaseDatos {
     // Opciones del generador (Utilidades, «Sugerir» y la web): se guardan con
     // lo siguiente que se guarde.
     OpcionesGen gen;
+    // Grabadora (0.7.8): volumen del altavoz (0..10) y sensibilidad del micrófono (0 baja, 1 media, 2 alta).
+    uint8_t grab_vol = 6, grab_sens = 1;
     uint32_t siguiente = 1;   // próximo id
     void vaciar();            // todo fuera de la RAM (borrado)
     uint32_t nuevo_id();
@@ -184,6 +209,7 @@ struct BaseDatos {
     int indice_red(uint32_t id) const;
     int indice_red_ssid(const char *ssid) const;   // por nombre (-1 si no está)
     int indice_archivo(uint32_t id) const;
+    int indice_grabacion(uint32_t id) const;
 };
 
 // Añade una operación al final del historial de la calculadora; si ya había BD_MAX_CALC, sale la

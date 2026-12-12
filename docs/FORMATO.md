@@ -13,6 +13,7 @@ Código: `src/boveda.cpp` (formatos), `src/storage_seguro.cpp` (escritura atómi
 | `backup/boveda.bvd.1` … `.3` | Las 3 versiones anteriores (`.1` = la más reciente) |
 | `*.tmp` | Guardado a medias: al leer se recupera o se borra |
 | `archivos/` | Fase 7: archivos cifrados con nombres aleatorios + índice cifrado |
+| `grabaciones/<id>.bvg` | v0.7.8: grabaciones de voz, cifradas en flujo (ver abajo); el nombre, la fecha y la duración solo están en `boveda.bvd` |
 | `prueba_diag/` | Solo mientras corre la prueba de Diagnóstico (se borra al terminar) |
 | `borrando/` | Lo apartado tras la coacción, mientras se borra en segundo plano (Fase 3) |
 
@@ -71,8 +72,8 @@ rehace la copia.
 |---|---|---|
 | 0 | 4 | `BVDA` |
 | 4 | 1 | versión (1) |
-| 5 | 1 | tipo (1 base de datos · 2 índice · 3 archivo · 0x50 prueba) |
-| 6 | 1 | modo (0 = bloque único; el cifrado en flujo de 7.3 llega en la Fase 7) |
+| 5 | 1 | tipo (1 base de datos · 2 índice · 3 archivo · 4 grabación · 0x50 prueba) |
+| 6 | 1 | modo (0 = bloque único; 1 = cifrado en flujo, ver «Cifrado en flujo») |
 | 7 | 1 | reservado (0) |
 | 8 | 32 | sal del archivo (TRNG) |
 | 40 | 12 | nonce (TRNG) |
@@ -82,6 +83,38 @@ rehace la copia.
 
 AAD = los 56 bytes de la cabecera (magia, versión, tipo, sal, nonce y longitud): cambiar
 cualquiera de ellos se detecta. Máximo 8 MB por contenedor.
+
+## Cifrado en flujo (modo 1; v0.7.8: `src/flujo.cpp`)
+Para lo que no cabe de una vez en la RAM (las grabaciones de voz; después, la Bóveda USB). Estilo STREAM, como
+el «streaming AES-GCM-HKDF» de Tink. Cabecera de 56 bytes:
+
+| Pos. | Bytes | Campo |
+|---|---|---|
+| 0 | 4 | `BVDA` |
+| 4 | 1 | versión (1) |
+| 5 | 1 | tipo (4 = grabación) |
+| 6 | 1 | modo (1) |
+| 7 | 1 | reservado (0) |
+| 8 | 32 | sal del archivo (TRNG) |
+| 40 | 7 | prefijo del nonce (TRNG) |
+| 47 | 5 | ceros |
+| 52 | 4 | tamaño del bloque en claro (8192) |
+
+Después, los bloques: cada uno, sus datos cifrados (AES-256-GCM) + su etiqueta de 16 bytes.
+- Subclave del archivo = HKDF-SHA256(DEK, sal, "BVDA v1 flujo").
+- Nonce del bloque `i` = prefijo (7 B) ‖ `i` (4 B, big-endian) ‖ marca (1 B). Marca 0 = bloque intermedio
+  (exactamente 8192 bytes); 1 = el último (0 a 8191 bytes); 2 = último bloque VACÍO que solo escribe la
+  recuperación tras un corte de luz (así nunca se repite el nonce de un bloque «último» que ya se hubiera
+  empezado a escribir).
+- AAD de cada bloque = los 56 bytes de la cabecera.
+- Tamaño del archivo = 56 + k·8208 + r + 16 (k bloques llenos y un último de r bytes).
+- Así no se pueden cambiar, quitar, repetir ni reordenar bloques, ni cortar el final: al descifrar, si falla
+  una etiqueta, se para y se descarta (en la web, la descarga se corta y la página no la da por buena).
+- Única excepción: la grabación que estaba en curso cuando se cortó la
+  luz. Está apuntada como «grabando» en `boveda.bvd` desde que empieza; al volver a abrir la bóveda se
+  comprueban sus bloques llenos en orden, el archivo se corta tras el último que descifra y se le añade un
+  bloque final vacío con marca 2. Queda como «recuperada». Cualquier otro archivo sin su final se rechaza.
+- La tarjeta se sincroniza cada 4 bloques (~1 s de audio): es lo más que se pierde si se va la luz.
 
 ## Escritura atómica y copias
 1. Escribir `x.tmp`, sincronizar (fsync) y cerrar.
@@ -97,6 +130,10 @@ Un corte de luz en cualquier punto deja siempre una versión buena.
 `storage_seguro` solo lee, escribe y borra dentro de `/carpeta_segura/` (rechaza `..`, `//`
 y cualquier otra ruta). Destruir la cabecera = sobrescribirla (y su copia y sus `.tmp`) con
 datos del TRNG, sincronizar y borrar.
+Borrar una grabación (v0.7.8) = borrado seguro (7.5): sobrescribir el archivo entero con ceros por trozos,
+sincronizar y borrar; después se quita del índice. Limitación de 7.5: la microSD reparte las escrituras y
+puede guardar copias físicas (aunque lo que quede va cifrado). La autodestrucción y la coacción borran
+`/carpeta_segura/` entera: las grabaciones se van con ella.
 
 ## Autenticación (Fase 3: `src/auth.cpp`, pantallas en `src/ui_auth.cpp`)
 
@@ -104,6 +141,8 @@ datos del TRNG, sincronizar y borrar.
 | Clave | Qué es |
 |---|---|
 | `bola`, `tz`, `acc` | Ajustes de la bola, zona horaria y accesibilidad (Fase 1) |
+| `mic` | Grabadora: la pareja de micrófonos que funcionó la última vez (1 byte; v0.7.10) |
+| `zum` | Grabadora: frecuencias (Hz) de los tonos fijos de zumbido que se quitan al grabar (2 × u16; 0 = ninguno; las mide Diagnóstico; v0.7.11) |
 | `ult_fallo` | Último fallo del programa (Diagnóstico) |
 | `auth` | Contador (6 bytes): versión, respuestas falladas en la pregunta de autodestrucción, pregunta elegida para el control (0xFF = ninguna), reservado y fallos seguidos (u16) |
 | `auth_cfg` | Ajustes (8 bytes): versión, límite de fallos (10), intentos de la pregunta (1), reservado, tope del retraso (900 s) y bloqueo automático (300 s). En la Fase 3 no se escribe: se usan esos valores; la Fase 6 los podrá cambiar |
@@ -181,3 +220,22 @@ la web sin `https://`, sin `www.` y sin ruta; p. ej. `google.com`) se agrupan en
 puede haber dos con el mismo sitio y el mismo usuario. Si el archivo y sus copias no se
 pueden leer, no se guarda nada encima (las listas avisan del error).
 
+### Grabaciones en la base de datos (v0.7.8: versión 6)
+Desde la v0.7.8 la base de datos es la **versión 6**: un firmware anterior la ve como «más nueva» y no
+escribe encima (así no se pierde el índice de las grabaciones al volver a una versión vieja).
+```json
+"grab": [{"id":51, "m":1796659200, "b":288000, "e":1, "r":1, "f":"0123456789abcdef", "n":"Grabación 7 dic 18:05"}],
+"aj": {"gv":6, "gs":1}
+```
+| Campo | Qué es | Límite |
+|---|---|---|
+| grab `f` | nombre del archivo en `grabaciones/` (16 cifras hexadecimales al azar) | — |
+| grab `n` | nombre que se ve | 60 caracteres |
+| grab `m` | hora Unix del principio (0 = sin hora fiable) | — |
+| grab `b` | bytes de audio (16 kHz, mono, 16 bits: 32 000 por segundo) | 3 840 000 (2 min, desde la v0.7.10; las de antes, hasta 9 600 000 = 5 min, se siguen oyendo) |
+| grab `e` | 1 = grabando (solo mientras graba o tras un corte de luz); si falta, lista | — |
+| grab `r` | 1 = se cerró tras un corte de luz | — |
+| grab `p` | (v0.7.10, opcional) nivel de la voz al grabar: el pico que solo supera el 2 % de los trozos de ~16 ms. Al escuchar en el T-Deck se sube hasta −6 dB (como mucho ×8). Si falta (grabaciones de antes), suena tal cual. No cambia la versión de la base de datos: un firmware anterior lo ignora | 1–32 767 |
+| aj `gv` / `gs` | volumen del altavoz (0-10, 6 si falta) / sensibilidad del micrófono (0 baja, 1 media, 2 alta) | — |
+
+Como mucho 200 grabaciones. La más vieja va primero.

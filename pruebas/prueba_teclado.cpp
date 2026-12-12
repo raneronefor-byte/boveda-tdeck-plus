@@ -14,6 +14,14 @@ static int g_fallos = 0, g_pruebas = 0;
 static void f_tecla(uint32_t k) { g_sal.push_back((char32_t)k); }
 static void f_luz() { g_luz++; }
 static const SalidaTeclado S = {f_tecla, nullptr, f_luz};
+// Con avisos (la tecla del micrófono solo llega como aviso RES_MICRO, nunca como letra).
+static int g_micros = 0;
+static void f_evento(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint32_t res)
+{
+    if (res == RES_MICRO) g_micros++;
+}
+static const SalidaTeclado S_EV = {f_tecla, f_evento, f_luz};
+static const SalidaTeclado *g_s = &S;
 
 static uint8_t g_m[KB_COLS];
 static uint32_t g_t = 1000;
@@ -30,7 +38,7 @@ static void defecto()
     g_t += 5000;
 }
 
-static void leer() { teclado_raw(g_m, g_t, g_acc, S); }
+static void leer() { teclado_raw(g_m, g_t, g_acc, *g_s); }
 static void esperar(uint32_t ms)
 {
     uint32_t fin = g_t + ms;
@@ -177,6 +185,19 @@ int main()
     comprobar_si("abajo solo 15 px (tecla un poco torcida): nada", gesto_en_curso(2, 15, 150, Z) == GESTO_NADA);
     comprobar_si("abajo en diagonal: nada", gesto_en_curso(20, 25, 150, Z) == GESTO_NADA);
     comprobar_si("hacia arriba sobre el teclado: nada", gesto_en_curso(0, -40, 200, Z) == GESTO_NADA);
+
+    printf("Tecla del micrófono (Grabadora, 0.7.8)\n");
+    {
+        const Pos MIC = {0, 6};
+        g_s = &S_EV;
+        defecto(); g_micros = 0; toque(MIC);
+        comprobar_si("toque del micrófono: un aviso y ninguna letra", g_micros == 1 && g_sal.empty());
+        defecto(); g_micros = 0; toque(MIC); toque(MIC); toque(L('a'));
+        comprobar_si("dos toques: dos avisos; las letras siguen igual", g_micros == 2 && g_sal == U"a");
+        defecto(); g_micros = 0; pulsar(SYM); toque(MIC); soltar(SYM);
+        comprobar_si("Sym + micrófono: el 0 de siempre, sin aviso", g_micros == 0 && g_sal == U"0");
+        g_s = &S;
+    }
 
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
     return g_fallos ? 1 : 0;

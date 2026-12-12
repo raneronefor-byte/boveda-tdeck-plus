@@ -107,7 +107,7 @@ static bool s_op_a_mias = false;                     // OP_CAMBIO_ENT con «Pasa
 // Dos grupos de contraseñas: «Mías» (las que escribe él) y «Google» (las del
 // CSV de Google). Cada uno con su lista; en «Google», el botón grande es «Borrar todas las de Google».
 static int8_t s_grupo = -1;   // el que se ve: ORIGEN_MIA u ORIGEN_GOOGLE (-1 = al abrir, el que tenga algo)
-static int8_t s_grupo_apartado = -1;   // (el de Israel, mientras van las pruebas automáticas)
+static int8_t s_grupo_apartado = -1;   // (el del usuario, mientras van las pruebas automáticas)
 static lv_obj_t *s_grupo_btn[2] = {nullptr, nullptr};
 static bool s_ct_a_mias = false;      // el botón «Pasar a Mis contraseñas» pide guardar así
 
@@ -1631,7 +1631,7 @@ void ui_bd_abrir()
     s_pedido = TB_CARGAR;
 }
 
-static BaseDatos s_bd_apartada;   // la de Israel mientras dura una prueba automática
+static BaseDatos s_bd_apartada;   // la del usuario mientras dura una prueba automática
 
 void ui_bd_cerrar()
 {
@@ -1950,7 +1950,6 @@ static bool t_preparar(char *d, size_t n)
     if (!huella_bd(s_bd, s_huella_ram) || !huella_archivos(RUTA_BD, s_huella_arch, &s_arch_existen))
         return mal(d, n, "no hay memoria para tomar la huella de tus datos");
     s_huellas = true;
-    unsigned nn = (unsigned)s_bd.notas.size(), ne = (unsigned)s_bd.entradas.size();
     if (!trng_llenar(s_dek_prueba, CLAVE_TAM)) return mal(d, n, "el generador aleatorio (TRNG) no responde");
     std::swap(s_bd, s_bd_apartada);   // tus datos, a un lado (siguen en la RAM)
     s_estado_apartado = s_estado;
@@ -1967,7 +1966,8 @@ static bool t_preparar(char *d, size_t n)
     s_foco_sitio[0] = 0;
     ss_borrar_arbol(DIR_PRUEBA_F4);
     if (!ss_crear_carpeta(DIR_PRUEBA_F4)) return mal(d, n, "no se puede escribir en la microSD");
-    snprintf(d, n, "tus %u notas y %u contraseñas, apartadas; la prueba va en %s/", nn, ne, DIR_PRUEBA_F4);
+    // (v0.7.11) Sin cuántas notas y contraseñas tienes: el registro se puede adjuntar a una incidencia pública.
+    snprintf(d, n, "tus notas y contraseñas, apartadas; la prueba va en %s/", DIR_PRUEBA_F4);
     return true;
 }
 
@@ -2595,8 +2595,7 @@ static bool t_devolver(char *d, size_t n)
     if (!ram) return mal(d, n, "¡tus notas y contraseñas en la RAM no son iguales que al empezar!");
     if (!arch) return mal(d, n, "¡tu base de datos de la tarjeta (o sus copias) ha cambiado!");
     if (ss_existe(DIR_PRUEBA_F4) || s_prueba) return mal(d, n, "no se pudo borrar la carpeta de prueba");
-    snprintf(d, n, "tus %u notas y %u contraseñas, iguales que antes (y tus %d archivos de la tarjeta)",
-             (unsigned)s_bd.notas.size(), (unsigned)s_bd.entradas.size(), existen);
+    snprintf(d, n, "tus notas y contraseñas, iguales que antes (también tus archivos de la tarjeta)");   // (v0.7.11) sin recuentos
     return true;
 }
 

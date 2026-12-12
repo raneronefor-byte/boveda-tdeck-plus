@@ -2,6 +2,7 @@
 // Ver storage_seguro.h. Sin Arduino: funciona igual en el T-Deck y en la Pi.
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,23 +197,9 @@ static bool carpeta_de(const char *ruta, char *out, size_t n)
     return k > 0 && (size_t)k < n;
 }
 
-static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
-                             SsVerificar verificar, void *ctx, uint8_t copias)
+// Escribe 'tmp' y lo comprueba leyéndolo de la tarjeta: idéntico y aceptado por 'verificar'. Si no, lo quita.
+static bool tmp_comprobado(const char *tmp, const void *datos, size_t n, SsVerificar verificar, void *ctx)
 {
-    if (copias > SS_MAX_COPIAS) copias = SS_MAX_COPIAS;
-    char abs[ABS_MAX], tmp[ABS_MAX], r_tmp[SS_RUTA_MAX], dir[SS_RUTA_MAX];
-    if (!absoluta(ruta, abs, sizeof(abs)) || !ss_ruta_tmp(ruta, r_tmp, sizeof(r_tmp)) ||
-        !absoluta(r_tmp, tmp, sizeof(tmp)) || !carpeta_de(ruta, dir, sizeof(dir)) ||
-        !ss_crear_carpeta(dir))
-        return false;
-    if (copias) {
-        char r_copia[SS_RUTA_MAX], dir_copias[SS_RUTA_MAX];
-        if (!ss_ruta_copia(ruta, 1, r_copia, sizeof(r_copia)) ||
-            !carpeta_de(r_copia, dir_copias, sizeof(dir_copias)) || !ss_crear_carpeta(dir_copias))
-            return false;
-    }
-
-    // 1) Escribir el .tmp y comprobarlo leyéndolo de la tarjeta.
     remove(tmp);
     if (!escribir_abs(tmp, datos, n)) {
         remove(tmp);
@@ -231,10 +218,35 @@ static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
         cripto_borrar(leido, m);
         free(leido);
     }
-    if (!ok) {
-        remove(tmp);
+    if (!ok) remove(tmp);
+    return ok;
+}
+
+static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
+                             SsVerificar verificar, void *ctx, uint8_t copias)
+{
+    if (copias > SS_MAX_COPIAS) copias = SS_MAX_COPIAS;
+    char abs[ABS_MAX], tmp[ABS_MAX], r_tmp[SS_RUTA_MAX], dir[SS_RUTA_MAX];
+    if (!absoluta(ruta, abs, sizeof(abs)) || !ss_ruta_tmp(ruta, r_tmp, sizeof(r_tmp)) ||
+        !absoluta(r_tmp, tmp, sizeof(tmp)) || !carpeta_de(ruta, dir, sizeof(dir)) ||
+        !ss_crear_carpeta(dir))
         return false;
+    if (copias) {
+        char r_copia[SS_RUTA_MAX], dir_copias[SS_RUTA_MAX];
+        if (!ss_ruta_copia(ruta, 1, r_copia, sizeof(r_copia)) ||
+            !carpeta_de(r_copia, dir_copias, sizeof(dir_copias)) || !ss_crear_carpeta(dir_copias))
+            return false;
     }
+
+    // 1) Escribir el .tmp y comprobarlo leyéndolo de la tarjeta. Si la tarjeta falla, se repite una vez entero
+    //    (v0.7.11: en el T-Deck se vio un EIO suelto): son los mismos bytes, ya cifrados (ningún nonce se repite).
+    bool ok = tmp_comprobado(tmp, datos, n, verificar, ctx);
+    if (!ok) {
+        usleep(20000);
+        ok = tmp_comprobado(tmp, datos, n, verificar, ctx);
+        if (ok) err_apuntar(ERR_OTRO, "sd: guardar: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+    }
+    if (!ok) return false;
 
     // 2) La versión anterior pasa a backup/ (rotando) o se quita.
     if (existe_abs(abs)) {
@@ -467,5 +479,275 @@ bool ss_sobrescribir_aleatorio(const char *ruta)
     ok = fsync(fileno(f)) == 0 && ok;
     ok = fclose(f) == 0 && ok;
     cripto_borrar(buf, sizeof(buf));
+    return ok;
+}
+
+// write() puede escribir menos de lo pedido (p. ej. con la tarjeta llena): se repite hasta acabar o fallar.
+static bool escribir_fd(int fd, const void *d, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)d;
+    while (n > 0) {
+        ssize_t k = write(fd, p, n);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) {
+            if (k == 0) errno = ENOSPC;   // no escribió nada y no dice por qué: la tarjeta, llena
+            return false;
+        }
+        p += k;
+        n -= (size_t)k;
+    }
+    return true;
+}
+
+// --- Borrado seguro con ceros (7.5) -------------------------------------------------------------------------------
+// Por trozos de 8 KB (en la PSRAM), soltando el bus entre trozo y trozo: un archivo de varios MB no congela la
+// pantalla. Los archivos de la grabadora ya van cifrados: los ceros bastan (y son más rápidos que el TRNG).
+bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso)
+{
+    char abs[ABS_MAX];
+    struct stat st;
+    int fd = -1;
+    {
+        Cerrojo c;
+        if (!absoluta(ruta, abs, sizeof(abs)) || stat(abs, &st) != 0 || S_ISDIR(st.st_mode)) return false;
+        fd = open(abs, O_RDWR);   // con el descriptor, sin stdio: cada trozo es una sola escritura (v0.7.10)
+    }
+    if (fd < 0) {
+        err_apuntar(ERR_ERRNO, "sd: abrir para borrar", errno);
+        return false;
+    }
+    const size_t TROZO = 8192;
+    uint8_t *ceros = (uint8_t *)mem_datos(TROZO);
+    bool ok = ceros != nullptr;
+    if (ceros) memset(ceros, 0, TROZO);
+    uint64_t total = (uint64_t)st.st_size, hecho = 0;
+    while (ok && hecho < total) {
+        size_t k = total - hecho < TROZO ? (size_t)(total - hecho) : TROZO;
+        {
+            Cerrojo c;
+            ok = escribir_fd(fd, ceros, k);
+            if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir ceros", errno);
+        }
+        hecho += k;
+        if (progreso) *progreso = (uint8_t)(hecho * 100 / total);
+    }
+    {
+        Cerrojo c;
+        ok = fsync(fd) == 0 && ok;
+        ok = close(fd) == 0 && ok;
+    }
+    free(ceros);
+    if (progreso) *progreso = 100;
+    return ok;
+}
+
+bool ss_borrar_seguro(const char *ruta, volatile uint8_t *progreso)
+{
+    if (!ss_ruta_valida(ruta)) return false;   // fuera de /carpeta_segura, nada
+    if (!ss_existe(ruta)) return true;
+    bool ok = ss_sobrescribir_ceros(ruta, progreso);
+    // Aunque no se pudiera sobrescribir entero, se borra: lo que quede va cifrado.
+    return ss_borrar(ruta) && ok;
+}
+
+// --- Archivos grandes por trozos ----------------------------------------------------------------------------------
+// v0.7.10: con el descriptor del archivo (open/read/write/lseek), sin stdio. La newlib del compilador (hecha para
+// ocupar poco) lee un archivo SIN búfer de 1 byte en 1 byte: un bloque de 8 KB eran 8 208 llamadas a read() con su
+// cerrojo y su FatFs (≈18 KB/s: los tirones al escuchar y el fallo de «Probarlo todo» de la v0.7.9). Así cada
+// bloque es UNA llamada y FatFs lee o escribe los sectores enteros de golpe. Tampoco hay búfer de stdio: nada se
+// reserva en la RAM interna.
+struct SsArchivo {
+    int fd;
+    char abs[ABS_MAX];   // (v0.7.11) para volver a abrirlo si la tarjeta falla: ss_anadir y ss_sincronizar_en
+};
+
+SsArchivo *ss_abrir(const char *ruta, SsModo modo)
+{
+    char abs[ABS_MAX];
+    if (!absoluta(ruta, abs, sizeof(abs))) return nullptr;
+    static const int MODOS[] = {O_RDONLY, O_RDWR | O_CREAT | O_TRUNC, O_RDWR};
+    if (modo > SS_MODIFICAR) return nullptr;
+    SsArchivo *a = (SsArchivo *)mem_datos(sizeof(SsArchivo));
+    if (!a) return nullptr;
+    memcpy(a->abs, abs, sizeof(abs));
+    Cerrojo c;
+    a->fd = open(abs, MODOS[modo], 0644);
+    if (a->fd < 0) {
+        if (modo != SS_LEER || existe_abs(abs)) err_apuntar(ERR_ERRNO, "sd: abrir por trozos", errno);
+        free(a);
+        return nullptr;
+    }
+    return a;
+}
+
+static bool ir_a(int fd, uint64_t pos) { return lseek(fd, (off_t)pos, SEEK_SET) == (off_t)pos; }
+
+// --- Repetir una vez si la tarjeta falla (v0.7.11) ----------------------------------------------------------------
+// En la v0.7.10, «Probarlo todo» vio un EIO suelto al escribir (el único error de la tarjeta en toda la pasada). FatFs
+// deja el error pegado al archivo abierto: para repetir hay que cerrarlo, abrirlo otra vez y volver a escribir donde
+// tocaba. Son los mismos bytes, ya cifrados: ningún nonce se repite.
+static uint32_t s_fallar = 0;
+void ss_prueba_fallar(uint32_t veces) { s_fallar = veces; }
+
+static bool escribir_o_fallar(int fd, const void *d, size_t n)
+{
+    if (s_fallar) {   // (pruebas) como la tarjeta: llega la mitad y da EIO
+        s_fallar--;
+        escribir_fd(fd, d, n / 2);
+        errno = EIO;
+        return false;
+    }
+    return escribir_fd(fd, d, n);
+}
+
+// Cierra el descriptor (si falla, se suelta igual) y lo abre otra vez para escribir, sin vaciarlo. Con el cerrojo.
+static bool reabrir(SsArchivo *a)
+{
+    if (a->fd >= 0) close(a->fd);
+    a->fd = open(a->abs, O_RDWR, 0644);
+    return a->fd >= 0;
+}
+
+bool ss_anadir(SsArchivo *a, uint64_t pos, const void *d, size_t n, uint32_t *repetidas)
+{
+    if (!a || pos > 0x7FFFFFFFu) return false;
+    int e;
+    {
+        Cerrojo c;
+        if (a->fd >= 0 && ir_a(a->fd, pos) && (n == 0 || escribir_o_fallar(a->fd, d, n))) return true;
+        e = errno;
+        err_apuntar(ERR_ERRNO, "sd: escribir por trozos", e);
+    }
+    if (e == ENOSPC) return false;   // la tarjeta, llena: repetir no sirve
+    usleep(20000);                   // (un momento, soltando el bus)
+    Cerrojo c;
+    struct stat st;
+    if (!reabrir(a) || fstat(a->fd, &st) != 0 || st.st_size < 0 || (uint64_t)st.st_size < pos) {
+        err_apuntar(ERR_ERRNO, "sd: escribir por trozos: al abrir otra vez falta lo de antes", errno);
+        return false;
+    }
+    // Lo que llegara del intento fallido, fuera; y otra vez desde 'pos'.
+    if (ftruncate(a->fd, (off_t)pos) != 0 || !ir_a(a->fd, pos) || (n && !escribir_o_fallar(a->fd, d, n))) {
+        err_apuntar(ERR_ERRNO, "sd: escribir por trozos (2.ª vez)", errno);
+        return false;
+    }
+    err_apuntar(ERR_OTRO, "sd: escribir por trozos: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+    if (repetidas) (*repetidas)++;
+    return true;
+}
+
+bool ss_sincronizar_en(SsArchivo *a, uint64_t pos, uint32_t *repetidas)
+{
+    if (!a) return false;
+    {
+        Cerrojo c;
+        if (a->fd >= 0 && fsync(a->fd) == 0) return true;
+        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos", errno);
+    }
+    usleep(20000);
+    Cerrojo c;
+    struct stat st;
+    // Al cerrar, FatFs intenta otra vez llevar a la tarjeta lo pendiente; el tamaño dice si llegó todo.
+    if (!reabrir(a) || fstat(a->fd, &st) != 0 || st.st_size < 0 || (uint64_t)st.st_size != pos || !ir_a(a->fd, pos)) {
+        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos (2.ª vez)", errno);
+        return false;
+    }
+    err_apuntar(ERR_OTRO, "sd: sincronizar por trozos: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+    if (repetidas) (*repetidas)++;
+    return true;
+}
+
+bool ss_escribir(SsArchivo *a, const void *d, size_t n)
+{
+    if (!a) return false;
+    Cerrojo c;
+    bool ok = n == 0 || escribir_fd(a->fd, d, n);
+    if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir por trozos", errno);
+    return ok;
+}
+
+bool ss_escribir_en(SsArchivo *a, uint64_t pos, const void *d, size_t n)
+{
+    if (!a || pos > 0x7FFFFFFFu) return false;
+    Cerrojo c;
+    if (!ir_a(a->fd, pos)) {
+        err_apuntar(ERR_ERRNO, "sd: ir a una posición", errno);
+        return false;
+    }
+    bool ok = n == 0 || escribir_fd(a->fd, d, n);
+    if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir por trozos", errno);
+    return ok;
+}
+
+size_t ss_leer_en(SsArchivo *a, uint64_t pos, void *d, size_t n)
+{
+    if (!a || pos > 0x7FFFFFFFu) return 0;
+    Cerrojo c;
+    off_t r = lseek(a->fd, (off_t)pos, SEEK_SET);
+    if (r < 0) {
+        err_apuntar(ERR_ERRNO, "sd: ir a una posición para leer", errno);
+        return 0;
+    }
+    if ((uint64_t)r != pos) return 0;   // más allá del final (al leer, FatFs no pasa del final): nada que leer
+    uint8_t *p = (uint8_t *)d;
+    size_t hecho = 0;
+    while (hecho < n) {   // read() puede dar menos de lo pedido: se sigue hasta el final del archivo
+        ssize_t k = read(a->fd, p + hecho, n - hecho);
+        if (k < 0 && errno == EINTR) continue;
+        if (k < 0) {
+            err_apuntar(ERR_ERRNO, "sd: leer por trozos", errno);
+            break;
+        }
+        if (k == 0) break;   // fin del archivo
+        hecho += (size_t)k;
+    }
+    return hecho;
+}
+
+uint64_t ss_tam_abierto(SsArchivo *a)
+{
+    if (!a) return 0;
+    Cerrojo c;
+    struct stat st;
+    if (fstat(a->fd, &st) == 0 && st.st_size >= 0) return (uint64_t)st.st_size;
+    off_t actual = lseek(a->fd, 0, SEEK_CUR);
+    off_t fin = lseek(a->fd, 0, SEEK_END);
+    if (actual >= 0) lseek(a->fd, actual, SEEK_SET);
+    return fin > 0 ? (uint64_t)fin : 0;
+}
+
+bool ss_recortar(SsArchivo *a, uint64_t tam)
+{
+    if (!a || tam > 0x7FFFFFFFu) return false;
+    Cerrojo c;
+    if (ftruncate(a->fd, (off_t)tam) != 0) {
+        err_apuntar(ERR_ERRNO, "sd: recortar", errno);
+        return false;
+    }
+    return ir_a(a->fd, tam);
+}
+
+bool ss_sincronizar(SsArchivo *a)
+{
+    if (!a) return false;
+    Cerrojo c;
+    if (fsync(a->fd) != 0) {
+        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos", errno);
+        return false;
+    }
+    return true;
+}
+
+bool ss_cerrar(SsArchivo *a)
+{
+    if (!a) return true;
+    bool ok;
+    {
+        Cerrojo c;
+        ok = fsync(a->fd) == 0;
+        ok = close(a->fd) == 0 && ok;
+        if (!ok) err_apuntar(ERR_ERRNO, "sd: cerrar por trozos", errno);
+    }
+    free(a);
     return ok;
 }

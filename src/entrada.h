@@ -81,5 +81,9 @@ struct EventoTecla {
 
 void entrada_set_captura(bool activa);
 bool entrada_tomar_evento(EventoTecla *e);
+// Tecla del micrófono (modo raw; sin Sym): cuántas veces se pulsó desde la última llamada (y se ponen a 0).
+// La recoge la Grabadora en su pantalla (empieza y para); en las demás se descarta.
+uint8_t entrada_tomar_micro();
+void entrada_simular_micro();   // lo mismo que pulsarla (las pruebas)
 void entrada_ultima_lectura_i2c(uint8_t bytes[5], uint8_t *n);   // última respuesta del teclado
 const char *entrada_nombre_tecla(uint8_t col, uint8_t fila);    // nombre de una tecla de la matriz

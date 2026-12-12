@@ -488,6 +488,7 @@ static ResultadoApi api_estado(const BaseDatos &bd, RespuestaWeb &r)
     doc["notas"] = bd.notas.size();
     doc["claves"] = bd.entradas.size();
     doc["archivos"] = bd.archivos.size();
+    doc["grabaciones"] = bd.grabaciones.size();
     doc["version"] = BOVEDA_VERSION;
     doc["sesion_s"] = WEB_SESION_MS / 1000u;
     doc["max_archivo"] = WEB_ARCHIVO_MAX;
@@ -795,6 +796,28 @@ static ResultadoApi api_archivos(const BaseDatos &bd, RespuestaWeb &r)
     return API_RESPONDER;
 }
 
+// Grabaciones de voz (0.7.8): la más nueva primero. Las que se están grabando (o esperan a
+// cerrarse tras un corte de luz) no salen: aún no se pueden escuchar. El audio se pide aparte, por trozos
+// (/api/grabacion?id=N, en ui_transferir.cpp: .wav descifrado bloque a bloque).
+static ResultadoApi api_grabaciones(const BaseDatos &bd, RespuestaWeb &r)
+{
+    JsonDocument doc(&s_asig);
+    JsonArray a = doc["grabaciones"].to<JsonArray>();
+    for (size_t i = bd.grabaciones.size(); i-- > 0;) {
+        const GrabacionBd &x = bd.grabaciones[i];
+        if (x.estado != GRAB_LISTA) continue;
+        JsonObject o = a.add<JsonObject>();
+        o["id"] = x.id;
+        o["n"] = x.nombre.c();
+        if (x.fecha) o["m"] = x.fecha;
+        o["ms"] = (uint32_t)((uint64_t)x.bytes * 1000u / 32000u);
+        o["b"] = x.bytes;
+        if (x.recuperada) o["r"] = 1;
+    }
+    responder(r, 200, doc);
+    return API_RESPONDER;
+}
+
 static ResultadoApi api_borrar_archivo(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
@@ -868,6 +891,7 @@ ResultadoApi web_api(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, Desha
         if (!strcmp(ru, "/api/claves")) return api_claves(bd, r);
         if (!strcmp(ru, "/api/clave")) return api_clave(bd, p, r);
         if (!strcmp(ru, "/api/archivos")) return api_archivos(bd, r);
+        if (!strcmp(ru, "/api/grabaciones")) return api_grabaciones(bd, r);
         if (!strcmp(ru, "/api/generador")) return api_generador(bd, r);
     } else {
         if (!strcmp(ru, "/api/nota")) return api_guardar_nota(bd, p, r, d);

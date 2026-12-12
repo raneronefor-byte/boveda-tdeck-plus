@@ -37,6 +37,7 @@ typedef bool (*SsVerificar)(const uint8_t *datos, size_t n, void *ctx);
 // comprueba que es idéntico y que 'verificar' lo acepta (p. ej. que descifra). Solo
 // entonces pasa la versión anterior a backup/ (rotando 'copias' versiones: .1 es la más
 // reciente) y renombra el .tmp. Un corte de luz en cualquier momento deja una versión buena.
+// (v0.7.11) Si la tarjeta falla al escribir o comprobar el .tmp, se repite una vez entero.
 bool ss_escribir_atomico(const char *ruta, const void *datos, size_t n,
                          SsVerificar verificar, void *ctx, uint8_t copias);
 
@@ -60,6 +61,39 @@ bool ss_apartar(const char *ruta, const char *destino);
 // Sobrescribe el archivo entero con datos del TRNG y lo sincroniza.
 // Si el TRNG no respondiese, lo sobrescribe con ceros (la clave envuelta desaparece igual).
 bool ss_sobrescribir_aleatorio(const char *ruta);
+
+// Borrado seguro: sobrescribe el archivo entero con ceros por trozos (soltando el bus SPI entre
+// trozo y trozo: se puede llamar desde la tarea de fondo), lo sincroniza y lo borra. 'progreso' (opcional) recibe
+// de 0 a 100. Limitación (7.5): la microSD reparte las escrituras y puede guardar copias físicas.
+bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso = nullptr);
+bool ss_borrar_seguro(const char *ruta, volatile uint8_t *progreso = nullptr);
+
+// --- Archivos grandes por trozos (cifrado en flujo; flujo.h) ------------------------------------
+// Con el descriptor del archivo (open/read/write), sin stdio: cada trozo es UNA lectura o escritura de la tarjeta
+// (v0.7.10; con stdio sin búfer se leía byte a byte) y no se reserva nada en la RAM interna. Cada llamada toma y
+// suelta el bus SPI. Solo dentro de /carpeta_segura, como todo lo de aquí.
+struct SsArchivo;
+enum SsModo : uint8_t { SS_LEER = 0, SS_CREAR, SS_MODIFICAR };   // CREAR vacía el archivo si ya existía
+SsArchivo *ss_abrir(const char *ruta, SsModo modo);   // nullptr si no se puede
+bool ss_escribir(SsArchivo *a, const void *d, size_t n);              // en la posición actual
+bool ss_escribir_en(SsArchivo *a, uint64_t pos, const void *d, size_t n);
+size_t ss_leer_en(SsArchivo *a, uint64_t pos, void *d, size_t n);    // bytes leídos
+uint64_t ss_tam_abierto(SsArchivo *a);
+bool ss_recortar(SsArchivo *a, uint64_t tam);                         // deja el archivo en 'tam' bytes
+bool ss_sincronizar(SsArchivo *a);                                    // que llegue a la tarjeta (fsync)
+bool ss_cerrar(SsArchivo *a);                                         // sincroniza y cierra (nullptr: true)
+// (v0.7.11) Para escribir por el final (grabadora): con el archivo de 'pos' bytes, escribe 'n' bytes en 'pos'. Si la
+// tarjeta falla (FatFs deja el error pegado al archivo abierto), cierra, vuelve a abrir, comprueba que lo de antes
+// sigue ahí, recorta a 'pos' y lo escribe otra vez (UNA vez; con la tarjeta llena, no). '*repetidas' suma 1 si hizo
+// falta y salió bien (nullptr: no se cuenta).
+bool ss_anadir(SsArchivo *a, uint64_t pos, const void *d, size_t n, uint32_t *repetidas);
+// Lo mismo al sincronizar: si falla, cierra (FatFs intenta otra vez llevarlo a la tarjeta), vuelve a abrir y vale si
+// el archivo mide 'pos' bytes.
+bool ss_sincronizar_en(SsArchivo *a, uint64_t pos, uint32_t *repetidas);
+// (Pruebas) Las próximas 'veces' escrituras de ss_anadir fallan como la tarjeta: llega la mitad y da EIO.
+void ss_prueba_fallar(uint32_t veces);
+// Espacio de la tarjeta (en el T-Deck lo da storage.cpp; en la Pi, el disco). false si no se sabe.
+bool ss_espacio_libre(uint64_t *libres);
 
 // Rutas auxiliares: 'ruta.tmp' y la copia i (1..3): <carpeta>/backup/<nombre>.<i>
 bool ss_ruta_tmp(const char *ruta, char *out, size_t n);

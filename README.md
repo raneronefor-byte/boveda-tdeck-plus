@@ -10,7 +10,7 @@
 
 Bóveda convierte el LilyGO T-Deck Plus (ESP32-S3, con teclado, pantalla táctil, bola y GPS) en una libreta
 cifrada de bolsillo: notas y contraseñas guardadas cifradas en la microSD, y unas cuantas utilidades. Funciona
-sin internet, está en español y se instala con M5Launcher.
+sin internet, está en español y se instala con M5Launcher. También graba notas de voz, cifradas.
 
 ## Qué hace hoy
 
@@ -38,6 +38,29 @@ guardados (distancia y dirección hasta ellos), generador de contraseñas y de f
 dos pasos (TOTP), cronómetro y temporizador, salida y puesta del sol, linterna, estado del equipo (batería y
 microSD) y dados y moneda.
 
+### Grabadora de voz
+- Graba con el micrófono del T-Deck Plus (16 kHz, mono): la tecla del micrófono (o un botón grande) empieza y
+  para. Mientras graba se ve un aviso rojo con el tiempo y el nivel del sonido.
+- Hasta 2 minutos por grabación (unos 3,8 MB). Antes de empezar mira el espacio de la microSD: si no cabe
+  entera, avisa y graba lo que quepa; si queda muy poco, no empieza.
+- Usa una pareja de micrófonos cada vez y, si por una no llega sonido, cambia sola a la otra. Quita los
+  graves por debajo de 80 Hz (zumbidos y golpes).
+- La sensibilidad (Baja, Media o Alta) cambia de verdad la ganancia del micrófono (desde la v0.7.11).
+- Zumbido de fondo (desde la v0.7.11): Configuración → Diagnóstico («Grabadora de voz» o «Probarlo todo») escucha 2 s de silencio y,
+  si oye un tono fijo, lo quita de las grabaciones siguientes con un filtro estrecho (hasta 2 tonos). Si la
+  tarjeta falla una vez al escribir un trozo, se repite sin perder nada.
+- El sonido nunca se guarda sin cifrar: se cifra por trozos de 8 KB mientras se graba, dentro de
+  `/carpeta_segura/`. En la tarjeta solo se ve un nombre al azar; el nombre de verdad, la fecha y la duración
+  van en la base de datos cifrada.
+- Si se bloquea el T-Deck, se sale de la pantalla o se queda sin batería mientras graba, se guarda lo grabado
+  hasta ese momento (tras un corte de luz, como mucho se pierde el último segundo).
+- Lista con fecha y duración. Cada grabación se escucha por el altavoz (con pausa, ±10 s y volumen), se
+  renombra y se borra con borrado seguro.
+- Al escuchar suena enseguida: mientras tanto, el T-Deck descifra el resto en su memoria PSRAM. Cuando acaba,
+  la pausa y los saltos son instantáneos. Esa copia se pone a cero al terminar, al salir, al bloquear y al
+  borrar. El volumen se ajusta al nivel de cada grabación (una grabada bajita suena más fuerte).
+- Desde la web de Transferir se escuchan en el móvil y se bajan como `.wav`.
+
 ### Configuración
 - Wi-Fi apagado por defecto: solo se conecta a las redes que autorices tú.
 - Hora del GPS, de internet (NTP) o puesta a mano, con la zona horaria que elijas.
@@ -47,14 +70,14 @@ microSD) y dados y moneda.
 
 ### Transferir por la web
 - El T-Deck crea su propia red Wi-Fi (con nombre y clave nuevos cada vez, y un código QR para conectar el móvil).
-- Desde el navegador del móvil puedes ver y editar las notas y las contraseñas, subir y bajar archivos de texto e
-  importar el CSV de contraseñas de Google.
+- Desde el navegador del móvil puedes ver y editar las notas y las contraseñas, subir y bajar archivos de texto,
+  escuchar y bajar las grabaciones de voz (`.wav`) e importar el CSV de contraseñas de Google.
 - Con http o con https (con un certificado creado en el propio T-Deck), a elegir.
 - Se apaga sola: la sesión caduca a los 5 minutos sin uso y la red, a los 10 (30 como máximo).
 
 ### Diagnóstico
-- Configuración → Diagnóstico → «Probarlo todo» hace más de 180 pruebas automáticas con datos falsos (cifrado,
-  base de datos, pantallas, web…) y deja un informe de texto en la microSD.
+- Configuración → Diagnóstico → «Probarlo todo» hace más de 200 pruebas automáticas con datos falsos (cifrado,
+  base de datos, pantallas, web, grabadora con audio falso…) y deja un informe de texto en la microSD.
 
 ## Qué necesitas
 - Un LilyGO T-Deck Plus. Solo se ha probado en ese modelo.
@@ -103,6 +126,10 @@ Cualquiera de esas cosas puede dejar el T-Deck bloqueado para siempre, y Bóveda
 - Límites conocidos: las esperas, el límite de fallos y el borrado solo frenan a quien usa el propio T-Deck.
   Quien copie la microSD a un ordenador puede probar contraseñas sin límite; ahí solo te protege una contraseña
   maestra larga. Y el contador de fallos, que se guarda en el chip, se puede leer y cambiar por USB.
+- El borrado seguro de las grabaciones sobrescribe el archivo con ceros antes de borrarlo, pero la microSD
+  reparte las escrituras por dentro y puede quedarse con copias antiguas. Esas copias van cifradas, pero el
+  borrado seguro en una microSD dificulta recuperar algo; no lo hace imposible.
+- Una grabación descargada desde la web ya no va cifrada en el móvil: bórrala de allí cuando no la necesites.
 
 ## Avisar de fallos
 - Si algo falla, abre una incidencia (**Issues** → **New issue** → «Fallo»). Te pedirá la versión y el informe de

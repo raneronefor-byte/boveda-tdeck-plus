@@ -9,10 +9,15 @@
 __pycache__/
 *.pyc
 
+# Publicar (publicar/LEEME.md): la lista privada de palabras que nunca pueden salir al público y la
+# última lista de archivos que genera el script
+publicar/privado.txt
+publicar/ultima_lista.txt
+
 # Copias de firmware.elf para traducir direcciones de fallos (pruebas/decodificar_fallo.sh)
 elf/
 
-# .bin de versiones anteriores para volver atrás (p. ej. binarios/boveda_fase3.bin)
+# .bin de cada versión (binarios/V1, V2…) y los de antes (binarios/antiguos/), para volver atrás
 binarios/
 
 # Registros de diagnóstico copiados de la microSD (/boveda_diagnostico/)

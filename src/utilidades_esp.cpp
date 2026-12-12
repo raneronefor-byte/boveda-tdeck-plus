@@ -7,6 +7,7 @@
 #include "driver/i2s.h"
 #include "board.h"
 #include "crypto.h"
+#include "audio_esp.h"
 #include "utilidades.h"
 
 // --- Altavoz -------------------------------------------------------------------------------------------
@@ -82,6 +83,7 @@ static void siguiente_tono()
 bool sonido_tocar(const Tono *tonos, uint8_t n, uint8_t veces)
 {
     if (!tonos || !n || !veces) return false;
+    if (voz_activa()) voz_parar();   // (0.7.8) un aviso, p. ej. la alarma del temporizador, corta la grabación que suena
     if (n > sizeof(s_tonos) / sizeof(s_tonos[0])) n = sizeof(s_tonos) / sizeof(s_tonos[0]);
     if (!instalar()) return false;
     memcpy(s_tonos, tonos, n * sizeof(Tono));

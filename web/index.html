@@ -37,6 +37,7 @@
       <button type="button" data-panel="p-notas" class="activa">Notas</button>
       <button type="button" data-panel="p-claves">Contraseñas</button>
       <button type="button" data-panel="p-archivos">Archivos</button>
+      <button type="button" data-panel="p-grabaciones">Grabaciones</button>
       <button type="button" data-panel="p-importar">Importar</button>
     </nav>
     <p id="msg" class="msg" role="status"></p>
@@ -141,6 +142,13 @@
       <label for="subir">Subir un archivo de texto (.txt, .md o .csv, hasta 64 KB). Se guarda cifrado en la bóveda.</label>
       <input id="subir" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" autocomplete="off">
       <ul id="lista-archivos" class="lista"></ul>
+    </div>
+
+    <!-- Grabaciones de voz (la Grabadora del T-Deck): escuchar y bajar como .wav -->
+    <div id="p-grabaciones" class="panel" hidden>
+      <p class="nota">Las grabaciones de la Grabadora del T-Deck. El T-Deck las descifra por trozos al enviarlas: en el móvil ya no van cifradas.</p>
+      <audio id="reproductor" controls preload="none" hidden></audio>
+      <ul id="lista-grabaciones" class="lista"></ul>
     </div>
 
     <!-- Importar el CSV de Google -->

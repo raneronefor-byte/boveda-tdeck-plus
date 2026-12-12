@@ -64,12 +64,16 @@ const Seccion S_WEB = {"Transferir: cálculos y página", PRUEBAS_WEB, &N_PRUEBA
 const Seccion S_WEB_EQ = {"Transferir en el T-Deck (Wi-Fi propio y HTTPS)", PRUEBAS_WEB_EQUIPO, &N_PRUEBAS_WEB_EQUIPO,
                           web_prueba_limpiar};
 const Seccion S_TP = {"Teclado en pantalla", PRUEBAS_TP, &N_PRUEBAS_TP, nullptr};
+const Seccion S_GRAB = {"Grabadora: cifrado y cálculos", PRUEBAS_GRAB, &N_PRUEBAS_GRAB, autoprueba_grab_limpiar};
+const Seccion S_GRAB_EQ = {"Grabadora en el T-Deck (audio falso)", PRUEBAS_GRAB_EQUIPO, &N_PRUEBAS_GRAB_EQUIPO,
+                           ui_grab_prueba_limpiar};
 const Seccion SEC_FASE4[] = {S_FASE4};
 const Seccion SEC_UTIL[] = {S_UTIL, S_UTIL_EQ, S_FUENTES, S_PANTALLA};
 const Seccion SEC_RED[] = {S_RED, S_RED_EQ};
 const Seccion SEC_WEB[] = {S_WEB, S_WEB_EQ};
 const Seccion SEC_TP[] = {S_TP};
-const Seccion SEC_TODO[] = {S_MEMORIA, S_CIFRADO, S_PBKDF2, S_BOVEDA, S_FASE4, S_UTIL, S_UTIL_EQ,
+const Seccion SEC_GRAB[] = {S_GRAB, S_GRAB_EQ};
+const Seccion SEC_TODO[] = {S_MEMORIA, S_CIFRADO, S_PBKDF2, S_BOVEDA, S_FASE4, S_UTIL, S_UTIL_EQ, S_GRAB, S_GRAB_EQ,
                             S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_FUENTES, S_PANTALLA};
 
 struct Ejecutor {
@@ -95,11 +99,12 @@ struct Ejecutor {
 Ejecutor E[] = {
     {P_DIAG_TODO, SECS(SEC_TODO), LV_SYMBOL_PLAY, "Probarlo todo",
      "Hace seguidas TODAS las pruebas de Diagnóstico: memoria, cifrado, PBKDF2, bóveda de prueba, Notas "
-     "y Contraseñas, Utilidades (suenan unos pitidos), Wi-Fi, hora y tiempo (si hay una red guardada cerca, "
+     "y Contraseñas, Utilidades (suenan unos pitidos), la Grabadora (con audio falso; al final se oye un "
+     "tono corto), Wi-Fi, hora y tiempo (si hay una red guardada cerca, "
      "se conecta un momento), Transferir (enciende un momento el Wi-Fi propio, con https y con http), el "
      "teclado en pantalla (se ve abrirse un instante), las letras de todas las pantallas y el bus que comparten la pantalla y la "
      "microSD. Con datos falsos, en carpetas de prueba que se borran al terminar: tus datos no se tocan. "
-     "Tarda unos cuatro minutos; al final debe salir «TODO BIEN». El resultado se guarda también en la "
+     "Tarda unos cinco minutos; al final debe salir «TODO BIEN». El resultado se guarda también en la "
      "microSD, en /boveda_diagnostico/ (sin ningún dato tuyo)."},
     {P_DIAG_MEMORIA, SECS(SEC_MEMORIA), LV_SYMBOL_DRIVE, "Memoria",
      "Comprueba que la pantalla usa la PSRAM y que queda RAM interna libre para el cifrado por "
@@ -153,6 +158,23 @@ Ejecutor E[] = {
      "que todas las letras de las teclas tienen dibujo. Después recorre TODOS los campos del programa: cada "
      "uno tiene su icono, y al abrir el teclado el campo sube y se ve; al cerrarlo, todo vuelve a su sitio. "
      "Lo que tienen escrito tus campos no se toca. Tarda un par de segundos."},
+    {P_DIAG_GRAB, SECS(SEC_GRAB), LV_SYMBOL_AUDIO, "Grabadora de voz",
+     "Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se "
+     "lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, "
+     "que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), "
+     "que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las "
+     "pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, "
+     "escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la "
+     "copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 "
+     "minutos, bloquear y cortar la luz mientras graba, renombrar, borrar y la autodestrucción. Al escuchar, la "
+     "pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del "
+     "micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de "
+     "micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido "
+     "(2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de "
+     "verdad 3 segundos con la pantalla y la "
+     "microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el "
+     "altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se "
+     "apartan y vuelven intactas. Tarda menos de un minuto."},
 };
 Ejecutor *s_activo = nullptr;
 }
@@ -383,7 +405,7 @@ static void progreso(Ejecutor &e, lv_color_t color)
     lv_bar_set_value(e.barra, (int32_t)pct, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(e.barra, color, LV_PART_INDICATOR);
     char t[48];
-    // Con fallos, «· 1 mal» en vez de «(177 de 177)»: Israel leyó «177 de 177» como «todo bien» (v0.7.3).
+    // Con fallos, «· 1 mal» en vez de «(177 de 177)»: el usuario leyó «177 de 177» como «todo bien» (v0.7.3).
     if (e.mal) snprintf(t, sizeof(t), "%u %% · %d mal", pct, e.mal);
     else snprintf(t, sizeof(t), "%u %% (%u de %u)", pct, hechas, n);
     lv_label_set_text(e.porcentaje, t);

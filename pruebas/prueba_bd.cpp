@@ -186,8 +186,15 @@ static bool iguales(const BaseDatos &a, const BaseDatos &b)
     if (a.notas.size() != b.notas.size() || a.entradas.size() != b.entradas.size() || a.dias.size() != b.dias.size() ||
         a.lugares.size() != b.lugares.size() || a.totp.size() != b.totp.size() || a.calc.size() != b.calc.size() ||
         a.redes.size() != b.redes.size() || a.wifi_preguntar != b.wifi_preguntar || a.tiempo_lugar != b.tiempo_lugar ||
-        !gen_opciones_iguales(a.gen, b.gen))
+        !gen_opciones_iguales(a.gen, b.gen) || a.grabaciones.size() != b.grabaciones.size() ||
+        a.grab_vol != b.grab_vol || a.grab_sens != b.grab_sens)
         return false;
+    for (size_t i = 0; i < a.grabaciones.size(); i++) {
+        const GrabacionBd &x = a.grabaciones[i], &y = b.grabaciones[i];
+        if (x.id != y.id || x.fecha != y.fecha || x.bytes != y.bytes || x.estado != y.estado ||
+            x.recuperada != y.recuperada || strcmp(x.fid, y.fid) || strcmp(x.nombre.c(), y.nombre.c()))
+            return false;
+    }
     for (size_t i = 0; i < a.redes.size(); i++)
         if (a.redes[i].id != b.redes[i].id || a.redes[i].mod != b.redes[i].mod ||
             strcmp(a.redes[i].ssid.c(), b.redes[i].ssid.c()) || strcmp(a.redes[i].clave.c(), b.redes[i].clave.c()))
@@ -230,18 +237,48 @@ static void json()
     nota(a, "", "");
     entrada(a, "https://ñ.es/?a=1&b=2", "yo", "p\"a\\s{s}", "Nombre", "nota\ncon salto");
     a.entradas[0].mod = 7;
+    // Grabadora (versión 6): una lista, otra «grabando» (cortada) y recuperada; volumen y sensibilidad.
+    {
+        GrabacionBd g;
+        g.id = a.nuevo_id();
+        g.fecha = 1796000000;
+        g.bytes = 320000;
+        strcpy(g.fid, "00112233445566ff");
+        g.nombre.poner("Grabación 7 dic 18:30", BD_MAX_NOMBRE_GRAB);
+        a.grabaciones.push_back(std::move(g));
+        GrabacionBd h;
+        h.id = a.nuevo_id();
+        h.estado = GRAB_GRABANDO;
+        h.recuperada = 1;
+        strcpy(h.fid, "ffeeddccbbaa9988");
+        h.nombre.poner("Reunión «ñ»", BD_MAX_NOMBRE_GRAB);
+        a.grabaciones.push_back(std::move(h));
+        a.grab_vol = 9;
+        a.grab_sens = 2;
+    }
     size_t n = 0;
     char *j = bd_a_json(a, &n);
     BaseDatos b;
-    comprobar("guardar y volver a leer: todo igual (comillas, saltos, ñ, €, emoji)",
+    comprobar("guardar y volver a leer: todo igual (comillas, saltos, ñ, €, emoji, grabaciones)",
               j && bd_desde_json(b, j, n) == BD_OK && iguales(a, b) && b.siguiente == a.siguiente);
     mem_liberar(j);
+    {
+        const char *g = "{\"v\":6,\"grab\":[{\"id\":1,\"f\":\"../x\",\"n\":\"a\"},{\"id\":2,\"f\":\"0123456789abcdef\","
+                        "\"n\":\"b\",\"e\":7},{\"id\":3,\"f\":\"0123456789abcdef\",\"n\":\"c\"}],\"aj\":{\"gv\":99,\"gs\":5}}";
+        bool okg = bd_desde_json(b, g, strlen(g)) == BD_OK && b.grabaciones.size() == 1 &&
+                   !strcmp(b.grabaciones[0].nombre.c(), "b") && b.grabaciones[0].estado == GRAB_LISTA &&
+                   b.grab_vol == 10 && b.grab_sens == 1;
+        const char *v5 = "{\"v\":5,\"notas\":[]}";
+        okg = okg && bd_desde_json(b, v5, strlen(v5)) == BD_OK && b.grabaciones.empty() && b.grab_vol == 6 && b.grab_sens == 1;
+        comprobar("grabaciones: id de archivo raro o repetido fuera; estado, volumen y sensibilidad raros arreglados; "
+                  "la versión 5 se lee", okg);
+    }
 
     const char *mal[] = {"", "nada", "[1,2]", "{\"notas\":[]}", "{\"v\":1,\"notas\":["};
     bool ok = true;
     for (const char *m : mal) ok = ok && bd_desde_json(b, m, strlen(m)) == BD_JSON_MAL && b.notas.empty();
     comprobar("JSON roto, sin versión o que no es un objeto: se rechaza", ok);
-    const char *nueva = "{\"v\":6,\"notas\":[]}";
+    const char *nueva = "{\"v\":7,\"notas\":[]}";
     comprobar("versión más nueva que este firmware: no se toca",
               bd_desde_json(b, nueva, strlen(nueva)) == BD_VERSION_NUEVA);
     const char *tipos = "{\"v\":1,\"notas\":[{\"id\":\"x\",\"t\":5,\"c\":99},7],\"claves\":[{\"u\":\"a\"}]}";
@@ -301,7 +338,7 @@ static void utilidades_json()
               !strcmp(b.lugares[0].nombre.c(), "Puerta del Sol") && b.totp[0].digitos == 8 && b.totp[0].periodo == 60 &&
               b.totp[0].alg == 2 && !strcmp(b.totp[0].secreto.c(), "JBSWY3DPEHPK3PXP") && iguales(a, b);
     comprobar("notas por día, lugares y cuentas TOTP: guardar y leer, todo igual (coordenadas exactas)", ok);
-    comprobar("se guarda como versión 5 (grupos de contraseñas)", j && strstr(j, "\"v\":5") != nullptr);
+    comprobar("se guarda como versión 6 (grabaciones)", j && strstr(j, "\"v\":6") != nullptr);
     if (j) mem_liberar(j);
     const char *v1 = "{\"v\":1,\"notas\":[{\"id\":1,\"t\":\"vieja\"}],\"claves\":[]}";
     comprobar("una base de datos de la versión 1 (Fase 4) se abre: sin días, lugares ni cuentas",

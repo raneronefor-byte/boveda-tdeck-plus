@@ -92,7 +92,8 @@ bool cab_destruir(const char *dir);
 // --- Contenedor de datos cifrados ------------------------------------------------------
 #define CONT_CAB  56
 #define CONT_MAX  (8u * 1024u * 1024u)
-enum TipoContenedor : uint8_t { CONT_BASE_DATOS = 1, CONT_INDICE = 2, CONT_ARCHIVO = 3, CONT_PRUEBA = 0x50 };
+// CONT_GRABACION (0.7.8): audio de la grabadora, cifrado en flujo (modo 1, flujo.h).
+enum TipoContenedor : uint8_t { CONT_BASE_DATOS = 1, CONT_INDICE = 2, CONT_ARCHIVO = 3, CONT_GRABACION = 4, CONT_PRUEBA = 0x50 };
 
 size_t cont_tam(size_t n_claro);   // cabecera + datos + etiqueta
 bool cont_cifrar(const uint8_t dek[CLAVE_TAM], uint8_t tipo, const void *claro, size_t n, uint8_t *out);

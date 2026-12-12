@@ -31,6 +31,7 @@
 #include "net.h"
 #include "registro.h"
 #include "storage_seguro.h"
+#include "grabadora.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
@@ -355,6 +356,40 @@ static void bajar(BaseDatos &bd, PeticionWeb &p)
     enviar(r, true);
 }
 
+// Una grabación de voz como .wav (0.7.8): la pantalla solo la abre (y comprueba que es de esta
+// bóveda); la tarea del servidor la va descifrando bloque a bloque mientras la envía (web_esp.cpp, por trozos).
+static size_t trozo_wav(void *ctx, const uint8_t **datos, bool *error) { return wav_trozo((LectorWav *)ctx, datos, error); }
+static void fin_wav(void *ctx) { wav_cerrar((LectorWav *)ctx); }
+
+static void bajar_grabacion(BaseDatos &bd, PeticionWeb &p)
+{
+    int i = bd.indice_grabacion(web_query_id(p.query));
+    if (i < 0 || bd.grabaciones[i].estado != GRAB_LISTA) {
+        enviar_error(404, "Esa grabación ya no existe (o aún se está grabando).");
+        return;
+    }
+    const GrabacionBd &g = bd.grabaciones[i];
+    char ruta[SS_RUTA_MAX];
+    ui_grab_ruta(g.fid, ruta, sizeof(ruta));
+    uint32_t audio = 0;
+    LectorWav *l = wav_abrir(ruta, ui_bd_dek(), &audio);
+    if (!l) {
+        enviar_error(500, "No se pudo leer esa grabación de la microSD (¿dañada?).");
+        return;
+    }
+    char nombre[BD_MAX_NOMBRE_GRAB * 4 + 8];
+    snprintf(nombre, sizeof(nombre), "%s.wav", g.nombre.c());
+    web_disposicion(nombre, p.disposicion, sizeof(p.disposicion));
+    cripto_borrar(nombre, sizeof(nombre));
+    p.trozo = trozo_wav;
+    p.fin = fin_wav;
+    p.ctx = l;
+    p.tipo = "audio/wav";
+    RespuestaWeb r;
+    r.estado = 200;   // (sin cuerpo: va por trozos)
+    enviar(r);
+}
+
 static void borrar_subido()
 {
     if (!s_fid_nuevo[0]) return;
@@ -514,6 +549,10 @@ static void procesar_peticion()
     if (!strcmp(p.ruta, "/api/archivo")) {
         if (p.post) subir(*bd, p);
         else bajar(*bd, p);
+        return;
+    }
+    if (!p.post && !strcmp(p.ruta, "/api/grabacion")) {
+        bajar_grabacion(*bd, p);
         return;
     }
     PeticionApi pa = {p.post, p.ruta, p.query, p.cuerpo, p.n, ui_bd_ahora()};
@@ -834,7 +873,7 @@ static void detener_cb(lv_event_t *)
 
 static void al_ocultar_web()
 {
-    // Solo funciona con la pantalla a la vista (en la mano de Israel): al salir, se apaga.
+    // Solo funciona con la pantalla a la vista (en la mano del usuario): al salir, se apaga.
     if (s_tr != TR_PARADO && !s_prueba) detener("Detenido al salir de la pantalla.");
 }
 

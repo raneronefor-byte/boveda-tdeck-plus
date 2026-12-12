@@ -1,6 +1,6 @@
 // diag.h — Motivo del último reinicio y registro del último fallo.
 //
-// Israel no ve el puerto serie (el T-Deck no va conectado a la Pi), así que:
+// El usuario no ve el puerto serie (el T-Deck no va conectado a la Pi), así que:
 //  - al arrancar se muestra unos segundos el motivo del último reinicio;
 //  - si el programa falla, el manejador de fallos del ESP-IDF (envuelto con
 //    -Wl,--wrap=esp_panic_handler) guarda en la memoria RTC, que sobrevive al

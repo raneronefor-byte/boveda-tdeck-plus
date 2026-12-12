@@ -99,7 +99,7 @@ int main(int argc, char **argv)
 
     // Archivos numerados.
     ss_fijar_raiz(raiz.c_str());
-    // Un archivo de Israel en la raíz (como los de M5Launcher): no se toca.
+    // Un archivo del usuario en la raíz (como los de M5Launcher): no se toca.
     FILE *f = fopen((raiz + "/launcher.bin").c_str(), "w");
     fputs("no tocar", f);
     fclose(f);

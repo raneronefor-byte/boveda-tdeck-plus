@@ -1,4 +1,4 @@
-// main.cpp — Bóveda T-Deck Plus
+// main.cpp — Bóveda — firmware para LilyGO T-Deck Plus
 // Fase 1: hardware e interfaz base (LVGL en español, teclado, trackball, táctil,
 // swipe, SD con mutex, GPS + hora local, pantalla principal y menús vacíos).
 // Fase 2: criptografía (TRNG, PBKDF2 calibrado, AES-256-GCM, HKDF, formato de la

@@ -47,7 +47,7 @@ size_t registro_cabecera(char *buf, size_t n, const char *titulo)
     buf[0] = 0;
     uint8_t elf[4];
     diag_elf_actual(elf);
-    poner(buf, n, u, "Bóveda T-Deck Plus · %s\n", titulo ? titulo : "registro");
+    poner(buf, n, u, "Bóveda — firmware para LilyGO T-Deck Plus · %s\n", titulo ? titulo : "registro");
     poner(buf, n, u, "Firmware v%s (%s) · huella %02x%02x%02x%02x\n", BOVEDA_VERSION, BOVEDA_FASE, elf[0], elf[1],
           elf[2], elf[3]);
     uint32_t s = millis() / 1000;
@@ -113,7 +113,7 @@ void registro_fallo_al_arrancar()
         }
     }
     if (f.con_detalle) {
-        poner(t, N, u, "Para Claude (en la Pi): pruebas/decodificar_fallo.sh %02x%02x%02x%02x", f.elf[0],
+        poner(t, N, u, "Para quien revise el fallo: pruebas/decodificar_fallo.sh %02x%02x%02x%02x", f.elf[0],
               f.elf[1], f.elf[2], f.elf[3]);
         poner(t, N, u, " 0x%08lX", (unsigned long)f.pc);
         for (int i = 0; i < 4; i++)

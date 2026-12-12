@@ -87,3 +87,4 @@ button.fila {
 #dialogo .caja { width: 100%; max-width: 420px; padding: 16px; border-radius: 14px; background: #1B222C;
   border: 2px solid #FFB300; }
 [hidden] { display: none !important; }
+#reproductor { width: 100%; margin: 8px 0; }

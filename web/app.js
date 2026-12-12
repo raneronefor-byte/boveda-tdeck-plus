@@ -15,6 +15,8 @@
   var grupo = -1;            // el grupo que se ve: 0 = Mías, 1 = Google (CSV); -1 = aún sin elegir
   var cuentas = { mias: 0, google: 0 };
   var archivos = [];
+  var grabaciones = [];
+  var audioUrl = null;       // la grabación que suena en la página (se suelta al cambiar de pestaña o salir)
 
   function $(id) { return document.getElementById(id); }
   function el(tag, clase, texto) {
@@ -99,7 +101,7 @@
       var e = await api("GET", "/api/estado");
       maxArchivo = e.max_archivo || maxArchivo;
       maxCsv = e.max_csv || maxCsv;
-      msg("msg", "Dentro. En el T-Deck: " + e.notas + " notas, " + e.claves + " contraseñas y " + e.archivos + " archivos.", "bien");
+      msg("msg", "Dentro. En el T-Deck: " + e.notas + " notas, " + e.claves + " contraseñas, " + e.archivos + " archivos y " + (e.grabaciones || 0) + " grabaciones.", "bien");
     } catch (x) { fallo(x); }
     pestana("p-notas");
   }
@@ -112,7 +114,9 @@
     grupo = -1;
     cuentas = { mias: 0, google: 0 };
     archivos = [];
-    ["lista-notas", "lista-claves", "lista-archivos", "resumen"].forEach(function (id) { $(id).replaceChildren(); });
+    grabaciones = [];
+    soltarAudio();
+    ["lista-notas", "lista-claves", "lista-archivos", "lista-grabaciones", "resumen"].forEach(function (id) { $(id).replaceChildren(); });
     ["nota-t", "nota-x", "clave-w", "clave-u", "clave-p", "clave-n", "clave-o", "buscar", "clave-web"].forEach(function (id) { $(id).value = ""; });
     ocultar("clave-p");
     sugCerrar();
@@ -216,10 +220,12 @@
     document.querySelectorAll("#pestanas button").forEach(function (b) {
       b.classList.toggle("activa", b.dataset.panel === id);
     });
+    soltarAudio();
     verPanel(id);
     if (id === "p-notas") cargarNotas();
     else if (id === "p-claves") cargarClaves();
     else if (id === "p-archivos") cargarArchivos();
+    else if (id === "p-grabaciones") cargarGrabaciones();
   }
   document.querySelectorAll("#pestanas button").forEach(function (b) {
     b.addEventListener("click", function () { msg("msg", ""); pestana(b.dataset.panel); });
@@ -539,6 +545,78 @@
       cargarArchivos();
     } catch (e) { fallo(e); }
   }
+  // --- Grabaciones (la Grabadora del T-Deck) ------------------------------------------------------------------
+  function duracion(ms) {
+    var s = Math.floor((ms || 0) / 1000);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function soltarAudio() {
+    var a = $("reproductor");
+    a.pause();
+    a.removeAttribute("src");
+    a.load();
+    a.hidden = true;
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+  }
+  async function cargarGrabaciones() {
+    var ul = $("lista-grabaciones");
+    try {
+      var j = await api("GET", "/api/grabaciones");
+      grabaciones = j.grabaciones || [];
+      ul.replaceChildren();
+      if (!grabaciones.length) ul.append(el("li", "vacia", "No hay grabaciones."));
+      grabaciones.forEach(function (g) {
+        var li = el("li", "archivo");
+        var oir = el("button", null, "Escuchar");
+        oir.type = "button";
+        oir.addEventListener("click", function () { escucharGrabacion(g); });
+        var bajar = el("button", null, "Bajar .wav");
+        bajar.type = "button";
+        bajar.addEventListener("click", function () { bajarGrabacion(g); });
+        li.append(el("span", "nombre", g.n),
+          el("span", "peq", duracion(g.ms) + (g.m ? " · " + fecha(g.m) : "") + (g.r ? " · recuperada tras un corte" : "")),
+          oir, bajar);
+        ul.append(li);
+      });
+    } catch (e) { fallo(e); }
+  }
+  // El .wav entero (cabecera de 44 bytes + el audio). Si el T-Deck corta a mitad (un trozo que no descifra o la
+  // conexión que se cae), llega más corto: no se da por bueno.
+  async function wavGrabacion(g) {
+    msg("msg", "Descifrando «" + g.n + "» en el T-Deck…");
+    var r = await pedir("GET", "/api/grabacion?id=" + g.id);
+    if (!r.ok) { var j = await leer(r); throw new Error(j.error || ("Error " + r.status + " del T-Deck.")); }
+    var blob = await r.blob();
+    if (blob.size !== g.b + 44) throw new Error("La grabación ha llegado incompleta. Vuelve a intentarlo.");
+    return blob;
+  }
+  async function escucharGrabacion(g) {
+    try {
+      var blob = await wavGrabacion(g);
+      soltarAudio();
+      audioUrl = URL.createObjectURL(new Blob([blob], { type: "audio/wav" }));
+      var a = $("reproductor");
+      a.src = audioUrl;
+      a.hidden = false;
+      a.play().catch(function () { /* el navegador puede pedir pulsar el botón de play */ });
+      msg("msg", "«" + g.n + "» (" + duracion(g.ms) + ")", "bien");
+    } catch (e) { fallo(e); }
+  }
+  async function bajarGrabacion(g) {
+    try {
+      var blob = await wavGrabacion(g);
+      var url = URL.createObjectURL(blob);
+      var enlace = el("a");
+      enlace.href = url;
+      enlace.download = g.n.replace(/[\\/:*?"<>|]/g, "_") + ".wav";
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      msg("msg", "«" + g.n + "» descargada como .wav (en el móvil ya no va cifrada).", "bien");
+    } catch (e) { fallo(e); }
+  }
+
   $("subir").addEventListener("change", async function () {
     var f = this.files && this.files[0];
     this.value = "";

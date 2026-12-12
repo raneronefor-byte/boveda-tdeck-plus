@@ -201,7 +201,7 @@ static uint32_t resultado_tecla(uint8_t c, uint8_t r, bool sym, bool alt, bool s
 {
     if (K_ENTER(c, r)) return TK_INTRO;
     if (K_BORRAR(c, r)) return TK_BORRAR;
-    if (K_MIC(c, r) && !sym) return 0;   // micrófono: no se usa
+    if (K_MIC(c, r) && !sym) return RES_MICRO;   // micrófono: solo un aviso (la Grabadora), nunca una letra
     char base = MAPA_LETRAS[c][r];
     uint32_t ch = sym ? (uint32_t)MAPA_SIMBOLOS[c][r] : (uint32_t)base;
     if (!ch) return 0;

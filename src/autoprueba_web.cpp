@@ -689,6 +689,39 @@ static bool w_archivos(char *d, size_t n)
     return true;
 }
 
+// --- 14b. Grabaciones (0.7.8): la lista para la web ------------------------------------------------------------
+static bool w_grabaciones(char *d, size_t n)
+{
+    BaseDatos bd;
+    DeshacerWeb dw;
+    const char *nombres[3] = {"Primera", "Grabando ahora", "Tercera «ñ»"};
+    for (int i = 0; i < 3; i++) {
+        GrabacionBd g;
+        g.id = bd.nuevo_id();
+        g.fecha = 1796000000u + (uint32_t)i;
+        g.bytes = 32000u * (uint32_t)(i + 1);
+        g.estado = i == 1 ? GRAB_GRABANDO : GRAB_LISTA;
+        g.recuperada = i == 2;
+        snprintf(g.fid, sizeof(g.fid), "00000000000000a%u", (unsigned)i);
+        if (!g.nombre.poner(nombres[i], BD_MAX_NOMBRE_GRAB)) return mal(d, n, "sin memoria");
+        bd.grabaciones.push_back(std::move(g));
+    }
+    JsonDocument doc(&s_asig);
+    int e = 0;
+    api(bd, false, "/api/grabaciones", "", nullptr, &e, doc, dw);
+    JsonArrayConst a = doc["grabaciones"];
+    if (e != 200 || a.size() != 2) return mal(d, n, "lista mal (%d, %u): ¿sale la que se está grabando?", e, (unsigned)a.size());
+    if (strcmp(a[0]["n"] | "", "Tercera «ñ»") || (a[0]["ms"] | 0u) != 3000u || (a[0]["r"] | 0) != 1 ||
+        strcmp(a[1]["n"] | "", "Primera") || (a[1]["ms"] | 0u) != 1000u || !a[1]["r"].isNull() || !a[0]["f"].isNull())
+        return mal(d, n, "orden, duración, «recuperada» mal, o enseña el id de la tarjeta");
+    char disp[400];
+    web_disposicion("Reunión «ñ».wav", disp, sizeof(disp));
+    if (!strstr(disp, ".wav\"") || !strstr(disp, "filename*=UTF-8''Reuni%C3%B3n"))
+        return mal(d, n, "Content-Disposition del .wav: %s", disp);
+    snprintf(d, n, "la más nueva primero, con su duración; sin las que se están grabando ni el id de la tarjeta");
+    return true;
+}
+
 // --- 15. Base de datos versión 4 --------------------------------------------------------------------------------
 static bool w_bd_v4(char *d, size_t n)
 {
@@ -728,10 +761,10 @@ static bool w_bd_v4(char *d, size_t n)
     static const char V3[] = "{\"v\":3,\"notas\":[{\"id\":1,\"t\":\"x\"}]}";
     if (bd_desde_json(b2, V3, sizeof(V3) - 1) != BD_OK || b2.notas.size() != 1 || !b2.archivos.empty())
         return mal(d, n, "no lee la versión 3");
-    static const char V6[] = "{\"v\":6}";
-    if (bd_desde_json(b2, V6, sizeof(V6) - 1) != BD_VERSION_NUEVA) return mal(d, n, "abre una versión más nueva");
+    static const char V7[] = "{\"v\":7}";
+    if (bd_desde_json(b2, V7, sizeof(V7) - 1) != BD_VERSION_NUEVA) return mal(d, n, "abre una versión más nueva");
     if (b2.web_https != 0) return mal(d, n, "la versión 3 no empieza en http");
-    snprintf(d, n, "versión %d: archivos, certificado y http/https de ida y vuelta; lee la 3; no abre la 6", BD_VERSION);
+    snprintf(d, n, "versión %d: archivos, certificado y http/https de ida y vuelta; lee la 3; no abre la 7", BD_VERSION);
     return true;
 }
 
@@ -855,7 +888,8 @@ const Prueba PRUEBAS_WEB[] = {
     {"Contraseñas: grupos «Mías» y «Google (CSV)»", 0, w_grupos},
     {"Contraseñas: «Sugerir» (la crea el T-Deck)", 0, w_generar},
     {"Archivos de texto: subir, lista y borrar", 0, w_archivos},
-    {"Base de datos versión 5", 0, w_bd_v4},
+    {"Base de datos versión 6", 0, w_bd_v4},
+    {"Lista de grabaciones para la web", 0, w_grabaciones},
     {"Entrar: contraseña web o código QR", 0, w_entrar},
     {"La página no guarda nada en el navegador", 0, w_pagina},
 };

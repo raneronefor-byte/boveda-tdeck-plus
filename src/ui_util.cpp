@@ -557,6 +557,7 @@ static void crear_lista()
         {ICO_SOL, 0xFFCA28, "Salida y puesta de sol", "Según el GPS o un lugar guardado", P_UT_SOL},
         {ICO_BATERIA, 0x90A4AE, "Estado y linterna", "Batería, microSD y linterna", P_UT_EQUIPO},
         {ICO_DADOS, 0xF06292, "Dados y moneda", "Al azar de verdad (TRNG)", P_UT_AZAR},
+        {"\xEF\x84\xB0", 0xEF5350, "Grabadora de voz", "Graba y escucha; cifrada en la microSD", P_UT_GRAB},
     };
     for (const Item &it : I) fila(c, p.grp, it.ico, lv_color_hex(it.col), it.titulo, it.sub, ir_cb, (void *)(uintptr_t)it.id);
     lv_group_add_obj(p.grp, atras);
@@ -2682,11 +2683,13 @@ void crear_pantallas_util()
     crear_equipo();
     crear_linterna();
     crear_azar();
+    crear_pantallas_grab();   // Grabadora de voz (ui_grabadora.cpp)
     crear_alarma();
 }
 
 void ui_util_loop()
 {
+    ui_grab_loop();   // Grabadora (ui_grabadora.cpp)
     sonido_loop();
     uint32_t ahora = millis();
     if (temp_comprobar(s_temp, ahora)) alarma_mostrar();
@@ -2720,6 +2723,8 @@ void ui_util_loop()
 
 bool ui_util_listo_para_bloquear()
 {
+    // La Grabadora, lo primero: para y guarda lo grabado hasta ahora (6.2.10).
+    if (!ui_grab_listo_para_bloquear()) return false;
     if (s_guardando || s_ca_guardando) return false;
     // Lo que se estaba escribiendo se guarda antes de bloquear (una sola vez; si no vale o la
     // tarjeta falla, se bloquea igual y se pierde).
@@ -2762,6 +2767,7 @@ void ui_util_cerrar()
     // El cronómetro y el temporizador siguen: no guardan nada de la bóveda.
     // El historial de la calculadora está en la base de datos (cifrado): sale de la RAM con ella y
     // vuelve al entrar. Aquí se quitan de la pantalla sus líneas y el «Ans».
+    ui_grab_cerrar();
     cerrar_editores_ut();
     dlg_cerrar(D_CALC);
     if (s_ca_hist && lv_obj_is_valid(s_ca_hist)) lv_obj_clean(s_ca_hist);
@@ -2943,7 +2949,7 @@ static bool ut_calc_atajos(char *d, size_t n)
 {
     s_ca_grados = true;
     texto_boton(s_ca_btn_ang, "Grados");
-    // Las de Israel: S + · R − · M × · D ÷ · P % · E potencia · C borra · Intro = · Retroceso borra
+    // Las básicas: S + · R − · M × · D ÷ · P % · E potencia · C borra · Intro = · Retroceso borra
     if (!atajo_da("2s3m4", "2+3\xC3\x97" "4", "14", d, n)) return false;
     if (!atajo_da("9r4d2", "9-4\xC3\xB7" "2", "7", d, n)) return false;
     if (!atajo_da("2e10", "2^10", "1024", d, n)) return false;

@@ -24,6 +24,20 @@ Están copiadas tal cual, con su versión exacta, de la carpeta `lib/` del repos
 Las fuentes «GFXFF» de TFT_eSPI son las de Adafruit_GFX, convertidas a partir de GNU FreeFont (GPL-3.0 con
 excepción para fuentes).
 
+### El driver del micrófono (`lib/es7210_espressif`)
+
+Este no viene del repositorio de LilyGO: es el componente
+[`espressif/es7210`](https://components.espressif.com/components/espressif/es7210) de Espressif (del repositorio
+[`espressif/esp-bsp`](https://github.com/espressif/esp-bsp)).
+
+| Librería | Versión | Autor | Licencia | Texto de la licencia |
+|---|---|---|---|---|
+| es7210 (driver del micrófono ES7210 del T-Deck Plus) (`lib/es7210_espressif`) | 1.0.1 | Espressif Systems (Shanghai) CO LTD | Apache-2.0 | `lib/es7210_espressif/LICENSE` y [`licencias/Apache-2.0.txt`](licencias/Apache-2.0.txt) |
+
+Está adaptado: escribe los registros del chip con el `Wire` de Arduino en lugar del driver I2C del ESP-IDF, y
+reserva su memoria en la PSRAM. Cada archivo cambiado lo avisa al principio, y `lib/es7210_espressif/CAMBIOS.md`
+explica qué se cambió (la licencia Apache-2.0 pide avisar de los cambios).
+
 ## Fuentes de letra
 
 Las letras de la pantalla (`src/fuentes/`) se generan con [lv_font_conv](https://github.com/lvgl/lv_font_conv)
@@ -58,7 +72,7 @@ El firmware se compila con PlatformIO (`espressif32@6.3.0`), que pone:
 Sí:
 
 - **MIT, BSD/FreeBSD y Apache-2.0** son licencias permisivas: su código puede ir dentro de un programa GPL-3.0
-  (la Apache-2.0 es compatible con la versión 3 de la GPL, no con la 2).
+  (la Apache-2.0, la del driver del micrófono, es compatible con la versión 3 de la GPL, no con la 2).
 - **LGPL-2.1 o posterior** (TinyGPSPlus y parte de Arduino-ESP32): se puede combinar con un programa GPL-3.0.
   Como todo el código está publicado, cualquiera puede volver a compilarlo con una versión cambiada de la librería.
 - **SIL OFL 1.1** (fuentes Montserrat y Font Awesome): permite incluir las fuentes en un programa; las fuentes, y

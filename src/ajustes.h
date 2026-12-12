@@ -39,3 +39,14 @@ bool ajustes_set_zona_horaria(const char *posix);   // false si no cabe o no se 
 // Origen de la hora (Fase 6): 0 GPS (por defecto), 1 NTP, 2 Manual (net.h: OrigenHora).
 uint8_t ajustes_origen_hora();
 bool ajustes_set_origen_hora(uint8_t o);
+
+// Pareja de micrófonos de la Grabadora (v0.7.10; grabadora.h, MicRuta): 0 = 1-2 (por defecto), 1 = 3-4. La cambia
+// sola la Grabadora (o Diagnóstico) si por la elegida no llega nada. Clave "mic".
+uint8_t ajustes_micro();
+bool ajustes_set_micro(uint8_t ruta);
+
+// Zumbido de la Grabadora (v0.7.11; grabadora.h, ZUM_MAX = 2): las frecuencias (Hz; 0 = ninguna) de los tonos fijos
+// que la Grabadora quita con un filtro de muesca. Las mide y las guarda Diagnóstico («Micrófono: zumbido…»). No es
+// sensible. Clave "zum".
+void ajustes_zumbido(uint16_t hz[2]);
+bool ajustes_set_zumbido(const uint16_t hz[2]);

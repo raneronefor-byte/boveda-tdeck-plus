@@ -1,0 +1,13 @@
+{
+    "name": "es7210_espressif",
+    "version": "1.0.1-1",
+    "description": "ES7210 driver from Espressif (espressif/es7210 1.0.1~1, Apache-2.0), adapted to Arduino's Wire for Bóveda (see CAMBIOS.md)",
+    "keywords": "ES7210, ADC, microphone, I2C",
+    "license": "Apache-2.0",
+    "frameworks": "arduino",
+    "platforms": "espressif32",
+    "build": {
+        "srcDir": "src",
+        "includeDir": "src"
+    }
+}

@@ -10,6 +10,8 @@ static const uint8_t ACC_VERSION = 1;
 static ModoBola s_bola = BOLA_RATON;
 static char s_tz[48] = "CET-1CEST,M3.5.0,M10.5.0/3";
 static uint8_t s_origen_hora = 0;   // GPS
+static uint8_t s_micro = 0;         // micrófonos 1-2
+static uint16_t s_zum[2] = {0, 0};  // sin tonos que quitar
 
 // Por defecto: todo activado, salvo ignorar repeticiones
 // (puede comerse letras dobles como "ll" o "rr" si se activa sin necesitarlo).
@@ -39,6 +41,11 @@ void ajustes_cargar()
         }
         uint8_t o = p.getUChar("hora", 0);
         s_origen_hora = o <= 2 ? o : 0;
+        uint8_t m = p.getUChar("mic", 0);
+        s_micro = m <= 1 ? m : 0;
+        uint16_t z[2];
+        if (p.getBytesLength("zum") == sizeof(z) && p.getBytes("zum", z, sizeof(z)) == sizeof(z))
+            for (int i = 0; i < 2; i++) s_zum[i] = z[i] <= 8000 ? z[i] : 0;
         ConfigAcc c;
         if (p.getBytesLength("acc") == sizeof(c) && p.getBytes("acc", &c, sizeof(c)) == sizeof(c)
             && c.version == ACC_VERSION) {
@@ -96,5 +103,40 @@ bool ajustes_set_origen_hora(uint8_t o)
     bool ok = p.putUChar("hora", o) == 1;
     p.end();
     if (ok) s_origen_hora = o;
+    return ok;
+}
+
+uint8_t ajustes_micro() { return s_micro; }
+
+bool ajustes_set_micro(uint8_t ruta)
+{
+    if (ruta > 1) return false;   // (en la NVS solo 1-2 o 3-4; «los 4» es solo para Diagnóstico)
+    if (ruta == s_micro) return true;
+    Preferences p;
+    if (!p.begin(NS, false)) return false;
+    bool ok = p.putUChar("mic", ruta) == 1;
+    p.end();
+    if (ok) s_micro = ruta;
+    return ok;
+}
+
+void ajustes_zumbido(uint16_t hz[2])
+{
+    hz[0] = s_zum[0];
+    hz[1] = s_zum[1];
+}
+
+bool ajustes_set_zumbido(const uint16_t hz[2])
+{
+    uint16_t z[2] = {hz[0] <= 8000 ? hz[0] : (uint16_t)0, hz[1] <= 8000 ? hz[1] : (uint16_t)0};
+    if (z[0] == s_zum[0] && z[1] == s_zum[1]) return true;
+    Preferences p;
+    if (!p.begin(NS, false)) return false;
+    bool ok = p.putBytes("zum", z, sizeof(z)) == sizeof(z);
+    p.end();
+    if (ok) {
+        s_zum[0] = z[0];
+        s_zum[1] = z[1];
+    }
     return ok;
 }

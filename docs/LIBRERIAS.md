@@ -21,6 +21,7 @@ Ojo: en `~/.platformio/packages/` hay también un `framework-arduinoespressif32`
 | SensorsLib (SensorLib) | 0.2.0 | 1 | Táctil GT911 |
 | TinyGPSPlus | 1.0.3 | 1 | Leer el GPS (u-blox MIA-M10Q o Quectel L76K) |
 | ArduinoJson (bblanchon, del registro de PlatformIO; copia en `lib/ArduinoJson`) | 7.4.3 | 4 | Formato de la base de datos (notas y contraseñas), dentro del contenedor cifrado `boveda.bvd`. Usa una memoria propia que se borra al liberarse (`src/basedatos.cpp`) |
+| es7210 de Espressif (componente `espressif/es7210` de esp-bsp, licencia Apache-2.0; adaptado en `lib/es7210_espressif`, cambios en su `CAMBIOS.md`) | 1.0.1 | V2 (v0.7.11) | Configurar por I2C (dirección 0x40) el micrófono ES7210 del T-Deck Plus: esclavo I2S, 16 bits, ganancia según la sensibilidad (`src/audio_esp.cpp`). Escribe los registros enteros (no lee nada), con el `Wire` de Arduino. Sustituye desde la V2 al de `lib/es7210` del repo de LilyGo (v0.7.8–v0.7.10), cuya licencia no es compatible con la GPL-3.0 |
 
 Cada librería se añade en la fase en que se usa (en `lib/`, versión fija).
 
@@ -38,7 +39,9 @@ mbedTLS 2.28.1 (AES-256-GCM con el AES por hardware, PBKDF2, SHA-256, HMAC; vien
 `MBEDTLS_HKDF_C`, así que HKDF se hace con HMAC según la RFC 5869 en `src/crypto.cpp`),
 SD, Preferences (NVS), WiFi, WiFiClientSecure, HTTPClient y USB (TinyUSB MSC).
 Desde la Fase 5: HMAC-SHA1 y HMAC-SHA512 de mbedTLS (códigos TOTP) y el driver I2S de ESP-IDF
-(`driver/i2s.h`, para los pitidos del altavoz; se instala solo mientras suena).
+(`driver/i2s.h`, para los pitidos del altavoz; se instala solo mientras suena). Desde la v0.7.8, el mismo
+driver I2S también para la Grabadora: el micrófono por `I2S_NUM_1` (16 kHz) y la voz por el altavoz por
+`I2S_NUM_0`, cada uno solo mientras graba o suena.
 Desde la Fase 6: WiFi (buscar y conectarse, `WiFi.persistent(false)`), WiFiUdp (NTP),
 WiFiClientSecure (HTTPS a Open-Meteo validando con ISRG Root X1/X2) y `mbedtls/x509_crt.h` (la prueba
 del certificado sin red). HTTPClient no se usa: la petición HTTP/1.0 se escribe a mano.

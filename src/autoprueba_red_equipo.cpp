@@ -33,7 +33,6 @@
 #include "ui_interno.h"
 
 static PeticionNet *s_peticion = nullptr;   // la de la prueba con Internet (PSRAM; lleva contraseñas)
-static uint8_t s_n_redes = 0;
 
 void red_prueba_limpiar()
 {
@@ -363,7 +362,6 @@ fin:
 static bool r_preparar_internet(char *d, size_t n)
 {
     red_prueba_limpiar();
-    s_n_redes = 0;
     BaseDatos *bd = ui_bd_datos();
     if (!bd || ui_bd_en_prueba()) {
         snprintf(d, n, "la bóveda no está lista: la parte con Internet se salta");
@@ -390,9 +388,10 @@ static bool r_preparar_internet(char *d, size_t n)
     p->con_tiempo = true;
     p->lat = 40.4;   // FALSAS: Madrid, ya redondeadas a 1 decimal
     p->lon = -3.7;
-    s_n_redes = p->n_redes;
+    bool hay = p->n_redes > 0;
     __atomic_store_n(&s_peticion, p, __ATOMIC_SEQ_CST);
-    snprintf(d, n, "%u redes guardadas (no se enseñan)", s_n_redes);
+    // (v0.7.11) Sin cuántas redes tienes guardadas: el registro se puede adjuntar a una incidencia pública.
+    snprintf(d, n, "%s", hay ? "con tus redes guardadas (no se enseñan)" : "no tienes redes guardadas");
     return true;
 }
 
@@ -436,7 +435,8 @@ static bool r_internet(char *d, size_t n)
     }
     if (!r->conectada) {
         if (r->red < 0 && r->encendido) {
-            snprintf(d, n, "ninguna de tus %u redes guardadas está cerca: se salta (repítela en casa)", s_n_redes);
+            // (v0.7.11) Sin cuántas redes tienes guardadas: el registro se puede adjuntar a una incidencia pública.
+            snprintf(d, n, "ninguna de tus redes guardadas está cerca: se salta (repítela en casa)");
             ok = true;
         } else {
             snprintf(d, n, "no se pudo conectar a una red guardada: %s", r->msg[0] ? r->msg : "?");

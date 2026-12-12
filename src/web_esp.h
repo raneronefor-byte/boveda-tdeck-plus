@@ -73,6 +73,13 @@ struct PeticionWeb {
     size_t n_resp;
     bool texto;      // true: text/plain (un archivo que se baja); false: JSON
     char disposicion[480];   // Content-Disposition ("" = ninguna)
+    // Respuesta por trozos (una grabación en .wav, 0.7.8): si 'trozo' no es nullptr, en vez de 'resp' la tarea del
+    // servidor pide trozos (0 = fin) y los envía según llegan (sin tener nunca el archivo entero en la RAM). Al
+    // terminar, o si no se llega a enviar, llama a 'fin' (que borra de la RAM la subclave y lo descifrado).
+    size_t (*trozo)(void *ctx, const uint8_t **datos, bool *error);
+    void (*fin)(void *ctx);
+    void *ctx;
+    const char *tipo;   // tipo del contenido de los trozos ("audio/wav")
 };
 // La pantalla atiende una petición: rellena la respuesta y llama a web_srv_responder() (enseguida o cuando
 // termine de guardar). Hasta entonces no llega otra.

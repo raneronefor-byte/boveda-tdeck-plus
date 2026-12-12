@@ -211,8 +211,24 @@ static bool s_captura = false;
 static EventoTecla s_eventos[16];
 static uint8_t s_ev_ini = 0, s_ev_fin = 0;
 
+// Tecla del micrófono (Grabadora, 0.7.8): solo se cuenta; ui_grabadora.cpp la recoge en su pantalla.
+static volatile uint8_t s_micros = 0;
+
+uint8_t entrada_tomar_micro()
+{
+    uint8_t k = s_micros;
+    s_micros = 0;
+    return k;
+}
+
+void entrada_simular_micro()
+{
+    if (s_micros < 9) s_micros = s_micros + 1;
+}
+
 static void registrar(uint8_t origen, uint8_t col, uint8_t fila, uint8_t mods, uint8_t byte, uint32_t res)
 {
+    if (res == RES_MICRO) entrada_simular_micro();
     if (!s_captura) return;
     uint8_t sig = (s_ev_fin + 1) % 16;
     if (sig == s_ev_ini) s_ev_ini = (s_ev_ini + 1) % 16;   // lleno: se pierde el más viejo

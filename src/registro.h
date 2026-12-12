@@ -1,5 +1,5 @@
 // registro.h — Registro de diagnóstico en la microSD (desde la
-// Fase 4): archivos de texto en /boveda_diagnostico/ que Israel copia a la carpeta
+// Fase 4): archivos de texto en /boveda_diagnostico/ que el usuario copia a la carpeta
 // diagnostico/ del proyecto para leerlos, en vez de hacer fotos.
 //   probarlo_todo_NNN.txt  cada «Probarlo todo»: versión, cada prueba con su resultado, el
 //                          código de error exacto y la memoria libre antes y después.

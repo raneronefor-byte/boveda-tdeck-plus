@@ -315,6 +315,10 @@ static const uint32_t ABANDONAR_MS = 120000;
 
 static void soltar_peticion()
 {
+    if (s_pet.fin && s_pet.ctx) s_pet.fin(s_pet.ctx);   // (respuesta por trozos que no se llegó a enviar entera)
+    s_pet.fin = nullptr;
+    s_pet.ctx = nullptr;
+    s_pet.trozo = nullptr;
     mem_liberar(s_pet.cuerpo);
     mem_liberar(s_pet.resp);
     s_pet.cuerpo = s_pet.resp = nullptr;
@@ -355,8 +359,10 @@ void web_srv_responder()
 bool web_srv_atendiendo() { return s_puente == PU_EN_CURSO || s_puente == PU_ABANDONADA; }
 
 // --- Respuestas ---------------------------------------------------------------------------------------------
+// (media-src blob: desde la 0.7.8: «Escuchar» una grabación descargada con fetch en el propio navegador)
 static const char CSP[] = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                          "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+                          "media-src blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; "
+                          "base-uri 'none'";
 
 static void cabeceras(httpd_req_t *req)
 {
@@ -419,6 +425,44 @@ static size_t limite_cuerpo(bool post, const char *ruta)
     if (!strcmp(ruta, "/api/csv")) return WEB_CSV_MAX;
     if (!strcmp(ruta, "/api/archivo")) return WEB_ARCHIVO_MAX + 400;   // (+ el nombre, en la primera línea)
     return WEB_JSON_MAX;
+}
+
+// Respuesta por trozos (ver PeticionWeb): cada trozo se envía en cuanto llega. Si Transferir se apaga (también al
+// bloquear el T-Deck) o un trozo falla (un bloque que no descifra, 7.3), se corta: el navegador no recibe un .wav
+// completo y lo descarta.
+static esp_err_t enviar_trozos(httpd_req_t *req)
+{
+    cabeceras(req);
+    httpd_resp_set_status(req, estado_txt(200));
+    httpd_resp_set_type(req, s_pet.tipo ? s_pet.tipo : "application/octet-stream");
+    if (s_pet.disposicion[0]) httpd_resp_set_hdr(req, "Content-Disposition", s_pet.disposicion);
+    esp_err_t e = ESP_OK;
+    for (;;) {
+        if (s_parando) {
+            e = ESP_FAIL;
+            break;
+        }
+        const uint8_t *datos = nullptr;
+        bool error = false;
+        size_t k = s_pet.trozo(s_pet.ctx, &datos, &error);
+        if (error) {
+            e = ESP_FAIL;
+            break;
+        }
+        if (!k) {
+            e = httpd_resp_send_chunk(req, nullptr, 0);   // fin
+            break;
+        }
+        e = httpd_resp_send_chunk(req, (const char *)datos, (ssize_t)k);
+        if (e != ESP_OK) break;   // el navegador se fue
+        s_ult_peticion = millis();   // (una descarga larga también es uso)
+    }
+    soltar_peticion();   // (llama a 'fin')
+    taskENTER_CRITICAL(&s_mux);
+    s_puente = PU_LIBRE;
+    taskEXIT_CRITICAL(&s_mux);
+    anotar_ram();
+    return e;   // ESP_FAIL: se cierra la conexión (el navegador ve que no terminó)
 }
 
 static esp_err_t atender_api(httpd_req_t *req, bool post, const char *ruta, const char *query)
@@ -488,6 +532,7 @@ static esp_err_t atender_api(httpd_req_t *req, bool post, const char *ruta, cons
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     // Enviar lo que preparó la pantalla.
+    if (s_pet.trozo && s_pet.estado == 200) return enviar_trozos(req);
     cabeceras(req);
     httpd_resp_set_status(req, estado_txt(s_pet.estado));
     httpd_resp_set_type(req, s_pet.texto ? "text/plain; charset=utf-8" : "application/json; charset=utf-8");

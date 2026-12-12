@@ -1,5 +1,5 @@
 // autoprueba_pantalla.cpp — Pruebas del bus que comparten la pantalla y la microSD (v0.5.2).
-// Lo que vio Israel en la v0.5.1: al entrar en la bóveda, la franja de arriba del menú seguía
+// Lo que vio el usuario en la v0.5.1: al entrar en la bóveda, la franja de arriba del menú seguía
 // enseñando la pantalla anterior («5.1 · Fase 5» y algo que tapaba la nube del tiempo) hasta que
 // pasaba la flechita por encima.
 // La causa (ver volcar() en ui.cpp): la pantalla va en modo SPI 3 (reloj en reposo en ALTO) y la SD
@@ -105,7 +105,7 @@ bool b_reloj(char *d, size_t n)
     if (!leido) return mal(d, n, "no se pudo leer la microSD (sector 0)");
     if (tras_sd != 0) return mal(d, n, "tras leer la microSD el reloj está en alto (se esperaba en bajo: modo 0)");
     if (sin_preparar != 0)
-        return mal(d, n, "el reloj ya sube sin preparar el bus: la causa no es la que creíamos (díselo a Claude)");
+        return mal(d, n, "el reloj ya sube sin preparar el bus: la causa no es la que creíamos (avisa abriendo una incidencia en GitHub y adjunta este archivo)");
     if (preparado != 1) return mal(d, n, "con el bus preparado el reloj sigue en bajo: la pantalla perdería el primer envío");
     snprintf(d, n, "Tras la microSD, reloj en bajo; sin preparar seguiría en bajo al elegir la pantalla (la causa); "
                    "preparado, en alto");

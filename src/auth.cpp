@@ -221,7 +221,7 @@ EstadoArranque auth_arranque(bool sd_lista)
     }
     memset(&s_cab, 0, sizeof(s_cab));
     // Sin cabecera válida: si hay archivos de cabecera o datos, NO se empieza de cero sin
-    // preguntar (quizá Israel tiene una copia de la carpeta en el ordenador).
+    // preguntar (quizá el usuario tiene una copia de la carpeta en el ordenador).
     static const char *const IGNORAR[2] = {AUTH_CARPETA_BORRADO, NOMBRE_PRUEBA_DIAG};
     if (hay_archivo_cabecera() || ss_contar_entradas(CARPETA_SEGURA, IGNORAR, 2) > 0) return ARR_CABECERA_MAL;
     return ARR_SIN_BOVEDA;

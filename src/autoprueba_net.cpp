@@ -246,7 +246,7 @@ static bool r_origen_hora(char *d, size_t n)
     return true;
 }
 
-// Cambia la zona un momento y la deja como estaba (en el T-Deck es la de Israel).
+// Cambia la zona un momento y la deja como estaba (en el T-Deck es la del usuario).
 struct ZonaTemporal {
     char antes[64];
     bool habia;

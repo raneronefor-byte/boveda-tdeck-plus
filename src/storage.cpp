@@ -41,6 +41,15 @@ bool storage_sd_lista() { return s_lista; }
 uint32_t storage_sd_total_mb() { return s_total_mb; }
 uint32_t storage_sd_usado_mb() { return s_usado_mb; }
 
+// Para la Grabadora (storage_seguro.h): lo que queda libre en la microSD.
+bool ss_espacio_libre(uint64_t *libres)
+{
+    uint64_t t = 0, u = 0;
+    if (!storage_sd_espacio(&t, &u) || u > t) return false;
+    *libres = t - u;
+    return true;
+}
+
 bool storage_sd_espacio(uint64_t *total, uint64_t *usado)
 {
     if (!s_lista) return false;
