@@ -350,7 +350,7 @@ static bool preparar_intento(Form &f)
 {
     if (ocupado_global() || esperando_retraso()) return false;
     if (!auth_contar_intento()) {
-        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (login)", err_ultimo());
+        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (al entrar)", err_ultimo());
         estado(f, C_ROJO, "No se pudo guardar el contador de intentos (NVS): no se comprueba nada.");
         return false;
     }
@@ -1390,6 +1390,8 @@ void ui_auth_bloquear(const char *motivo)
     // escribiendo en una nota o contraseña se guarda antes, ui_bd_listo_para_bloquear).
     snprintf(s_bloqueo_motivo, sizeof(s_bloqueo_motivo), "%s", motivo ? motivo : "");
     s_bloqueo_pedido = true;
+    // Escribiendo por USB (V3, 6.3): se para ya (con la bóveda bloqueada no se escribe nada).
+    ui_usb_cancelar();
     // Transferir (7.6): la sesión web se cierra al momento y se apaga.
     ui_transferir_al_bloquear();
 }

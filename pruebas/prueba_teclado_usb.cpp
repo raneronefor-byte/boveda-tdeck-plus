@@ -1,0 +1,730 @@
+// prueba_teclado_usb.cpp — Se ejecuta en la Raspberry Pi, NO en el T-Deck.
+// Prueba src/teclado_usb.cpp (escribir por USB como un teclado) con un ORDENADOR DE MENTIRA:
+//  - las tablas de las dos distribuciones: qué se puede escribir, qué es dudoso, y que nunca sale Intro ni Tab;
+//  - el plan (el Tab solo entre los dos textos), la «~» en español, la cuenta atrás, el Bloq Mayús, cancelar,
+//    quitar el cable, la velocidad, y que lo ya escrito se borra de la RAM;
+//  - el generador «Fácil de recordar» y su lista de palabras (2048, todas en el diccionario de la Pi).
+// Además deja en un archivo (el primer argumento) los informes USB de muchos textos: pruebas/oraculo_teclado_usb.py
+// los «teclea» en la distribución de verdad de la Pi (xkbcommon) y en modelos de Windows y de Android, y comprueba
+// qué sale en cada uno. Solo textos FALSOS. Uso: ./pruebas/prueba_teclado_usb.sh
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <random>
+#include <set>
+#include <string>
+#include <sys/random.h>
+#include <vector>
+#include "../src/crypto.h"
+#include "../src/teclado_usb.h"
+#include "../src/utf8.h"
+#include "../src/utilidades.h"
+
+bool trng_llenar(void *buf, size_t n)
+{
+    uint8_t *p = (uint8_t *)buf;
+    size_t hecho = 0;
+    while (hecho < n) {
+        ssize_t k = getrandom(p + hecho, n - hecho, 0);
+        if (k <= 0) return false;
+        hecho += (size_t)k;
+    }
+    return true;
+}
+
+uint32_t cripto_ms()
+{
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+}
+
+namespace {
+int s_total = 0, s_fallos = 0;
+
+void comprobar(bool ok, const char *nombre, const std::string &detalle = "")
+{
+    s_total++;
+    if (!ok) s_fallos++;
+    printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", nombre, detalle.empty() ? "" : " — ", detalle.c_str());
+}
+
+std::string cod(uint32_t cp)
+{
+    char b[4];
+    uint8_t n = utf8_codificar(cp, b);
+    return std::string(b, n);
+}
+
+std::vector<uint32_t> puntos(const char *s)
+{
+    std::vector<uint32_t> v;
+    const uint8_t *u = (const uint8_t *)s;
+    while (*u) {
+        uint8_t k = utf8_secuencia((const char *)u);
+        uint32_t cp = 0;
+        if (k == 1) cp = u[0];
+        else if (k == 2) cp = ((uint32_t)(u[0] & 0x1F) << 6) | (u[1] & 0x3F);
+        else if (k == 3) cp = ((uint32_t)(u[0] & 0x0F) << 12) | ((uint32_t)(u[1] & 0x3F) << 6) | (u[2] & 0x3F);
+        else if (k == 4)
+            cp = ((uint32_t)(u[0] & 0x07) << 18) | ((uint32_t)(u[1] & 0x3F) << 12) | ((uint32_t)(u[2] & 0x3F) << 6) |
+                 (u[3] & 0x3F);
+        else {
+            k = 1;
+            cp = 0xFFFD;
+        }
+        v.push_back(cp);
+        u += k;
+    }
+    return v;
+}
+
+std::string hex(const std::string &s)
+{
+    static const char *H = "0123456789abcdef";
+    std::string r;
+    for (unsigned char c : s) {
+        r += H[c >> 4];
+        r += H[c & 15];
+    }
+    return r.empty() ? "-" : r;
+}
+
+// Lo que se puede escribir en español, según la especificación.
+const uint32_t ES_DIRECTOS[] = {0xF1, 0xD1, 0xE7, 0xC7, 0xA1, 0xBF, 0xBA, 0xAA, 0xB7, 0xAC, 0x20AC};   // ñÑçÇ¡¿ºª·¬€
+const char ES_VOCALES[] = "áéíóúýÁÉÍÓÚÝàèìòùÀÈÌÒÙâêîôûÂÊÎÔÛäëïöüÄËÏÖÜ";
+const char ES_DUDOSOS[] = "^`~´¨";
+
+// Clase esperada de cada carácter: 0 = no se escribe, 1 = bien en los tres, 2 = dudoso. Y cuántas teclas.
+int clase_es(uint32_t cp, int *teclas)
+{
+    static std::set<uint32_t> vocales, dudosos;
+    if (vocales.empty()) {
+        for (uint32_t c : puntos(ES_VOCALES)) vocales.insert(c);
+        for (uint32_t c : puntos(ES_DUDOSOS)) dudosos.insert(c);
+    }
+    *teclas = 0;
+    if (dudosos.count(cp)) {
+        *teclas = (cp == '~') ? -1 : 2;   // (la «~» depende de lo que va detrás)
+        return 2;
+    }
+    if (cp >= 0x20 && cp <= 0x7E) {
+        *teclas = 1;
+        return 1;
+    }
+    for (uint32_t c : ES_DIRECTOS)
+        if (c == cp) {
+            *teclas = 1;
+            return 1;
+        }
+    if (vocales.count(cp)) {
+        *teclas = 2;
+        return 1;
+    }
+    return 0;
+}
+
+std::vector<uint32_t> escribibles(DistUsb d)
+{
+    std::vector<uint32_t> v;
+    for (uint32_t cp = 0x20; cp <= 0x7E; cp++) v.push_back(cp);
+    if (d == DIST_ES) {
+        for (uint32_t c : ES_DIRECTOS) v.push_back(c);
+        for (uint32_t c : puntos(ES_VOCALES)) v.push_back(c);
+        v.push_back(0xB4);
+        v.push_back(0xA8);
+    }
+    return v;
+}
+
+bool es_muerta_es(TeclaUsb t)
+{
+    return (t.mod == 0 && t.tecla == 0x2F) || (t.mod == HIDM_MAYUS && t.tecla == 0x2F) ||
+           (t.mod == 0 && t.tecla == 0x34) || (t.mod == HIDM_MAYUS && t.tecla == 0x34) ||
+           (t.mod == HIDM_ALTGR && t.tecla == 0x21);
+}
+
+// --- El ordenador de mentira ------------------------------------------------------------------------------------
+struct Ordenador {
+    bool conectado = true;
+    int8_t led = -1;             // la luz del Bloq Mayús que dice: -1 no la dice, 0 apagada, 1 encendida
+    bool hace_caso_bloq = true;  // false: su luz no cambia aunque se pulse Bloq Mayús
+    uint32_t t = 0;              // su reloj (ms)
+    std::vector<TeclaUsb> inf;   // los informes que le han llegado
+    int fallar_en = -1;          // en el informe nº N deja de recogerlos (-1: nunca)
+    int desconectar_tras = -1;   // tras N informes se quita el cable (-1: nunca)
+    int envios_sin_cable = 0;    // intentos de enviar con el cable quitado
+    uint8_t ultima = 0;
+};
+
+bool o_conectado(void *c) { return ((Ordenador *)c)->conectado; }
+bool o_enviar(void *c, uint8_t mod, uint8_t tecla)
+{
+    Ordenador &o = *(Ordenador *)c;
+    if (!o.conectado) {
+        o.envios_sin_cable++;
+        return false;
+    }
+    if (o.fallar_en >= 0 && (int)o.inf.size() >= o.fallar_en) return false;
+    if (tecla == HIDT_BLOQ && o.ultima != HIDT_BLOQ && o.hace_caso_bloq && o.led >= 0) o.led = (int8_t)(o.led ^ 1);
+    o.ultima = tecla;
+    o.inf.push_back({mod, tecla});
+    o.t += 1;   // (cada informe tarda en salir)
+    if (o.desconectar_tras >= 0 && (int)o.inf.size() >= o.desconectar_tras) o.conectado = false;
+    return true;
+}
+int8_t o_bloq(void *c) { return ((Ordenador *)c)->led; }
+void o_esperar(void *c, uint32_t ms) { ((Ordenador *)c)->t += ms; }
+uint32_t o_ms(void *c) { return ((Ordenador *)c)->t; }
+
+SalidaUsb salida(Ordenador &o) { return SalidaUsb{&o, o_conectado, o_enviar, o_bloq, o_esperar, o_ms}; }
+
+// Escribe 'a' (y, con 'tab', Tab + 'b') en el ordenador de mentira hasta que acabe. 'antes' se llama en cada vuelta
+// (para cancelar o mirar a mitad). Devuelve el estado final (ESC_PARADO si no llega a empezar).
+template <typename F>
+EstadoEsc escribir(Ordenador &o, EscritorUsb &e, const char *a, const char *b, bool tab, DistUsb d, VelUsb v, F antes)
+{
+    PlanUsb p;
+    if (!tu_planear(p, a, b, tab, d)) return ESC_PARADO;
+    if (!tu_empezar(e, p, v, o.t)) return ESC_PARADO;
+    SalidaUsb s = salida(o);
+    for (int vueltas = 0; tu_activo(e) && vueltas < 200000; vueltas++) {
+        if (!antes(e, s)) break;
+        tu_paso(e, s, o.t);
+        o.t += 1;   // (una vuelta del bucle)
+    }
+    return e.estado;
+}
+EstadoEsc escribir(Ordenador &o, EscritorUsb &e, const char *a, const char *b, bool tab, DistUsb d,
+                   VelUsb v = VEL_NORMAL)
+{
+    return escribir(o, e, a, b, tab, d, v, [](EscritorUsb &, const SalidaUsb &) { return true; });
+}
+
+// Las teclas pulsadas (sin modificadores sueltos ni sueltas) de una lista de informes.
+std::vector<TeclaUsb> pulsadas(const std::vector<TeclaUsb> &inf)
+{
+    std::vector<TeclaUsb> r;
+    for (const TeclaUsb &t : inf)
+        if (t.tecla) r.push_back(t);
+    return r;
+}
+
+std::string teclas_txt(const std::vector<TeclaUsb> &v)
+{
+    std::string r;
+    char b[16];
+    for (const TeclaUsb &t : v) {
+        snprintf(b, sizeof(b), "%s%02X:%02X", r.empty() ? "" : " ", t.mod, t.tecla);
+        r += b;
+    }
+    return r;
+}
+
+std::vector<TeclaUsb> plan_de(const char *a, const char *b, bool tab, DistUsb d, PlanUsb *info = nullptr)
+{
+    PlanUsb p;
+    std::vector<TeclaUsb> r;
+    if (tu_planear(p, a, b, tab, d)) r.assign(p.teclas, p.teclas + p.n);
+    if (info) {
+        info->n = p.n;
+        info->caracteres = p.caracteres;
+        info->dudosos = p.dudosos;
+        info->imposibles = p.imposibles;
+    }
+    tu_soltar_plan(p);
+    return r;
+}
+
+bool iguales(const std::vector<TeclaUsb> &a, const std::vector<TeclaUsb> &b)
+{
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i].mod != b[i].mod || a[i].tecla != b[i].tecla) return false;
+    return true;
+}
+
+// --- 1. Tablas --------------------------------------------------------------------------------------------------
+void tablas()
+{
+    printf("Tablas de las distribuciones\n");
+    // Inglés (EE. UU.): todo el ASCII visible (y el espacio), una tecla cada uno; nada más.
+    int mal_us = 0;
+    uint32_t ej = 0;
+    for (uint32_t cp = 0; cp <= 0x10FFFF; cp++) {
+        if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+        TeclaUsb t[2];
+        uint8_t n = 9;
+        ResCar r = tu_teclas(cp, 0, DIST_US, t, &n);
+        bool bien = (cp >= 0x20 && cp <= 0x7E) ? (r == CAR_OK && n == 1) : (r == CAR_NO && n == 0);
+        if (!bien && !mal_us++) ej = cp;
+    }
+    char b[160];
+    snprintf(b, sizeof(b), "%d mal (el primero, U+%04X)", mal_us, (unsigned)ej);
+    comprobar(!mal_us, "Inglés (EE. UU.): todo el ASCII visible y nada más (ni ñ, ni tildes, ni €)", mal_us ? b : "");
+
+    // Español: lo que dice la especificación, con sus dudosos, y nada más.
+    int mal_es = 0;
+    for (uint32_t cp = 0; cp <= 0x10FFFF; cp++) {
+        if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+        TeclaUsb t[2];
+        uint8_t n = 9;
+        ResCar r = tu_teclas(cp, 'x', DIST_ES, t, &n);
+        int teclas;
+        int c = clase_es(cp, &teclas);
+        bool bien;
+        if (c == 0) bien = (r == CAR_NO && n == 0);
+        else if (c == 1) bien = (r == CAR_OK && n == teclas);
+        else bien = (r == CAR_DUDOSO && (teclas < 0 || n == teclas));
+        if (bien && teclas == 2 && !es_muerta_es(t[0])) bien = false;   // (las de 2: tecla muerta + algo)
+        if (!bien && !mal_es++) ej = cp;
+    }
+    snprintf(b, sizeof(b), "%d mal (el primero, U+%04X)", mal_es, (unsigned)ej);
+    comprobar(!mal_es,
+              "Español: ASCII, ñ Ñ ç Ç ¡ ¿ º ª · ¬ €, las vocales con tilde, diéresis, grave o circunflejo, y "
+              "dudosos solo ~ ^ ` ´ ¨",
+              mal_es ? b : "");
+
+    // Nunca Intro, Tab ni «nada»; solo Mayús y AltGr como modificadores.
+    int raras = 0;
+    for (int d = 0; d < 2; d++)
+        for (uint32_t cp = 0; cp <= 0x10FFFF; cp++) {
+            if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+            for (uint32_t sig : {0u, (uint32_t)'x', (uint32_t)'a', (uint32_t)'\t'}) {
+                TeclaUsb t[2];
+                uint8_t n = 0;
+                tu_teclas(cp, sig, (DistUsb)d, t, &n);
+                for (uint8_t i = 0; i < n; i++) {
+                    uint8_t k = t[i].tecla, m = t[i].mod;
+                    if (!k || k == HIDT_INTRO || k == HIDT_INTRO_N || k == HIDT_TAB || k == HIDT_BLOQ) raras++;
+                    if (m != 0 && m != HIDM_MAYUS && m != HIDM_ALTGR) raras++;
+                }
+            }
+        }
+    comprobar(!raras, "Ningún carácter pulsa Intro, Tab ni Bloq Mayús; solo Mayús y AltGr como modificadores",
+              raras ? std::to_string(raras) + " teclas raras" : "");
+
+    // Dos caracteres distintos nunca dan las mismas teclas (pillaría una errata en las tablas).
+    for (int d = 0; d < 2; d++) {
+        std::set<std::string> vistas;
+        int repes = 0;
+        std::string cual;
+        for (uint32_t cp : escribibles((DistUsb)d)) {
+            TeclaUsb t[2];
+            uint8_t n = 0;
+            tu_teclas(cp, 'x', (DistUsb)d, t, &n);
+            std::string k = teclas_txt(std::vector<TeclaUsb>(t, t + n));
+            if (!vistas.insert(k).second) {
+                repes++;
+                cual = cod(cp);
+            }
+        }
+        comprobar(!repes, d ? "Inglés: cada carácter con sus propias teclas" : "Español: cada carácter con sus propias teclas",
+                  repes ? "repetido: " + cual : "");
+    }
+}
+
+// --- 2. El plan -------------------------------------------------------------------------------------------------
+void plan()
+{
+    printf("El plan (las teclas de lo que se va a escribir)\n");
+    PlanUsb i;
+    std::vector<TeclaUsb> v = plan_de("usuario", "clave", true, DIST_ES, &i);
+    int tabs = 0, pos = -1;
+    for (size_t k = 0; k < v.size(); k++)
+        if (v[k].tecla == HIDT_TAB) {
+            tabs++;
+            if (pos < 0) pos = (int)k;
+        }
+    comprobar(v.size() == 13 && tabs == 1 && pos == 7 && i.caracteres == 12,
+              "Usuario + Tab + contraseña: un solo Tab, justo entre los dos", teclas_txt(v));
+    v = plan_de("usuario", "clave", false, DIST_ES);
+    tabs = 0;
+    for (const TeclaUsb &t : v) tabs += t.tecla == HIDT_TAB;
+    comprobar(v.size() == 7 && !tabs, "Solo el usuario: sin Tab (y sin lo que va detrás)");
+    PlanUsb p;
+    comprobar(!tu_planear(p, "", nullptr, false, DIST_ES) && !p.teclas, "Nada que escribir: no hay plan");
+    std::string largo(TU_MAX_CAR + 1, 'a');
+    bool no_largo = !tu_planear(p, largo.c_str(), nullptr, false, DIST_ES) && !p.teclas;
+    largo.pop_back();
+    bool si_justo = tu_planear(p, largo.c_str(), nullptr, false, DIST_ES) && p.n == TU_MAX_CAR;
+    tu_soltar_plan(p);
+    comprobar(no_largo && si_justo, "Hasta 300 caracteres; uno más, no");
+    plan_de("Contraseña", nullptr, false, DIST_US, &i);
+    comprobar(i.imposibles == 1, "La ñ en inglés: el plan dice que no se puede");
+    tu_planear(p, "Contraseña", nullptr, false, DIST_US);
+    EscritorUsb e;
+    bool no_empieza = !tu_empezar(e, p, VEL_NORMAL, 0) && !p.teclas && e.estado == ESC_PARADO;
+    comprobar(no_empieza, "Con algo imposible no empieza a escribir nada (y suelta el plan)");
+    plan_de("a~b^c`d´e¨f", nullptr, false, DIST_ES, &i);
+    comprobar(i.dudosos == 5 && !i.imposibles, "Los cinco dudosos se cuentan (para avisar antes)",
+              std::to_string(i.dudosos));
+    plan_de("Caballo.Puerta.Nube.Lento.Mar.27", nullptr, false, DIST_ES, &i);
+    PlanUsb i2;
+    plan_de("Caballo.Puerta.Nube.Lento.Mar.27", nullptr, false, DIST_US, &i2);
+    comprobar(!i.dudosos && !i.imposibles && !i2.dudosos && !i2.imposibles,
+              "Una «Fácil de recordar» sale igual en español y en inglés (sin avisos)");
+    plan_de(TU_TEXTO_PRUEBA_ES, nullptr, false, DIST_ES, &i);
+    plan_de(TU_TEXTO_PRUEBA_US, nullptr, false, DIST_US, &i2);
+    comprobar(!i.dudosos && !i.imposibles && !i2.dudosos && !i2.imposibles,
+              "Los textos de «Escribir un texto de prueba» se escriben enteros y sin dudosos");
+}
+
+// --- 3. La «~» en español ----------------------------------------------------------------------------------------
+void tilde()
+{
+    printf("La «~» en español (tecla muerta en Windows y Android, normal en Linux)\n");
+    const TeclaUsb T = {HIDM_ALTGR, 0x21}, SP = {0, HIDT_ESPACIO}, X = {0, 0x1B}, A = {0, 0x04}, E = {0, 0x08},
+                   AG = {0, 0x34}, NM = {HIDM_MAYUS, 0x11}, TAB = {0, HIDT_TAB}, B = {0, 0x05}, C = {0, 0x06};
+    struct Caso {
+        const char *a, *b;
+        bool tab;
+        std::vector<TeclaUsb> esperado;
+        const char *por_que;
+    } casos[] = {
+        {"~", nullptr, false, {T, SP}, "sola, al final: con espacio"},
+        {"~x", nullptr, false, {T, X}, "antes de una letra que no se combina: sin espacio"},
+        {"~e", nullptr, false, {T, E}, "antes de la e (Windows no hace «ẽ»): sin espacio"},
+        {"~a", nullptr, false, {T, SP, A}, "antes de la a (Windows haría «ã»): con espacio"},
+        {"~N", nullptr, false, {T, SP, NM}, "antes de la N (Windows haría «Ñ»): con espacio"},
+        {"~ ", nullptr, false, {T, SP, SP}, "antes de un espacio: con espacio"},
+        {"~~", nullptr, false, {T, SP, T, SP}, "dos seguidas: cada una con su espacio"},
+        {"~á", nullptr, false, {T, SP, AG, A}, "antes de otra tecla muerta: con espacio"},
+        {"ab~", "c", true, {A, B, T, SP, TAB, C}, "antes del Tab: con espacio"},
+    };
+    for (const Caso &c : casos) {
+        std::vector<TeclaUsb> v = plan_de(c.a, c.b, c.tab, DIST_ES);
+        std::string n = std::string("«") + c.a + (c.tab ? "» Tab «" + std::string(c.b) : "") + "»: " + c.por_que;
+        comprobar(iguales(v, c.esperado), n.c_str(), iguales(v, c.esperado) ? "" : teclas_txt(v));
+    }
+}
+
+// --- 4. El escritor con el ordenador de mentira ------------------------------------------------------------------
+void escritor()
+{
+    printf("El escritor (con un ordenador de mentira)\n");
+    {   // Cuenta atrás: 3, 2, 1 y nada antes de los 3 s.
+        Ordenador o;
+        EscritorUsb e;
+        PlanUsb p;
+        tu_planear(p, "abc", nullptr, false, DIST_ES);
+        tu_empezar(e, p, VEL_NORMAL, 1000);
+        SalidaUsb s = salida(o);
+        bool bien = tu_segundos(e, 1000) == 3 && tu_segundos(e, 1999) == 3 && tu_segundos(e, 2000) == 2 &&
+                    tu_segundos(e, 3000) == 1 && tu_segundos(e, 3999) == 1;
+        for (uint32_t t = 1000; t < 4000; t += 7) tu_paso(e, s, t);
+        bien = bien && o.inf.empty() && e.estado == ESC_CUENTA;
+        tu_paso(e, s, 4000);
+        tu_paso(e, s, 4001);
+        bien = bien && !o.inf.empty();
+        tu_cancelar(e, s);
+        comprobar(bien, "Cuenta atrás de 3 s (3, 2, 1) y no escribe nada antes");
+    }
+    {   // Cada tecla: [Mayús] → [Mayús+tecla] → [Mayús] → [nada]; al final, nada pulsado.
+        Ordenador o;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "aB", nullptr, false, DIST_ES);
+        std::vector<TeclaUsb> esp = {{0, 0x04}, {0, 0}, {HIDM_MAYUS, 0}, {HIDM_MAYUS, 0x05}, {HIDM_MAYUS, 0}, {0, 0}};
+        comprobar(r == ESC_HECHO && iguales(o.inf, esp) && !e.plan.teclas,
+                  "Cada tecla se pulsa y se suelta entera (con su Mayús) y al final no queda nada pulsado",
+                  teclas_txt(o.inf));
+    }
+    {   // Usuario + Tab + contraseña: un Tab, en su sitio; nunca Intro.
+        Ordenador o;
+        EscritorUsb e;
+        const char *u = "usuario@correo-falso.es", *c = "Cl@ve-Falsa_1~ñ";
+        EstadoEsc r = escribir(o, e, u, c, true, DIST_ES);
+        std::vector<TeclaUsb> k = pulsadas(o.inf), pu = plan_de(u, nullptr, false, DIST_ES),
+                              pt = plan_de(u, c, true, DIST_ES);
+        int tabs = 0, intros = 0, pos = -1;
+        for (size_t i = 0; i < k.size(); i++) {
+            if (k[i].tecla == HIDT_TAB && tabs++ == 0) pos = (int)i;
+            if (k[i].tecla == HIDT_INTRO || k[i].tecla == HIDT_INTRO_N) intros++;
+        }
+        comprobar(r == ESC_HECHO && tabs == 1 && pos == (int)pu.size() && !intros && iguales(k, pt),
+                  "Usuario + Tab + contraseña: pulsa justo su plan, un Tab entre los dos y ningún Intro");
+    }
+    {   // El Bloq Mayús del ordenador: se quita antes y se vuelve a poner después.
+        Ordenador o;
+        o.led = 1;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "Falsa1", nullptr, false, DIST_ES);
+        std::vector<TeclaUsb> k = pulsadas(o.inf), pt = plan_de("Falsa1", nullptr, false, DIST_ES);
+        bool bien = r == ESC_HECHO && k.size() == pt.size() + 2 && k.front().tecla == HIDT_BLOQ &&
+                    k.back().tecla == HIDT_BLOQ && o.led == 1 &&
+                    iguales(std::vector<TeclaUsb>(k.begin() + 1, k.end() - 1), pt);
+        comprobar(bien, "Con el Bloq Mayús puesto: lo quita, escribe y lo vuelve a poner", teclas_txt(k));
+    }
+    {   // Si su luz no se apaga: no escribe nada (y lo deja como estaba).
+        Ordenador o;
+        o.led = 1;
+        o.hace_caso_bloq = false;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "Falsa1", nullptr, false, DIST_ES);
+        std::vector<TeclaUsb> k = pulsadas(o.inf);
+        bool solo_bloq = true;
+        for (const TeclaUsb &t : k) solo_bloq = solo_bloq && t.tecla == HIDT_BLOQ;
+        comprobar(r == ESC_FALLO_BLOQ && solo_bloq && k.size() == 2 && !e.plan.teclas && o.inf.back().tecla == 0,
+                  "Si el Bloq Mayús no se quita: no escribe ni una letra", teclas_txt(k));
+    }
+    {   // Sin saber su luz: escribe sin tocar el Bloq Mayús.
+        Ordenador o;
+        EscritorUsb e;
+        escribir(o, e, "Falsa1", nullptr, false, DIST_ES);
+        bool sin_bloq = true;
+        for (const TeclaUsb &t : o.inf) sin_bloq = sin_bloq && t.tecla != HIDT_BLOQ;
+        comprobar(sin_bloq, "Si el ordenador no dice su Bloq Mayús, no lo toca");
+    }
+    {   // Cancelar a mitad (una tecla, la bola, un toque o el bloqueo).
+        Ordenador o;
+        EscritorUsb e;
+        size_t al_cancelar = 0;
+        EstadoEsc r = escribir(o, e, "abcdefghijklmnopqrst", nullptr, false, DIST_ES, VEL_NORMAL,
+                               [&](EscritorUsb &w, const SalidaUsb &s) {
+                                   if (w.escritas == 5) {
+                                       tu_cancelar(w, s);
+                                       al_cancelar = o.inf.size();
+                                       return false;
+                                   }
+                                   return true;
+                               });
+        SalidaUsb s = salida(o);
+        for (int k = 0; k < 100; k++) tu_paso(e, s, o.t += 50);
+        comprobar(r == ESC_CANCELADO && e.escritas == 5 && !e.plan.teclas && o.inf.size() == al_cancelar &&
+                      o.inf.back().tecla == 0 && o.inf.back().mod == 0,
+                  "Cancelar a mitad: para al momento, suelta todo, borra el plan y no escribe nada más");
+    }
+    {   // Cancelar con el Bloq Mayús quitado: lo vuelve a poner.
+        Ordenador o;
+        o.led = 1;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "abcdefghij", nullptr, false, DIST_ES, VEL_NORMAL,
+                               [&](EscritorUsb &w, const SalidaUsb &s) {
+                                   if (w.escritas == 3) {
+                                       tu_cancelar(w, s);
+                                       return false;
+                                   }
+                                   return true;
+                               });
+        comprobar(r == ESC_CANCELADO && o.led == 1, "Cancelar con el Bloq Mayús quitado: lo vuelve a poner");
+    }
+    {   // Quitar el cable a mitad.
+        Ordenador o;
+        o.desconectar_tras = 9;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "AbcdefghijklmnopQ", nullptr, false, DIST_ES);
+        SalidaUsb s = salida(o);
+        int antes = o.envios_sin_cable;
+        for (int k = 0; k < 100; k++) tu_paso(e, s, o.t += 50);
+        comprobar(r == ESC_DESCONECTADO && !e.plan.teclas && antes <= 4 && o.envios_sin_cable == antes,
+                  "Quitar el cable a mitad: para, dice «desconectado» y borra el plan",
+                  std::to_string(antes) + " intentos sin cable");
+    }
+    {   // El ordenador deja de recoger teclas.
+        Ordenador o;
+        o.fallar_en = 6;
+        EscritorUsb e;
+        EstadoEsc r = escribir(o, e, "abcdefghij", nullptr, false, DIST_ES);
+        comprobar(r == ESC_FALLO_ENVIO && !e.plan.teclas, "Si el ordenador deja de recoger teclas: para y borra el plan");
+    }
+    {   // Lo ya escrito se borra de la RAM mientras escribe.
+        Ordenador o;
+        EscritorUsb e;
+        bool bien = true, mirado = false;
+        escribir(o, e, "Clave-Falsa-123", nullptr, false, DIST_ES, VEL_NORMAL, [&](EscritorUsb &w, const SalidaUsb &) {
+            if (w.estado == ESC_ESCRIBIENDO && w.i == 6 && !mirado) {
+                mirado = true;
+                for (uint16_t k = 0; k < w.plan.n; k++) {
+                    bool cero = !w.plan.teclas[k].tecla && !w.plan.teclas[k].mod;
+                    if ((k < w.i) != cero) bien = false;
+                }
+            }
+            return true;
+        });
+        comprobar(mirado && bien && !e.plan.teclas, "Cada tecla escrita se borra del plan al momento (y el plan, al acabar)");
+    }
+    {   // Mientras escribe, no empieza otra.
+        Ordenador o;
+        EscritorUsb e;
+        PlanUsb p1, p2;
+        tu_planear(p1, "uno", nullptr, false, DIST_ES);
+        tu_planear(p2, "dos", nullptr, false, DIST_ES);
+        tu_empezar(e, p1, VEL_NORMAL, 0);
+        bool no = !tu_empezar(e, p2, VEL_NORMAL, 0) && !p2.teclas && tu_activo(e);
+        SalidaUsb s = salida(o);
+        tu_cancelar(e, s);
+        comprobar(no, "Mientras escribe (o cuenta) no empieza otra cosa");
+    }
+    {   // Velocidad: normal y lenta.
+        const char *txt = "abcdefghijklmnopqrstABCDEFGHIJ";
+        double vel[2];
+        for (int v = 0; v < 2; v++) {
+            Ordenador o;
+            EscritorUsb e;
+            uint32_t t0 = 0;
+            escribir(o, e, txt, nullptr, false, DIST_ES, (VelUsb)v, [&](EscritorUsb &w, const SalidaUsb &) {
+                if (w.estado == ESC_ESCRIBIENDO && !t0) t0 = o.t;
+                return true;
+            });
+            vel[v] = 30.0 * 1000.0 / (double)(o.t - t0);
+        }
+        char d[120];
+        snprintf(d, sizeof(d), "normal: %.0f letras/s; lenta: %.0f letras/s", vel[0], vel[1]);
+        comprobar(vel[0] >= 12 && vel[0] <= 40 && vel[1] >= 4 && vel[1] <= 15 && vel[0] >= 2.5 * vel[1],
+                  "Velocidad: la lenta va al menos 2,5 veces más despacio", d);
+    }
+}
+
+// --- 5. «Fácil de recordar» y su lista de palabras ---------------------------------------------------------------
+void facil()
+{
+    printf("«Fácil de recordar» y su lista de palabras\n");
+    std::set<std::string> lista;
+    int malas = 0;
+    std::string mala;
+    for (uint16_t i = 0; i < N_PALABRAS_ES; i++) {
+        std::string w = PALABRAS_ES[i];
+        bool bien = w.size() >= 3 && w.size() <= 9;
+        for (char c : w) bien = bien && c >= 'a' && c <= 'z';
+        if (!bien && !malas++) mala = w;
+        lista.insert(w);
+    }
+    comprobar(N_PALABRAS_ES == 2048 && lista.size() == 2048 && !malas,
+              "2048 palabras distintas, de 3 a 9 letras, solo a-z (sin tildes ni ñ)",
+              malas ? "mala: " + mala : std::to_string(lista.size()) + " distintas");
+    FILE *f = fopen("/usr/share/dict/spanish", "r");
+    if (!f) {
+        comprobar(false, "Todas están en el diccionario de la Pi",
+                  "falta /usr/share/dict/spanish (instálalo con: sudo apt install wspanish)");
+    } else {
+        std::set<std::string> dic;
+        char l[256];
+        while (fgets(l, sizeof(l), f)) {
+            l[strcspn(l, "\r\n")] = 0;
+            dic.insert(l);
+        }
+        fclose(f);
+        int faltan = 0;
+        std::string cual;
+        for (const std::string &w : lista)
+            if (!dic.count(w) && !faltan++) cual = w;
+        comprobar(!faltan, "Todas están, tal cual, en el diccionario de la Pi (wspanish)",
+                  faltan ? std::to_string(faltan) + " no están (p. ej. «" + cual + "»)" : "");
+    }
+    double bits = GEN_FACIL_PALABRAS * log2((double)N_PALABRAS_ES) + log2(100.0);
+    char d[80];
+    snprintf(d, sizeof(d), "%.1f bits", bits);
+    comprobar(bits >= 60.0 && fabs(gen_bits_frase(GEN_FACIL_PALABRAS, true) - bits) < 1e-9,
+              "5 palabras + 2 cifras: al menos 60 bits", d);
+    int mal_forma = 0, mal_teclas = 0;
+    bool cero_delante = false;
+    std::set<std::string> vistas;
+    for (int k = 0; k < 3000; k++) {
+        char c[80];
+        if (!gen_facil(c, sizeof(c))) {
+            mal_forma++;
+            continue;
+        }
+        vistas.insert(c);
+        size_t n = strlen(c);
+        if (n >= 3 && c[n - 2] == '0') cero_delante = true;
+        int puntos_ = 0;
+        for (const char *q = c; *q; q++) puntos_ += *q == '.';
+        if (!gen_facil_valida(c) || puntos_ != 5 || n < 5 * 4 + 2 || n > 5 * 10 + 2) mal_forma++;
+        PlanUsb i1, i2;
+        plan_de(c, nullptr, false, DIST_ES, &i1);
+        plan_de(c, nullptr, false, DIST_US, &i2);
+        if (i1.dudosos || i1.imposibles || i2.dudosos || i2.imposibles) mal_teclas++;
+    }
+    comprobar(!mal_forma && vistas.size() == 3000, "3000 generadas: todas como Caballo.Puerta.Nube.Lento.Mar.27 y distintas");
+    comprobar(!mal_teclas, "Todas se escriben igual con teclado español o inglés, sin avisos");
+    comprobar(cero_delante, "El número va de 00 a 99 (siempre 2 cifras)");
+    comprobar(!gen_facil_valida("Caballo.Puerta.Nube.Lento.27") && !gen_facil_valida("caballo.Puerta.Nube.Lento.Mar.27") &&
+                  !gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.2") && !gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.27.") &&
+                  !gen_facil_valida("Xqzwv.Puerta.Nube.Lento.Mar.27"),
+              "La comprobación rechaza las que no son así (4 palabras, minúscula, 1 cifra, punto final, palabra rara)");
+}
+
+// --- 6. Informes para el oráculo (Linux de verdad, modelos de Windows y Android) ---------------------------------
+void caso(FILE *f, int &n, DistUsb d, int8_t led, const std::string &a, const std::string *b)
+{
+    Ordenador o;
+    o.led = led;
+    EscritorUsb e;
+    PlanUsb info;
+    plan_de(a.c_str(), b ? b->c_str() : nullptr, b != nullptr, d, &info);
+    if (info.imposibles) return;
+    EstadoEsc r = escribir(o, e, a.c_str(), b ? b->c_str() : nullptr, b != nullptr, d);
+    fprintf(f, "CASO %s %d %s %d %s %u\n", d == DIST_US ? "us" : "es", led, hex(a).c_str(), b ? 1 : 0,
+            b ? hex(*b).c_str() : "-", (unsigned)info.dudosos);
+    for (const TeclaUsb &t : o.inf) fprintf(f, "I %02x %02x\n", t.mod, t.tecla);
+    fprintf(f, "FIN %d\n", (int)r);
+    n++;
+}
+
+int informes(const char *ruta)
+{
+    FILE *f = fopen(ruta, "w");
+    if (!f) return -1;
+    int n = 0;
+    std::mt19937 azar(20261212);   // (siempre los mismos textos)
+    for (int d = 0; d < 2; d++) {
+        DistUsb dist = (DistUsb)d;
+        std::vector<uint32_t> todos = escribibles(dist);
+        for (uint32_t c : todos) {   // cada carácter: solo, antes de x, antes de a, después de x y con Tab detrás
+            std::string s = cod(c), t = "x";
+            caso(f, n, dist, -1, s, nullptr);
+            caso(f, n, dist, -1, s + "x", nullptr);
+            caso(f, n, dist, -1, s + "a", nullptr);
+            caso(f, n, dist, -1, "x" + s, nullptr);
+            caso(f, n, dist, -1, s, &t);
+        }
+        // Cada pareja de caracteres (así salen todas las combinaciones de teclas muertas).
+        for (uint32_t c1 : todos)
+            for (uint32_t c2 : todos) caso(f, n, dist, -1, cod(c1) + cod(c2), nullptr);
+        static const char *const FIJOS[] = {
+            "Caballo.Puerta.Nube.Lento.Mar.27", "Contraseña", "Pingüino", "¿Qué tal? ¡Bien!", "a~b", "~~", "~á",
+            "^^", "`a", "´e", "¨u", "ñ~n", "~ ", "Ñandú Über", "Cl@ve-Falsa_1", "€100 ¬nada", "\\[]{}|#@",
+            "Mañana, 15:30; ¿vale?", "~e~i~u~y~v", "^a`e´i¨o", "", nullptr};
+        for (int k = 0; FIJOS[k]; k++) {
+            if (!FIJOS[k][0]) continue;
+            caso(f, n, dist, -1, FIJOS[k], nullptr);
+            caso(f, n, dist, 1, FIJOS[k], nullptr);   // con el Bloq Mayús del ordenador puesto
+        }
+        caso(f, n, dist, -1, dist == DIST_US ? TU_TEXTO_PRUEBA_US : TU_TEXTO_PRUEBA_ES, nullptr);
+        caso(f, n, dist, 1, dist == DIST_US ? TU_TEXTO_PRUEBA_US : TU_TEXTO_PRUEBA_ES, nullptr);
+        for (int k = 0; k < 400; k++) {   // textos al azar, con y sin Tab, con y sin Bloq Mayús
+            std::string a, b;
+            int la = 1 + (int)(azar() % 30), lb = (int)(azar() % 30);
+            for (int j = 0; j < la; j++) a += cod(todos[azar() % todos.size()]);
+            for (int j = 0; j < lb; j++) b += cod(todos[azar() % todos.size()]);
+            int8_t led = (int8_t)((int)(azar() % 3) - 1);
+            caso(f, n, dist, led, a, (k % 2) ? &b : nullptr);
+        }
+        for (int k = 0; k < 50; k++) {   // contraseñas «Fácil de recordar»
+            char c[80];
+            if (gen_facil(c, sizeof(c))) caso(f, n, dist, (int8_t)(k % 2), c, nullptr);
+        }
+    }
+    fclose(f);
+    return n;
+}
+}   // namespace
+
+int main(int argc, char **argv)
+{
+    printf("Teclado USB (V3): el T-Deck escribe como un teclado\n");
+    tablas();
+    plan();
+    tilde();
+    escritor();
+    facil();
+    if (argc > 1) {
+        int n = informes(argv[1]);
+        comprobar(n > 0, "Informes USB para el oráculo (Linux de verdad, Windows y Android)",
+                  n > 0 ? std::to_string(n) + " textos" : "no se pudo escribir el archivo");
+    }
+    printf("\n%s: %d pruebas, %d fallos\n", s_fallos ? "HAY FALLOS" : "TODO BIEN", s_total, s_fallos);
+    return s_fallos ? 1 : 0;
+}

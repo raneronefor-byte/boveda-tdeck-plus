@@ -51,6 +51,7 @@ bool diag_anterior(DiagAnterior *out);     // false si el arranque anterior no d
 
 GravedadReinicio diag_gravedad();
 const char *diag_motivo();                 // motivo del reinicio actual, en español
+bool diag_reinicio_por_usb();              // lo reinició un ordenador por el USB de fábrica del chip (V3)
 bool diag_fallo_actual(InfoFallo *out);    // fallo detectado en ESTE arranque
 bool diag_fallo_guardado(InfoFallo *out);  // último fallo guardado en la NVS
 void diag_borrar_fallo_guardado();

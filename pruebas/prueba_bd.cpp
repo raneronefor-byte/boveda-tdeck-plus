@@ -222,8 +222,12 @@ static bool iguales(const BaseDatos &a, const BaseDatos &b)
     for (size_t i = 0; i < a.entradas.size(); i++) {
         const Entrada &x = a.entradas[i], &y = b.entradas[i];
         if (x.id != y.id || x.mod != y.mod || x.origen != y.origen || strcmp(x.web.c(), y.web.c()) || strcmp(x.nombre.c(), y.nombre.c()) ||
-            strcmp(x.usuario.c(), y.usuario.c()) || strcmp(x.clave.c(), y.clave.c()) || strcmp(x.nota.c(), y.nota.c()))
+            strcmp(x.usuario.c(), y.usuario.c()) || strcmp(x.clave.c(), y.clave.c()) || strcmp(x.nota.c(), y.nota.c()) ||
+            strcmp(x.pendiente.c(), y.pendiente.c()) || x.historial.size() != y.historial.size())
             return false;
+        for (size_t k = 0; k < x.historial.size(); k++)
+            if (x.historial[k].fecha != y.historial[k].fecha || strcmp(x.historial[k].clave.c(), y.historial[k].clave.c()))
+                return false;
     }
     return true;
 }
@@ -237,6 +241,10 @@ static void json()
     nota(a, "", "");
     entrada(a, "https://ñ.es/?a=1&b=2", "yo", "p\"a\\s{s}", "Nombre", "nota\ncon salto");
     a.entradas[0].mod = 7;
+    // V3 (versión 7): la nueva pendiente y las antiguas (la más reciente primero, con su fecha o sin ella).
+    a.entradas[0].pendiente.poner("Caballo.Puerta.Nube.Lento.Mar.27", BD_MAX_CLAVE);
+    bd_historial_anadir(a.entradas[0], "vieja \"1\" ñ", 0);
+    bd_historial_anadir(a.entradas[0], "vieja 2", 1796000000);
     // Grabadora (versión 6): una lista, otra «grabando» (cortada) y recuperada; volumen y sensibilidad.
     {
         GrabacionBd g;
@@ -259,7 +267,7 @@ static void json()
     size_t n = 0;
     char *j = bd_a_json(a, &n);
     BaseDatos b;
-    comprobar("guardar y volver a leer: todo igual (comillas, saltos, ñ, €, emoji, grabaciones)",
+    comprobar("guardar y volver a leer: todo igual (comillas, saltos, ñ, €, emoji, grabaciones, pendiente y antiguas)",
               j && bd_desde_json(b, j, n) == BD_OK && iguales(a, b) && b.siguiente == a.siguiente);
     mem_liberar(j);
     {
@@ -278,9 +286,9 @@ static void json()
     bool ok = true;
     for (const char *m : mal) ok = ok && bd_desde_json(b, m, strlen(m)) == BD_JSON_MAL && b.notas.empty();
     comprobar("JSON roto, sin versión o que no es un objeto: se rechaza", ok);
-    const char *nueva = "{\"v\":7,\"notas\":[]}";
+    std::string nueva = "{\"v\":" + std::to_string(BD_VERSION + 1) + ",\"notas\":[]}";
     comprobar("versión más nueva que este firmware: no se toca",
-              bd_desde_json(b, nueva, strlen(nueva)) == BD_VERSION_NUEVA);
+              bd_desde_json(b, nueva.c_str(), nueva.size()) == BD_VERSION_NUEVA);
     const char *tipos = "{\"v\":1,\"notas\":[{\"id\":\"x\",\"t\":5,\"c\":99},7],\"claves\":[{\"u\":\"a\"}]}";
     ok = bd_desde_json(b, tipos, strlen(tipos)) == BD_OK && b.notas.size() == 2 && b.notas[0].titulo.vacio() &&
          b.notas[0].color == 0 && b.notas[0].id != 0 && b.entradas.size() == 1 && !strcmp(b.entradas[0].usuario.c(), "a");
@@ -338,7 +346,8 @@ static void utilidades_json()
               !strcmp(b.lugares[0].nombre.c(), "Puerta del Sol") && b.totp[0].digitos == 8 && b.totp[0].periodo == 60 &&
               b.totp[0].alg == 2 && !strcmp(b.totp[0].secreto.c(), "JBSWY3DPEHPK3PXP") && iguales(a, b);
     comprobar("notas por día, lugares y cuentas TOTP: guardar y leer, todo igual (coordenadas exactas)", ok);
-    comprobar("se guarda como versión 6 (grabaciones)", j && strstr(j, "\"v\":6") != nullptr);
+    const std::string v_ahora = "\"v\":" + std::to_string(BD_VERSION) + ",";
+    comprobar("se guarda con la versión de este firmware (7 desde la V3)", j && strstr(j, v_ahora.c_str()) != nullptr);
     if (j) mem_liberar(j);
     const char *v1 = "{\"v\":1,\"notas\":[{\"id\":1,\"t\":\"vieja\"}],\"claves\":[]}";
     comprobar("una base de datos de la versión 1 (Fase 4) se abre: sin días, lugares ni cuentas",
@@ -618,6 +627,100 @@ static void opciones_generador()
     comprobar("al vaciar, vuelven las de por defecto", gen_opciones_iguales(b.gen, OpcionesGen()));
 }
 
+// V3: «Cambiar la contraseña en la web» (pendiente) y «Contraseñas antiguas» (historial).
+static bool claves_hist(const Entrada &e, const char *const *esperadas, size_t n)
+{
+    if (e.historial.size() != n) return false;
+    for (size_t k = 0; k < n; k++)
+        if (strcmp(e.historial[k].clave.c(), esperadas[k]) != 0) return false;
+    return true;
+}
+
+static void contrasenas_antiguas()
+{
+    printf("Contraseña pendiente y contraseñas antiguas (V3)\n");
+    BaseDatos a;
+    entrada(a, "google.com", "ana", "C0");
+    Entrada &e = a.entradas[0];
+    bool ok = bd_historial_anadir(e, "", 5) && e.historial.empty();
+    comprobar("historial: una contraseña vacía no se apunta", ok);
+    static const char *const K[7] = {"C1", "C2", "C3", "C4", "C5", "C6", "C7"};
+    ok = true;
+    for (int i = 0; i < 7; i++) ok = ok && bd_historial_anadir(e, K[i], 100 + i);
+    static const char *const ULT5[5] = {"C7", "C6", "C5", "C4", "C3"};
+    comprobar("historial: las 5 últimas, la más reciente primero (sale la más vieja)", ok && claves_hist(e, ULT5, 5) &&
+                                                                                          e.historial[0].fecha == 106);
+    static const char *const REP[5] = {"C5", "C7", "C6", "C4", "C3"};
+    ok = bd_historial_anadir(e, "C5", 200) && claves_hist(e, REP, 5) && e.historial[0].fecha == 200;
+    comprobar("historial: una que ya estaba no se repite: sube la primera con su fecha nueva", ok);
+
+    // bd_heredar: lo que hacen el editor del T-Deck y la web al guardar una contraseña editada.
+    Entrada vieja;
+    vieja.id = 9;
+    vieja.clave.poner("Antigua-1", BD_MAX_CLAVE);
+    vieja.pendiente.poner("Nueva.Pendiente.27", BD_MAX_CLAVE);
+    bd_historial_anadir(vieja, "Antigua-0", 50);
+    Entrada nueva;
+    nueva.clave.poner("Antigua-1", BD_MAX_CLAVE);   // misma contraseña (solo cambió otra cosa)
+    ok = bd_heredar(nueva, vieja, 300) && !strcmp(nueva.pendiente.c(), "Nueva.Pendiente.27") && nueva.historial.size() == 1 &&
+         !strcmp(nueva.historial[0].clave.c(), "Antigua-0");
+    comprobar("heredar sin cambiar la contraseña: pasan la pendiente y las antiguas; no se apunta nada", ok);
+    Entrada otra;
+    otra.clave.poner("Escrita-a-mano", BD_MAX_CLAVE);
+    static const char *const H2[2] = {"Antigua-1", "Antigua-0"};
+    ok = bd_heredar(otra, vieja, 400) && claves_hist(otra, H2, 2) && otra.historial[0].fecha == 400 &&
+         !strcmp(otra.pendiente.c(), "Nueva.Pendiente.27");
+    comprobar("heredar con otra contraseña: la antigua va al historial con su fecha (la pendiente sigue)", ok);
+    Entrada conf;
+    conf.clave.poner("Nueva.Pendiente.27", BD_MAX_CLAVE);   // la escribió igual que la pendiente (p. ej. en la web)
+    ok = bd_heredar(conf, vieja, 500) && conf.pendiente.vacio() && claves_hist(conf, H2, 2);
+    comprobar("heredar con la contraseña igual a la pendiente: la pendiente se quita (ya está puesta)", ok);
+    ok = !strcmp(vieja.clave.c(), "Antigua-1") && !strcmp(vieja.pendiente.c(), "Nueva.Pendiente.27") &&
+         vieja.historial.size() == 1 && !strcmp(vieja.historial[0].clave.c(), "Antigua-0");
+    comprobar("heredar no toca la vieja (sirve para deshacer si no se puede guardar)", ok);
+    Entrada vacia_v, vacia_n;
+    vacia_n.clave.poner("Primera", BD_MAX_CLAVE);
+    ok = bd_heredar(vacia_n, vacia_v, 600) && vacia_n.historial.empty();
+    comprobar("heredar desde una sin contraseña: nada que apuntar", ok);
+
+    // «Confirmar cambio».
+    Entrada c;
+    c.clave.poner("Antes", BD_MAX_CLAVE);
+    ok = !bd_confirmar_pendiente(c, 700) && !strcmp(c.clave.c(), "Antes") && c.historial.empty();
+    comprobar("confirmar sin pendiente: no cambia nada", ok);
+    c.pendiente.poner("Despues.Facil.42", BD_MAX_CLAVE);
+    ok = bd_confirmar_pendiente(c, 800) && !strcmp(c.clave.c(), "Despues.Facil.42") && c.pendiente.vacio() &&
+         c.historial.size() == 1 && !strcmp(c.historial[0].clave.c(), "Antes") && c.historial[0].fecha == 800 && c.mod == 800;
+    comprobar("confirmar: la pendiente pasa a ser la contraseña y la antigua, la primera del historial", ok);
+
+    // Copia de verdad (para deshacer).
+    Entrada copia;
+    ok = bd_copiar_entrada(copia, otra) && !strcmp(copia.clave.c(), otra.clave.c()) && claves_hist(copia, H2, 2) &&
+         copia.historial[0].clave.c() != otra.historial[0].clave.c() && !strcmp(copia.pendiente.c(), otra.pendiente.c()) &&
+         copia.pendiente.c() != otra.pendiente.c();
+    comprobar("copiar una entrada: copia de verdad (otra memoria), con la pendiente y el historial", ok);
+
+    // JSON: de la versión 6 (sin nada de esto) y una con historial raro.
+    BaseDatos b;
+    const char *v6 = "{\"v\":6,\"claves\":[{\"id\":1,\"w\":\"a.es\",\"u\":\"x\",\"p\":\"k\"}]}";
+    ok = bd_desde_json(b, v6, strlen(v6)) == BD_OK && b.entradas.size() == 1 && b.entradas[0].pendiente.vacio() &&
+         b.entradas[0].historial.empty();
+    comprobar("la versión 6 (de la V2) se abre: sin pendiente ni antiguas", ok);
+    std::string raro = "{\"v\":7,\"claves\":[{\"id\":1,\"p\":\"k\",\"pp\":\"n\",\"h\":[{\"p\":\"\"},";
+    for (int i = 1; i <= 7; i++) raro += std::string(i > 1 ? "," : "") + "{\"p\":\"h" + std::to_string(i) + "\",\"f\":" + std::to_string(i) + "}";
+    raro += "]}]}";
+    static const char *const H5[5] = {"h1", "h2", "h3", "h4", "h5"};
+    ok = bd_desde_json(b, raro.c_str(), raro.size()) == BD_OK && b.entradas.size() == 1 &&
+         !strcmp(b.entradas[0].pendiente.c(), "n") && claves_hist(b.entradas[0], H5, 5) && b.entradas[0].historial[4].fecha == 5;
+    comprobar("JSON con antiguas vacías o de más: las vacías se saltan y se quedan las 5 primeras", ok);
+    size_t nj = 0;
+    char *j = bd_a_json(b, &nj);
+    BaseDatos b2;
+    ok = BD_VERSION == 7 && j && bd_desde_json(b2, j, nj) == BD_OK && iguales(b, b2) && strstr(j, "\"v\":7,") != nullptr;
+    mem_liberar(j);
+    comprobar("se guarda como versión 7: la V2 ya no la abre (no se pierde nada)", ok);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -637,6 +740,7 @@ int main(int argc, char **argv)
     wifi_json();
     grupos();
     opciones_generador();
+    contrasenas_antiguas();
     cifrado(argv[1]);
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
     return g_fallos ? 1 : 0;

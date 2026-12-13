@@ -27,7 +27,10 @@
 // Versión 6 (0.7.8, la Grabadora de voz): "grab", el índice de las grabaciones, y en "aj" su volumen ("gv") y
 // la sensibilidad del micrófono ("gs"). Sube la versión para que un firmware anterior no abra la bóveda y, al
 // guardar, se deje fuera el índice (las grabaciones se quedarían en la tarjeta sin nombre ni forma de oírlas).
-#define BD_VERSION       6
+// Versión 7 (0.7.12, V3: escribir por USB): cada contraseña puede llevar la nueva aún sin
+// confirmar ("pp") y el historial de las antiguas ("h"). Sube la versión para que un firmware anterior no abra
+// la bóveda ni, al guardar, deje fuera la pendiente y el historial.
+#define BD_VERSION       7
 #define BD_MAX_NOTAS     2000
 #define BD_MAX_ENTRADAS  5000
 // Caracteres como mucho (los campos no dejan escribir más; al cargar se recorta).
@@ -38,6 +41,7 @@
 #define BD_MAX_USUARIO     120
 #define BD_MAX_CLAVE       120
 #define BD_MAX_NOTA_CLAVE  500
+#define BD_MAX_HISTORIAL   5     // contraseñas antiguas que se recuerdan de cada cuenta
 // Utilidades (Fase 5)
 #define BD_MAX_DIAS        3660
 #define BD_MAX_LUGARES     300
@@ -97,14 +101,41 @@ struct Nota {
 enum OrigenEntrada : uint8_t { ORIGEN_MIA = 0, ORIGEN_GOOGLE = 1 };
 #define BD_TODAS (-1)   // para las listas: las de los dos grupos
 
+// Contraseña antigua de una cuenta (V3).
+struct ClaveVieja {
+    uint32_t fecha = 0;   // hora Unix de cuando se dejó de usar (0 = sin hora fiable)
+    Texto clave;
+};
+
 // Una contraseña: web + usuario + contraseña (+ nombre y nota, opcionales). Las de la misma
 // web (el mismo "sitio") se agrupan en la lista: varios usuarios por web.
+// Desde la versión 7 (V3): 'pendiente' es la nueva de «Cambiar la contraseña en la web» mientras
+// no se confirma (vacía = no hay cambio en marcha), e 'historial' las antiguas, la más reciente primero
+// (BD_MAX_HISTORIAL como mucho).
 struct Entrada {
     uint32_t id = 0;
     uint32_t mod = 0;
     uint8_t origen = ORIGEN_MIA;
     Texto web, nombre, usuario, clave, nota;
+    Texto pendiente;
+    VectorSeguro<ClaveVieja> historial;
 };
+
+// Copia de verdad (memoria nueva, que se borra al liberarse) de toda la entrada: para poder deshacer un cambio
+// que se hace sobre la propia entrada. false sin memoria ('dst' puede quedar a medias: no usarla).
+bool bd_copiar_entrada(Entrada &dst, const Entrada &src);
+// Pone 'clave' la primera del historial de 'e' con su fecha. Si ya estaba, se quita la repetida; si pasan de
+// BD_MAX_HISTORIAL, sale la más vieja. Una clave vacía no se apunta. false sin memoria (no cambia nada).
+bool bd_historial_anadir(Entrada &e, const char *clave, uint32_t fecha);
+// Para guardar una entrada editada ('nueva', hecha con lo que hay en el editor o en la web) en lugar de 'vieja':
+// le copia (de verdad) la pendiente y el historial de 'vieja' y, si la contraseña cambió, apunta la antigua en el
+// historial con la fecha 'ahora' («cualquier cambio de contraseña guarda la antigua», 6.3). Si la contraseña
+// nueva es la pendiente, la pendiente se quita: ya está confirmada. 'vieja' no se toca (sirve para deshacer).
+// false sin memoria (entonces no se debe guardar 'nueva').
+bool bd_heredar(Entrada &nueva, const Entrada &vieja, uint32_t ahora);
+// «Confirmar cambio» (6.3): la pendiente pasa a ser la contraseña y la antigua va al historial con la fecha
+// 'ahora'. false si no hay pendiente o no hay memoria (entonces no cambia nada).
+bool bd_confirmar_pendiente(Entrada &e, uint32_t ahora);
 
 // Nota de un día del calendario (6.2.2).
 struct NotaDia {

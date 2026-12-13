@@ -1,5 +1,6 @@
 // ui_transferir.cpp — Transferir (Fase 7): la parte web.
-//   - Pantalla «Transferir» (el botón de abajo a la derecha del menú principal): Web (y USB, más adelante).
+//   - Pantalla «Transferir» (el botón de abajo a la derecha del menú principal): la Web (la vía USB se descartó en
+//     la V3: por el cable, el T-Deck es solo un teclado).
 //   - Pantalla «Transferir por la web»: prepara en la tarea de fondo, con la radio APAGADA, el certificado (el
 //     guardado cifrado en la bóveda o uno nuevo), el nombre y la clave del Wi-Fi, la contraseña web (nueva cada
 //     vez) con su sal y su PBKDF2, y el código del QR de un solo uso; después enciende el punto de acceso y el
@@ -849,8 +850,10 @@ static void crear_inicio_transferir()
     lv_obj_set_width(ba, LV_PCT(100));
     lv_obj_set_height(ba, alto_fila() + 8);
     parrafo(c, T_PEQ, C_TEXTO2, "Los archivos de texto que subiste desde el móvil: su lista y leerlos aquí.");
+    // (La vía USB, el T-Deck como pendrive, se descartó en la V3: por el cable, el T-Deck es solo un teclado.)
     parrafo(c, T_PEQ, C_TEXTO2,
-            LV_SYMBOL_USB "  USB (el T-Deck como pendrive cifrado): llega en la segunda parte de la Fase 7.");
+            LV_SYMBOL_USB "  Por el cable USB, el T-Deck es solo un teclado: en cada contraseña guardada puede escribir el "
+            "usuario y la contraseña en el ordenador (Configuración → Teclado USB).");
     lv_group_add_obj(p.grp, atras);
 }
 

@@ -65,6 +65,13 @@ size_t gen_alfabeto(uint8_t juegos, bool sin_parecidos, char *out, size_t n,
 // dos cifras al final. false si no cabe en 'n' o el TRNG falla.
 bool gen_frase(char *out, size_t n, int palabras, char sep, bool mayus, bool numero);
 double gen_bits_frase(int palabras, bool numero);
+// «Fácil de recordar» [V3]: GEN_FACIL_PALABRAS palabras con la
+// primera letra en mayúscula, separadas por puntos, y dos cifras al final (como Caballo.Puerta.Nube.Lento.Mar.27).
+// Solo letras, cifras y puntos: sale igual con teclado español o inglés. Con 2048 palabras, 61,6 bits.
+#define GEN_FACIL_PALABRAS 5
+bool gen_facil(char *out, size_t n);
+bool gen_facil_valida(const char *f);   // ¿es como Caballo.Puerta.Nube.Lento.Mar.27, con palabras de la lista?
+double gen_bits_facil();
 const char *gen_fuerza(double bits);   // "débil", "aceptable", "fuerte", "muy fuerte"
 
 // Opciones del generador: las mismas en Utilidades → Generador, en «Sugerir»
@@ -74,8 +81,11 @@ const char *gen_fuerza(double bits);   // "débil", "aceptable", "fuerte", "muy 
 enum : uint8_t { GEN_SIM_NINGUNO = 0, GEN_SIM_GUIONES = 1, GEN_SIM_TODOS = 2, GEN_SIM_MIOS = 3 };
 #define GEN_MIOS_MAX 32      // (hay 32 signos ASCII: caben todos)
 #define GEN_SALIDA_MAX (GEN_LARGO_MAX + 160)   // bytes para lo generado (contraseña o frase)
+// Qué se genera (OpcionesGen::frase): contraseña, frase de palabras (solo en Utilidades) o «Fácil de recordar»
+// (V3: en Utilidades, en «Sugerir» y en «Generar nueva»; la web no la cambia, pero hace contraseñas).
+enum : uint8_t { GEN_MODO_CLAVE = 0, GEN_MODO_FRASE = 1, GEN_MODO_FACIL = 2 };
 struct OpcionesGen {
-    uint8_t frase = 0;                                     // 1 = frase de palabras (solo en Utilidades)
+    uint8_t frase = GEN_MODO_CLAVE;                        // GEN_MODO_*
     uint8_t largo = 20;                                    // GEN_LARGO_MIN..GEN_LARGO_MAX
     uint8_t juegos = GEN_MAYUS | GEN_MINUS | GEN_CIFRAS;   // letras y cifras (al menos uno); los símbolos, aparte
     uint8_t simbolos = GEN_SIM_TODOS;

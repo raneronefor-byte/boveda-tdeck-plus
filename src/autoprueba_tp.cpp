@@ -492,7 +492,7 @@ bool oculto(lv_obj_t *o)
 }
 
 struct Recuento {
-    unsigned campos, ocultos, pantallas;
+    unsigned campos, ocultos, pantallas, solo_leer;
     char *d;
     size_t n;
     bool ok;
@@ -511,6 +511,11 @@ void probar_campo(lv_obj_t *ta, PantallaId id, Recuento &r)
     const char *pn = nombre_pantalla(id);
     if (!lv_obj_has_flag(ta, FLAG_CAMPO)) {
         r.ok = mal(r.d, r.n, "«%s»: un campo no está hecho con crear_campo", pn);
+        return;
+    }
+    if (lv_obj_has_flag(ta, FLAG_SOLO_LEER)) {   // (V3: la contraseña pendiente y las antiguas) sin teclado
+        if (tp_icono_de(ta)) r.ok = mal(r.d, r.n, "«%s»: un campo de solo lectura con el icono del teclado", pn);
+        r.solo_leer++;
         return;
     }
     if (ajustes_acc().teclado_pantalla && !tp_icono_de(ta)) {
@@ -564,7 +569,7 @@ void recorrer(lv_obj_t *o, PantallaId id, Recuento &r)
 bool t_todos(char *d, size_t n)
 {
     tp_cerrar();
-    Recuento r = {0, 0, 0, d, n, true};
+    Recuento r = {0, 0, 0, 0, d, n, true};
     for (int i = 0; i < P_N && r.ok; i++) {
         lv_obj_t *scr = pantalla((PantallaId)i).scr;
         if (!scr) continue;
@@ -575,11 +580,11 @@ bool t_todos(char *d, size_t n)
     tp_cerrar();
     if (!r.ok) return false;
     if (r.campos < 3) return mal(d, n, "solo se encontraron %u campos", r.campos);
-    snprintf(d, n, "%u campos en %u pantallas: %s; en %u, el teclado se abre, el campo sube por encima y al "
-                   "cerrarlo todo vuelve a su sitio (%u están en trozos ocultos ahora)",
+    snprintf(d, n, "%u campos en %u pantallas: %s; en %u, el teclado se abre, el campo sube y vuelve al cerrar (%u "
+                   "ocultos, %u de solo lectura)",
              r.campos, r.pantallas,
-             ajustes_acc().teclado_pantalla ? "todos con su icono" : "sin icono (desactivado en Accesibilidad)",
-             r.campos - r.ocultos, r.ocultos);
+             ajustes_acc().teclado_pantalla ? "todos con su icono" : "sin icono (apagado en Accesibilidad)",
+             r.campos - r.ocultos - r.solo_leer, r.ocultos, r.solo_leer);
     return true;
 }
 

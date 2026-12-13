@@ -143,6 +143,7 @@ puede guardar copias físicas (aunque lo que quede va cifrado). La autodestrucci
 | `bola`, `tz`, `acc` | Ajustes de la bola, zona horaria y accesibilidad (Fase 1) |
 | `mic` | Grabadora: la pareja de micrófonos que funcionó la última vez (1 byte; v0.7.10) |
 | `zum` | Grabadora: frecuencias (Hz) de los tonos fijos de zumbido que se quitan al grabar (2 × u16; 0 = ninguno; las mide Diagnóstico; v0.7.11) |
+| `usb` | Teclado USB (1 byte; v0.7.12): bit 0 = distribución (0 español, 1 inglés EE. UU.), bit 1 = velocidad (0 normal, 1 lenta) |
 | `ult_fallo` | Último fallo del programa (Diagnóstico) |
 | `auth` | Contador (6 bytes): versión, respuestas falladas en la pregunta de autodestrucción, pregunta elegida para el control (0xFF = ninguna), reservado y fallos seguidos (u16) |
 | `auth_cfg` | Ajustes (8 bytes): versión, límite de fallos (10), intentos de la pregunta (1), reservado, tope del retraso (900 s) y bloqueo automático (300 s). En la Fase 3 no se escribe: se usan esos valores; la Fase 6 los podrá cambiar |
@@ -239,3 +240,18 @@ escribe encima (así no se pierde el índice de las grabaciones al volver a una 
 | aj `gv` / `gs` | volumen del altavoz (0-10, 6 si falta) / sensibilidad del micrófono (0 baja, 1 media, 2 alta) | — |
 
 Como mucho 200 grabaciones. La más vieja va primero.
+
+### Contraseña pendiente y contraseñas antiguas (v0.7.12: versión 7)
+Desde la v0.7.12 la base de datos es la **versión 7**: un firmware anterior la ve como «más nueva» y no la abre
+ni escribe encima (no se pierde nada, pero la v0.7.11 ya no la entiende: por eso el README pide copiar
+`/carpeta_segura/` antes de instalar la v0.7.12). Las de la versión 6 se abren igual y se guardan como 7.
+```json
+"claves": [{"id":7, "w":"…", "u":"…", "p":"la de ahora", "pp":"Caballo.Puerta.Nube.Lento.Mar.27",
+            "h":[{"p":"la anterior", "f":1796659200}, {"p":"la de antes"}], "m":0}],
+"gen": {"f":2, …}
+```
+| Campo | Qué es | Límite |
+|---|---|---|
+| claves `pp` | la contraseña nueva de «Cambiar la contraseña en la web» mientras no se confirma (si falta, no hay cambio en marcha). Se guarda nada más generarla; al confirmar pasa a `p` y la de antes, a `h` | 120 caracteres |
+| claves `h` | contraseñas antiguas, la más reciente primero (`p`: la contraseña; `f`: hora Unix de cuando se dejó de usar, solo si la hora era fiable). Cualquier cambio de `p` (en el T-Deck o en la web, también al confirmar) guarda la de antes; si ya estaba, sube al principio | 5 por cuenta |
+| gen `f` | qué genera el generador: 0 contraseña, 1 frase (solo en Utilidades), 2 «Fácil de recordar» (v0.7.12) | — |

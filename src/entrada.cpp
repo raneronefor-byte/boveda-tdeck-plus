@@ -75,7 +75,7 @@ static lv_obj_t *foco_actual()
 
 static bool es_texto(lv_obj_t *o)
 {
-    return o && lv_obj_check_type(o, &lv_textarea_class);
+    return o && lv_obj_check_type(o, &lv_textarea_class) && !lv_obj_has_flag(o, FLAG_SOLO_LEER);
 }
 
 static bool foco_es_texto() { return es_texto(foco_actual()); }
@@ -329,11 +329,20 @@ static void kb_sondear()
 
     switch (s_kb_modo) {
     case TEC_TECLA_MUERTA:
+        if (buf[0]) actividad();   // (también el $ de la tecla muerta, que aún no escribe nada)
         teclado_byte(buf[0], millis(), acc, SALIDA);
         break;
 
     case TEC_RAW:
-        if (n == KB_COLS) teclado_raw(buf, millis(), acc, SALIDA);
+        if (n == KB_COLS) {
+            // Cualquier tecla recién pulsada cuenta como uso, también Mayús, Alt o Sym solas y las de pulsación
+            // larga, que aún no han escrito nada (V3: escribiendo por USB, cualquier tecla cancela).
+            static uint8_t antes[KB_COLS] = {0};
+            for (uint8_t i = 0; i < KB_COLS; i++)
+                if (buf[i] & (uint8_t)~antes[i]) actividad();
+            memcpy(antes, buf, KB_COLS);
+            teclado_raw(buf, millis(), acc, SALIDA);
+        }
         break;
 
     case TEC_DETECTANDO: {

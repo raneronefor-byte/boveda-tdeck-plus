@@ -50,3 +50,9 @@ bool ajustes_set_micro(uint8_t ruta);
 // sensible. Clave "zum".
 void ajustes_zumbido(uint16_t hz[2]);
 bool ajustes_set_zumbido(const uint16_t hz[2]);
+
+// Teclado USB (V3): distribución (teclado_usb.h: 0 español, 1 inglés EE. UU.; la misma que tenga el
+// ordenador) y velocidad (0 normal, 1 lenta). No es sensible. Clave "usb" (bit 0 = distribución, bit 1 = lenta).
+uint8_t ajustes_usb_dist();
+uint8_t ajustes_usb_vel();
+bool ajustes_set_usb(uint8_t dist, uint8_t vel);

@@ -19,6 +19,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <lvgl.h>
+#include <new>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +28,7 @@
 #include "diag.h"
 #include "errores.h"
 #include "lv_mem_seguro.h"
+#include "memoria.h"
 #include "net.h"
 #include "registro.h"
 #include "ui_interno.h"
@@ -67,14 +69,16 @@ const Seccion S_TP = {"Teclado en pantalla", PRUEBAS_TP, &N_PRUEBAS_TP, nullptr}
 const Seccion S_GRAB = {"Grabadora: cifrado y cálculos", PRUEBAS_GRAB, &N_PRUEBAS_GRAB, autoprueba_grab_limpiar};
 const Seccion S_GRAB_EQ = {"Grabadora en el T-Deck (audio falso)", PRUEBAS_GRAB_EQUIPO, &N_PRUEBAS_GRAB_EQUIPO,
                            ui_grab_prueba_limpiar};
+const Seccion S_USB = {"Teclado USB (con un ordenador de mentira)", PRUEBAS_USB, &N_PRUEBAS_USB, ui_usb_prueba_limpiar};
 const Seccion SEC_FASE4[] = {S_FASE4};
 const Seccion SEC_UTIL[] = {S_UTIL, S_UTIL_EQ, S_FUENTES, S_PANTALLA};
 const Seccion SEC_RED[] = {S_RED, S_RED_EQ};
 const Seccion SEC_WEB[] = {S_WEB, S_WEB_EQ};
 const Seccion SEC_TP[] = {S_TP};
 const Seccion SEC_GRAB[] = {S_GRAB, S_GRAB_EQ};
+const Seccion SEC_USB[] = {S_USB};
 const Seccion SEC_TODO[] = {S_MEMORIA, S_CIFRADO, S_PBKDF2, S_BOVEDA, S_FASE4, S_UTIL, S_UTIL_EQ, S_GRAB, S_GRAB_EQ,
-                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_FUENTES, S_PANTALLA};
+                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_USB, S_FUENTES, S_PANTALLA};
 
 struct Ejecutor {
     PantallaId id;
@@ -95,14 +99,24 @@ struct Ejecutor {
     const char *fallos[3];   // nombres de las 3 primeras que fallaron: al terminar se dicen arriba (v0.7.4)
 };
 
+// Lo fijo de cada pantalla de Diagnóstico va en la flash (E_FIJO, const) y la tabla con su estado, E, en la PSRAM
+// (regla de memoria): hasta la v0.7.11 eran 3,4 KB de RAM interna. Se reserva una vez, en la primera
+// crear_pantallas_cripto() (V3).
+struct EjecutorFijo {
+    PantallaId id;
+    const Seccion *secs;
+    size_t nsecs;
+    const char *icono, *titulo, *explicacion;
+};
 #define SECS(x) x, sizeof(x) / sizeof(x[0])
-Ejecutor E[] = {
+const EjecutorFijo E_FIJO[] = {
     {P_DIAG_TODO, SECS(SEC_TODO), LV_SYMBOL_PLAY, "Probarlo todo",
      "Hace seguidas TODAS las pruebas de Diagnóstico: memoria, cifrado, PBKDF2, bóveda de prueba, Notas "
      "y Contraseñas, Utilidades (suenan unos pitidos), la Grabadora (con audio falso; al final se oye un "
      "tono corto), Wi-Fi, hora y tiempo (si hay una red guardada cerca, "
      "se conecta un momento), Transferir (enciende un momento el Wi-Fi propio, con https y con http), el "
-     "teclado en pantalla (se ve abrirse un instante), las letras de todas las pantallas y el bus que comparten la pantalla y la "
+     "teclado en pantalla (se ve abrirse un instante), el teclado USB (con un ordenador de mentira: no escribe nada en el "
+     "ordenador), las letras de todas las pantallas y el bus que comparten la pantalla y la "
      "microSD. Con datos falsos, en carpetas de prueba que se borran al terminar: tus datos no se tocan. "
      "Tarda unos cinco minutos; al final debe salir «TODO BIEN». El resultado se guarda también en la "
      "microSD, en /boveda_diagnostico/ (sin ningún dato tuyo)."},
@@ -175,7 +189,18 @@ Ejecutor E[] = {
      "microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el "
      "altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se "
      "apartan y vuelven intactas. Tarda menos de un minuto."},
+    {P_DIAG_USB, SECS(SEC_USB), LV_SYMBOL_USB, "Teclado USB",
+     "Primero, lo que el T-Deck le dice al ordenador que es: solo un teclado (303A:4004), sin puerto serie ni pendrive "
+     "ni nada más, con un número de serie fijo (no la MAC), y que los cables USB del chip van al teclado y no al USB de "
+     "fábrica (así ningún ordenador puede reiniciarlo ni ponerlo en modo descarga). Después, la escritura con un "
+     "ORDENADOR DE MENTIRA dentro del propio T-Deck (nunca escribe nada en tu ordenador): que cada letra pulsa la tecla "
+     "que debe en español y en inglés (EE. UU.), que nunca pulsa Intro, que el Tab solo va entre el usuario y la "
+     "contraseña, que lo que no existe en la distribución no se escribe, que el Bloq Mayús del ordenador se quita y se "
+     "vuelve a poner, cancelar, quitar el cable, la cuenta atrás (sale un momento encima), con la bóveda bloqueada, los "
+     "botones en gris sin ordenador, que lo que se escribe va a la PSRAM y se borra, y los ajustes. Tarda unos segundos."},
 };
+const size_t N_E = sizeof(E_FIJO) / sizeof(E_FIJO[0]);
+Ejecutor *E = nullptr;   // N_E, en la PSRAM
 Ejecutor *s_activo = nullptr;
 }
 
@@ -227,7 +252,8 @@ static void reg_empezar(const Ejecutor &e)
     if (!s_reg_txt) return;
     size_t u = registro_cabecera(s_reg_txt, REG_TXT, "registro de «Probarlo todo»");
     poner(u, REG_TXT, "Pruebas: %u (memoria, cifrado, PBKDF2, bóveda de prueba, Notas y Contraseñas, Utilidades, "
-                      "Transferir, teclado en pantalla, letras de la pantalla y bus pantalla/microSD)\n",
+                      "Grabadora, Wi-Fi, Transferir, teclado en pantalla, teclado USB, letras de la pantalla y bus "
+                      "pantalla/microSD)\n",
           (unsigned)total(e));
     s_err_inicio = err_ultimo();
     s_reservas_inicio = err_reservas_fallidas();
@@ -698,5 +724,19 @@ void crear_pantallas_cripto()
     s_reg = false;
     diag_marcar_prueba(nullptr);
     s_activo = nullptr;
-    for (Ejecutor &e : E) crear(e);
+    if (!E) {   // la primera vez: la tabla, en la PSRAM (ver E_FIJO)
+        E = (Ejecutor *)mem_reservar(N_E * sizeof(Ejecutor));
+        if (!E) abort();   // sin memoria al arrancar: fallo registrado (como los errores de LVGL), no un cuelgue
+        for (size_t k = 0; k < N_E; k++) {
+            new (&E[k]) Ejecutor();   // todo a cero
+            const EjecutorFijo &f = E_FIJO[k];
+            E[k].id = f.id;
+            E[k].secs = f.secs;
+            E[k].nsecs = f.nsecs;
+            E[k].icono = f.icono;
+            E[k].titulo = f.titulo;
+            E[k].explicacion = f.explicacion;
+        }
+    }
+    for (size_t k = 0; k < N_E; k++) crear(E[k]);
 }

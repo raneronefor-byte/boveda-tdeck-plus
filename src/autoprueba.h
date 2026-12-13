@@ -115,3 +115,16 @@ void autoprueba_grab_limpiar();
 extern const Prueba PRUEBAS_GRAB_EQUIPO[];
 extern const size_t N_PRUEBAS_GRAB_EQUIPO;
 void ui_grab_prueba_limpiar();   // si se interrumpen a mitad: micrófono y altavoz parados y tus datos de vuelta
+
+// Escribir por USB como un teclado (V3 = 0.7.12; ui_usb.cpp): que el T-Deck solo se presenta como
+// teclado (y nadie puede reiniciarlo ni ponerlo en modo descarga por el cable) y la escritura con un «ordenador de
+// mentira»: las teclas, nunca Intro, el Tab, Bloq Mayús, cancelar, quitar el cable, la cuenta atrás, bloqueada, la
+// memoria y los ajustes. Las pruebas nunca escriben en el ordenador de verdad. (En la Pi, además, las teclas contra
+// las distribuciones de Linux, Windows y Android: pruebas/prueba_teclado_usb.sh.)
+extern const Prueba PRUEBAS_USB[];
+extern const size_t N_PRUEBAS_USB;
+void ui_usb_prueba_limpiar();   // si se interrumpen a mitad: nada escribiendo y el ordenador de verdad otra vez
+// Para las pruebas de Notas y Contraseñas (ui_bd.cpp), con un «ordenador de mentira» (nunca el de verdad):
+bool ui_usb_prueba_mentira(bool poner);         // true: uno nuevo, conectado y a cero; false: el de verdad otra vez
+bool ui_usb_prueba_terminar(uint32_t max_ms);   // sin esperar la cuenta atrás, escribe hasta acabar (true = acabó)
+uint16_t ui_usb_prueba_recibido(int *pos_tab, uint8_t *tabs, bool *intro);   // teclas que le llegaron y dónde va el Tab

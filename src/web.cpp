@@ -668,6 +668,9 @@ static ResultadoApi api_guardar_clave(BaseDatos &bd, const PeticionApi &p, Respu
     if (id) {
         int i = bd.indice_entrada(id);
         if (i < 0) return web_error(r, 404, "Esa contraseña ya no existe."), API_RESPONDER;
+        // La pendiente y el historial no se editan en la web: pasan a la nueva (copiados de verdad: la vieja
+        // queda entera para deshacer), y si la contraseña cambió, la antigua va al historial.
+        if (!bd_heredar(n, bd.entradas[i], p.ahora_unix)) return web_error(r, 503, "No hay memoria para guardar."), API_RESPONDER;
         n.id = id;
         // Sigue en su grupo; «Pasar a Mis contraseñas» manda "mias":true (al revés no se puede: el grupo
         // «Google» solo se llena con el CSV).
@@ -726,7 +729,8 @@ static ResultadoApi api_generar(BaseDatos &bd, const PeticionApi &p, RespuestaWe
     snprintf(o.mios, sizeof(o.mios), "%s", in["m"] | (const char *)o.mios);
     o.sin_parecidos = u8(in["sp"] | (int)o.sin_parecidos);
     gen_opciones_arreglar(o);
-    bd.gen.largo = o.largo;   // (la frase y las opciones de la frase, como estaban: en la web solo hay contraseñas)
+    bd.gen.largo = o.largo;   // (el modo —contraseña, frase o fácil de recordar— y lo de la frase, como estaban: en la
+                              // web solo hay contraseñas)
     bd.gen.juegos = o.juegos;
     bd.gen.simbolos = o.simbolos;
     memcpy(bd.gen.mios, o.mios, sizeof(o.mios));

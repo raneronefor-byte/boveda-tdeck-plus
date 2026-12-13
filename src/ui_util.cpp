@@ -1455,16 +1455,19 @@ static void marcar(lv_obj_t *b, bool m)
 // siguiente que se guarde (al salir del Generador, si cambiaron; en «Sugerir», con la contraseña).
 // =====================================================================================================
 struct PanelGen {
-    bool sugerir = false;   // el de «Sugerir»: sin frases; lo generado arriba, con «Otra» y «Usar esta»
-    lv_obj_t *modo[2] = {}, *op_clave = nullptr, *op_frase = nullptr, *largo_l = nullptr, *pal_l = nullptr;
+    // En otra pantalla («Sugerir» del editor o «Otro tipo» de «Cambiar la contraseña», V3): contraseña o fácil de
+    // recordar (sin frases); lo generado arriba, con «Otra» y «Usar esta».
+    bool sugerir = false;
+    lv_obj_t *modo[3] = {};   // GEN_MODO_CLAVE, GEN_MODO_FRASE (solo en Utilidades) y GEN_MODO_FACIL
+    lv_obj_t *op_clave = nullptr, *op_frase = nullptr, *op_facil = nullptr, *largo_l = nullptr, *pal_l = nullptr;
     lv_obj_t *sep_b = nullptr, *juego[3] = {}, *sim[4] = {}, *mios = nullptr, *sin_par = nullptr, *mayus = nullptr;
     lv_obj_t *num = nullptr, *campo = nullptr, *info = nullptr, *usar = nullptr;
+    void (*usar_cb)(const char *clave) = nullptr;   // «Usar esta»
 };
-static PanelGen s_pg[2];               // 0 = Utilidades → Generador, 1 = «Sugerir» (editor de contraseñas)
+static PanelGen s_pg[3];               // 0 = Utilidades → Generador; SUG_EDITOR y SUG_CAMBIO (ui_interno.h)
 static OpcionesGen s_gen_suelta;       // (si la bóveda no está lista; tras el login siempre lo está)
 static OpcionesGen s_gen_al_entrar;    // las de al entrar al Generador: si cambian, se guardan al salir
-static bool s_gen_al_gestor = false;   // «Guardar en Contraseñas»: las opciones se guardan con la contraseña
-static void (*s_sug_usar)(const char *clave) = nullptr;
+static bool s_gen_al_gestor = false;   // «Guardar como contraseña nueva»: las opciones se guardan con la contraseña
 static const char GEN_INFO[] = "Del generador aleatorio de verdad (TRNG) del T-Deck.";
 
 static OpcionesGen &opg()
@@ -1475,8 +1478,25 @@ static OpcionesGen &opg()
 
 static PanelGen &panel_de(lv_event_t *e)
 {
-    lv_obj_t *t = lv_event_get_target(e);
-    return (s_pg[1].campo && lv_obj_get_screen(t) == lv_obj_get_screen(s_pg[1].campo)) ? s_pg[1] : s_pg[0];
+    lv_obj_t *scr = lv_obj_get_screen(lv_event_get_target(e));
+    for (uint8_t k = SUG_EDITOR; k <= SUG_CAMBIO; k++)
+        if (s_pg[k].campo && lv_obj_get_screen(s_pg[k].campo) == scr) return s_pg[k];
+    return s_pg[0];
+}
+
+static PanelGen *panel_sug(uint8_t cual) { return (cual == SUG_EDITOR || cual == SUG_CAMBIO) ? &s_pg[cual] : nullptr; }
+
+// El modo de un panel: en los de otra pantalla no hay frases (con «Frase» elegida en Utilidades, sale una contraseña).
+static uint8_t modo_de(const PanelGen &g, const OpcionesGen &o)
+{
+    return (g.sugerir && o.frase == GEN_MODO_FRASE) ? (uint8_t)GEN_MODO_CLAVE : o.frase;
+}
+
+static void ver(lv_obj_t *o, bool si)
+{
+    if (!o) return;
+    if (si) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Pone «Los míos» en su campo, desde una copia. El campo tiene límite de largo, así que LVGL mete
@@ -1493,15 +1513,18 @@ static void gen_pintar_opciones(PanelGen &g)
 {
     if (!g.campo) return;
     const OpcionesGen &o = opg();
-    bool frase = o.frase && !g.sugerir;
+    uint8_t modo = modo_de(g, o);
     char t[48];
     snprintf(t, sizeof(t), "Largo: %d caracteres", o.largo);
     lv_label_set_text(g.largo_l, t);
     for (int i = 0; i < 3; i++) marcar(g.juego[i], (o.juegos >> i) & 1);
     for (int i = 0; i < 4; i++) marcar(g.sim[i], o.simbolos == i);
-    if (o.simbolos == GEN_SIM_MIOS) lv_obj_clear_flag(lv_obj_get_parent(g.mios), LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(lv_obj_get_parent(g.mios), LV_OBJ_FLAG_HIDDEN);
+    ver(lv_obj_get_parent(g.mios), o.simbolos == GEN_SIM_MIOS);
     marcar(g.sin_par, o.sin_parecidos);
+    for (int i = 0; i < 3; i++)
+        if (g.modo[i]) marcar(g.modo[i], modo == i);
+    ver(g.op_clave, modo == GEN_MODO_CLAVE);
+    ver(g.op_facil, modo == GEN_MODO_FACIL);
     if (g.sugerir) return;
     snprintf(t, sizeof(t), "Palabras: %d", o.palabras);
     lv_label_set_text(g.pal_l, t);
@@ -1509,15 +1532,7 @@ static void gen_pintar_opciones(PanelGen &g)
     texto_boton(g.sep_b, t);
     marcar(g.mayus, o.mayus);
     marcar(g.num, o.numero);
-    if (frase) {
-        lv_obj_add_flag(g.op_clave, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(g.op_frase, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_clear_flag(g.op_clave, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(g.op_frase, LV_OBJ_FLAG_HIDDEN);
-    }
-    marcar(g.modo[0], !frase);
-    marcar(g.modo[1], frase);
+    ver(g.op_frase, modo == GEN_MODO_FRASE);
 }
 
 // Por qué no hay números al azar: con el Wi-Fi encendido (unos segundos, para el tiempo o la hora) el
@@ -1532,7 +1547,7 @@ static const char *sin_azar(const char *si_no)
 static bool gen_generar(PanelGen &g)
 {
     OpcionesGen o = opg();
-    if (g.sugerir) o.frase = 0;
+    o.frase = modo_de(g, o);
     const char *problema = gen_opciones_problema(o);
     if (problema) {
         borrar_campo(g.campo);
@@ -1566,7 +1581,7 @@ static void gen_cambio(PanelGen &g)
 
 static void gen_modo_cb(lv_event_t *e)
 {
-    opg().frase = lv_event_get_user_data(e) != nullptr;
+    opg().frase = (uint8_t)(uintptr_t)lv_event_get_user_data(e);   // GEN_MODO_CLAVE, _FRASE o _FACIL
     gen_cambio(panel_de(e));
 }
 
@@ -1654,10 +1669,10 @@ static void gen_guardar_cb(lv_event_t *e)
 
 static void gen_usar_cb(lv_event_t *e)
 {
-    (void)e;
-    PanelGen &g = s_pg[1];
+    PanelGen &g = panel_de(e);
+    if (!g.sugerir) return;
     if (en_blanco(txt(g.campo)) && !gen_generar(g)) return;
-    if (s_sug_usar) s_sug_usar(txt(g.campo));
+    if (g.usar_cb) g.usar_cb(txt(g.campo));
 }
 
 // Las opciones de la contraseña (las mismas en los dos paneles) y, en Utilidades, las de la frase.
@@ -1690,6 +1705,12 @@ static void gen_opciones_crear(PanelGen &g, lv_obj_t *c, lv_group_t *grp)
     lv_obj_t *fp = fila_botones(g.op_clave);
     g.sin_par = boton(fp, grp, "Sin parecidos (0 O 1 l I)", gen_conmutar_cb, nullptr);
     marcable(g.sin_par, false);
+    // «Fácil de recordar» (V3): sin opciones; siempre igual.
+    g.op_facil = contenedor(c);
+    parrafo(g.op_facil, T_PEQ, C_TEXTO2,
+            "5 palabras en español sin tildes ni ñ, con la primera letra en mayúscula, separadas por puntos y con un "
+            "número de 2 cifras al final, como Caballo.Puerta.Nube.Lento.Mar.27. Unos 61 bits de azar. Solo letras, "
+            "cifras y puntos: sale igual con teclado español o inglés (también al escribirla por USB).");
     if (g.sugerir) return;
     g.op_frase = contenedor(c);
     g.pal_l = parrafo(g.op_frase, T_NORMAL, C_TEXTO, "");
@@ -1719,7 +1740,7 @@ static void al_ocultar_gen()
     pintar(s_pg[0].info, C_TEXTO2, GEN_INFO);
     bool al_gestor = s_gen_al_gestor;
     s_gen_al_gestor = false;
-    // Si cambiaron las opciones, se guardan (cifradas, en la bóveda). Con «Guardar en Contraseñas» se guardan
+    // Si cambiaron las opciones, se guardan (cifradas, en la bóveda). Con «Guardar como contraseña nueva» se guardan
     // con la contraseña; si ahora no se puede (está guardando otra cosa), con lo siguiente que se guarde.
     if (!al_gestor && !ui_bd_en_prueba() && !gen_opciones_iguales(opg(), s_gen_al_entrar)) ui_bd_guardar_util(nullptr, nullptr);
 }
@@ -1732,10 +1753,10 @@ static void crear_gen()
     PanelGen &g = s_pg[0];
     g = PanelGen();
     lv_obj_t *f = fila_botones(c);
-    g.modo[0] = boton(f, p.grp, "Contraseña", gen_modo_cb, nullptr);
-    g.modo[1] = boton(f, p.grp, "Frase", gen_modo_cb, (void *)1);
-    marcable(g.modo[0], false);
-    marcable(g.modo[1], false);
+    g.modo[GEN_MODO_CLAVE] = boton(f, p.grp, "Contraseña", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
+    g.modo[GEN_MODO_FRASE] = boton(f, p.grp, "Frase", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FRASE);
+    g.modo[GEN_MODO_FACIL] = boton(f, p.grp, "Fácil de recordar", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
+    for (lv_obj_t *b : g.modo) marcable(b, false);
     gen_opciones_crear(g, c, p.grp);
     // Generar y el resultado
     lv_obj_t *fg = fila_botones(c);
@@ -1744,53 +1765,73 @@ static void crear_gen()
     g.campo = crear_campo(c, p.grp, true, "Pulsa Generar", GEN_SALIDA_MAX - 1);
     g.info = parrafo(c, T_PEQ, C_TEXTO2, GEN_INFO);
     lv_obj_t *fb = fila_botones(c);
-    boton(fb, p.grp, LV_SYMBOL_SAVE "  Guardar en Contraseñas", gen_guardar_cb, nullptr);
+    boton(fb, p.grp, LV_SYMBOL_SAVE "  Guardar como contraseña nueva", gen_guardar_cb, nullptr);
     gen_pintar_opciones(g);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_gen;
     p.al_ocultar = al_ocultar_gen;
 }
 
-// --- «Sugerir» en el editor de contraseñas (ui_bd.cpp) ---------------------------------------------------
+// --- «Sugerir» en el editor de contraseñas y «Otro tipo» en «Cambiar la contraseña» (ui_bd.cpp) ----------------
 // Lo generado va arriba (se ve al abrir, con «Usar esta» enfocado) y las opciones debajo; cada cambio saca otra.
-void ui_util_sugerir_crear(Pantalla &p, lv_obj_t *c, void (*usar)(const char *clave))
+void ui_util_sugerir_crear(uint8_t cual, Pantalla &p, lv_obj_t *c, void (*usar)(const char *clave))
 {
-    PanelGen &g = s_pg[1];
+    PanelGen *pg = panel_sug(cual);
+    if (!pg) return;
+    PanelGen &g = *pg;
     g = PanelGen();
     g.sugerir = true;
-    s_sug_usar = usar;
+    g.usar_cb = usar;
     g.campo = crear_campo(c, p.grp, true, "", GEN_SALIDA_MAX - 1);
     g.info = parrafo(c, T_PEQ, C_TEXTO2, GEN_INFO);
     lv_obj_t *fb = fila_botones(c);
     lv_obj_t *otra = boton(fb, p.grp, LV_SYMBOL_REFRESH "  Otra", gen_cb, nullptr);
     lv_obj_set_style_bg_color(otra, lv_color_hex(0x00838F), 0);
     g.usar = boton(fb, p.grp, LV_SYMBOL_OK "  Usar esta", gen_usar_cb, nullptr);
+    lv_obj_t *fm = fila_botones(c);   // contraseña o fácil de recordar (V3)
+    g.modo[GEN_MODO_CLAVE] = boton(fm, p.grp, "Contraseña", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
+    g.modo[GEN_MODO_FACIL] = boton(fm, p.grp, "Fácil de recordar", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
+    marcable(g.modo[GEN_MODO_CLAVE], false);
+    marcable(g.modo[GEN_MODO_FACIL], false);
     gen_opciones_crear(g, c, p.grp);
     gen_pintar_opciones(g);
 }
 
-bool ui_util_sugerir_abrir()
+bool ui_util_sugerir_abrir(uint8_t cual)
 {
-    PanelGen &g = s_pg[1];
-    if (!g.campo) return false;
-    mios_al_campo(g.mios);
-    gen_pintar_opciones(g);
-    bool ok = gen_generar(g);
-    lv_group_focus_obj(ok ? g.usar : g.campo);
+    PanelGen *g = panel_sug(cual);
+    if (!g || !g->campo) return false;
+    mios_al_campo(g->mios);
+    gen_pintar_opciones(*g);
+    bool ok = gen_generar(*g);
+    lv_group_focus_obj(ok ? g->usar : g->campo);
     return ok;
 }
 
-void ui_util_sugerir_cerrar()
+void ui_util_sugerir_cerrar(uint8_t cual)
 {
-    PanelGen &g = s_pg[1];
-    if (!g.campo) return;
-    borrar_campo(g.campo);   // lo generado (si no se usó), fuera de la RAM
-    pintar(g.info, C_TEXTO2, GEN_INFO);
+    PanelGen *g = panel_sug(cual);
+    if (!g || !g->campo) return;
+    borrar_campo(g->campo);   // lo generado (si no se usó), fuera de la RAM
+    pintar(g->info, C_TEXTO2, GEN_INFO);
 }
 
-// Para las pruebas de ui_bd (el editor): lo que hay en el campo de «Sugerir» y el botón «Usar esta».
-const char *ui_util_sugerir_clave() { return s_pg[1].campo ? txt(s_pg[1].campo) : ""; }
-lv_obj_t *ui_util_sugerir_boton_usar() { return s_pg[1].usar; }
+// Para las pruebas de ui_bd (el editor y «Cambiar la contraseña»): lo que hay en el campo, «Usar esta» y los modos.
+const char *ui_util_sugerir_clave(uint8_t cual)
+{
+    PanelGen *g = panel_sug(cual);
+    return g && g->campo ? txt(g->campo) : "";
+}
+lv_obj_t *ui_util_sugerir_boton_usar(uint8_t cual)
+{
+    PanelGen *g = panel_sug(cual);
+    return g ? g->usar : nullptr;
+}
+lv_obj_t *ui_util_sugerir_boton_modo(uint8_t cual, uint8_t modo)
+{
+    PanelGen *g = panel_sug(cual);
+    return g && modo < 3 ? g->modo[modo] : nullptr;
+}
 
 
 // =====================================================================================================
@@ -3244,9 +3285,9 @@ static bool ut_generador(char *d, size_t n)
             ok = mal_ut(d, n, "con «Sin parecidos» sale un 0, O, o, 1, l o I");
         else if (!lv_textarea_get_password_mode(g.campo))
             ok = mal_ut(d, n, "la contraseña generada no sale oculta");
-        // «Guardar en Contraseñas»: abre el editor con ella ya puesta.
+        // «Guardar como contraseña nueva»: abre el editor con ella ya puesta.
         else if (!ui_bd_nueva_cuenta_con_clave(c, P_UT_GEN) || !ui_bd_prueba_campo_clave_es(c))
-            ok = mal_ut(d, n, "«Guardar en Contraseñas» no la pone en el editor");
+            ok = mal_ut(d, n, "«Guardar como contraseña nueva» no la pone en el editor");
         ui_bd_prueba_cerrar_editor();
     }
     // Los botones de los símbolos: «- _» y «Los míos» (con lo que se escribe: solo cuentan los signos).
@@ -3298,12 +3339,22 @@ static bool ut_generador(char *d, size_t n)
             if (guiones != 5) ok = mal_ut(d, n, "la frase no tiene 6 palabras (%d guiones)", guiones);
         }
     }
+    if (ok) {   // «Fácil de recordar» (V3): el botón, sus opciones y lo que sale
+        lv_event_send(g.modo[GEN_MODO_FACIL], LV_EVENT_CLICKED, nullptr);
+        if (o.frase != GEN_MODO_FACIL || !lv_obj_has_state(g.modo[GEN_MODO_FACIL], LV_STATE_CHECKED) ||
+            lv_obj_has_flag(g.op_facil, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(g.op_clave, LV_OBJ_FLAG_HIDDEN) ||
+            !lv_obj_has_flag(g.op_frase, LV_OBJ_FLAG_HIDDEN))
+            ok = mal_ut(d, n, "el botón «Fácil de recordar» no la elige (o no se ven sus opciones)");
+        else if (!gen_generar(g) || !gen_facil_valida(txt(g.campo)))
+            ok = mal_ut(d, n, "«Fácil de recordar» no sale como Caballo.Puerta.Nube.Lento.Mar.27");
+    }
     cripto_borrar(c, sizeof(c));
     borrar_campo(g.campo);
     o = antes;
     mios_al_campo(g.mios);
     gen_pintar_opciones(g);
-    if (ok) snprintf(d, n, "24 caracteres de 4 tipos, oculta, pasa al gestor; «- _» y «Los míos»; frase de 6 palabras");
+    if (ok) snprintf(d, n, "24 caracteres de 4 tipos, oculta, pasa al gestor; «- _» y «Los míos»; frase de 6 palabras; "
+                           "fácil de recordar");
     return ok;
 }
 
@@ -3488,7 +3539,7 @@ const Prueba PRUEBAS_UTIL_EQUIPO[] = {
     {"Nota del día: bloqueo a mitad de escribir", 0, en_prueba_ut<ut_bloqueo_dia>},
     {"Lugar con GPS de mentira: 505 km al E", 0, en_prueba_ut<ut_lugar>},
     {"Código de verificación (RFC 6238)", 0, en_prueba_ut<ut_totp>},
-    {"Generador: contraseña, símbolos, frase y al gestor", 0, en_prueba_ut<ut_generador>},
+    {"Generador: contraseña, símbolos, frase, fácil de recordar y al gestor", 0, en_prueba_ut<ut_generador>},
     {"Dados y moneda: sin trampas", 0, en_prueba_ut<ut_dados>},
     {"Temporizador de 1 s: aviso y pitidos", 0, en_prueba_ut<ut_temporizador>},
     {"Altavoz: suelta la RAM interna al callar", 0, en_prueba_ut<ut_altavoz>},

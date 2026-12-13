@@ -37,7 +37,10 @@ Cada librería se añade en la fase en que se usa (en `lib/`, versión fija).
 ## Incluidas en el framework (no se descargan)
 mbedTLS 2.28.1 (AES-256-GCM con el AES por hardware, PBKDF2, SHA-256, HMAC; viene sin
 `MBEDTLS_HKDF_C`, así que HKDF se hace con HMAC según la RFC 5869 en `src/crypto.cpp`),
-SD, Preferences (NVS), WiFi, WiFiClientSecure, HTTPClient y USB (TinyUSB MSC).
+SD, Preferences (NVS), WiFi, WiFiClientSecure, HTTPClient y USB (TinyUSB). Desde la V3 (v0.7.12), del USB
+solo el teclado: `USBHIDKeyboard` y `USBHID` de la librería USB del framework (LGPL-2.1), con informes crudos
+(`src/usb_hid_esp.cpp`); sin puerto serie (`ARDUINO_USB_CDC_ON_BOOT=0`), sin pendrive (MSC) y sin DFU. La Bóveda
+USB (TinyUSB MSC) se descartó el 2026-12-12.
 Desde la Fase 5: HMAC-SHA1 y HMAC-SHA512 de mbedTLS (códigos TOTP) y el driver I2S de ESP-IDF
 (`driver/i2s.h`, para los pitidos del altavoz; se instala solo mientras suena). Desde la v0.7.8, el mismo
 driver I2S también para la Grabadora: el micrófono por `I2S_NUM_1` (16 kHz) y la voz por el altavoz por

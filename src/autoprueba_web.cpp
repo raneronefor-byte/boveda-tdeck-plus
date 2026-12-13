@@ -346,11 +346,15 @@ static bool w_api_claves(char *d, size_t n)
     if (api(bd, true, "/api/clave", "", c, &e, doc, dw) != API_GUARDAR || e != 200) return mal(d, n, "cambiar: %d", e);
     web_olvidar(dw);
     if (strcmp(bd.entradas[bd.indice_entrada(id)].clave.c(), "Nueva-Falsa-3")) return mal(d, n, "el cambio no queda");
+    // (V3, 6.3) Cualquier cambio de contraseña, también desde la web, guarda la antigua.
+    const Entrada &ec = bd.entradas[bd.indice_entrada(id)];
+    if (ec.historial.size() != 1 || strcmp(ec.historial[0].clave.c(), "Cl@ve-Falsa-1"))
+        return mal(d, n, "al cambiarla desde la web, la antigua no va a «Contraseñas antiguas»");
     snprintf(c, sizeof(c), "{\"id\":%u}", (unsigned)id);
     if (api(bd, true, "/api/clave/borrar", "", c, &e, doc, dw) != API_GUARDAR || bd.entradas.size() != 1)
         return mal(d, n, "borrar: %d", e);
     web_olvidar(dw);
-    snprintf(d, n, "crear, sin repetir usuario, lista agrupada SIN contraseñas, ver, cambiar y borrar");
+    snprintf(d, n, "crear, sin repetir usuario, lista agrupada SIN contraseñas, ver, cambiar (la antigua, al historial) y borrar");
     return true;
 }
 
@@ -751,7 +755,7 @@ static bool w_bd_v4(char *d, size_t n)
     r = bd_desde_json(b2, j, m);
     mem_liberar(j);
     if (r != BD_OK || b2.web_https != 0 || con_wh) return mal(d, n, "volver a http no se guarda bien");
-    // Un id raro o repetido se ignora; la versión 3 (sin archivos) se lee; la 6 no se abre.
+    // Un id raro o repetido se ignora; la versión 3 (sin archivos) se lee; una más nueva que la de ahora no se abre.
     static const char RARO[] =
         "{\"v\":4,\"arch\":[{\"id\":1,\"f\":\"../../x\",\"n\":\"a\"},{\"id\":2,\"f\":\"0123456789abcdef\",\"n\":\"b\"},"
         "{\"id\":3,\"f\":\"0123456789abcdef\",\"n\":\"c\"}],\"web\":{\"k\":\"<script>\",\"c\":\"QQ==\"}}";
@@ -761,10 +765,12 @@ static bool w_bd_v4(char *d, size_t n)
     static const char V3[] = "{\"v\":3,\"notas\":[{\"id\":1,\"t\":\"x\"}]}";
     if (bd_desde_json(b2, V3, sizeof(V3) - 1) != BD_OK || b2.notas.size() != 1 || !b2.archivos.empty())
         return mal(d, n, "no lee la versión 3");
-    static const char V7[] = "{\"v\":7}";
-    if (bd_desde_json(b2, V7, sizeof(V7) - 1) != BD_VERSION_NUEVA) return mal(d, n, "abre una versión más nueva");
+    char vn[24];
+    snprintf(vn, sizeof(vn), "{\"v\":%d}", BD_VERSION + 1);
+    if (bd_desde_json(b2, vn, strlen(vn)) != BD_VERSION_NUEVA) return mal(d, n, "abre una versión más nueva");
     if (b2.web_https != 0) return mal(d, n, "la versión 3 no empieza en http");
-    snprintf(d, n, "versión %d: archivos, certificado y http/https de ida y vuelta; lee la 3; no abre la 7", BD_VERSION);
+    snprintf(d, n, "versión %d: archivos, certificado y http/https de ida y vuelta; lee la 3; no abre la %d", BD_VERSION,
+             BD_VERSION + 1);
     return true;
 }
 

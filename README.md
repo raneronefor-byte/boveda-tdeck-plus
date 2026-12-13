@@ -10,7 +10,8 @@
 
 Bóveda convierte el LilyGO T-Deck Plus (ESP32-S3, con teclado, pantalla táctil, bola y GPS) en una libreta
 cifrada de bolsillo: notas y contraseñas guardadas cifradas en la microSD, y unas cuantas utilidades. Funciona
-sin internet, está en español y se instala con M5Launcher. También graba notas de voz, cifradas.
+sin internet, está en español y se instala con M5Launcher. También graba notas de voz, cifradas, y escribe tus
+usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
 
 ## Qué hace hoy
 
@@ -30,13 +31,54 @@ sin internet, está en español y se instala con M5Launcher. También graba nota
 - Notas con título y color.
 - Contraseñas por web, con varios usuarios en cada una y búsqueda. Van en dos grupos: «Mías» y «Google» (las
   importadas del archivo CSV de contraseñas de Google).
-- «Sugerir contraseña»: el T-Deck crea una al azar, con el largo y los símbolos que elijas.
+- «Sugerir contraseña»: el T-Deck crea una al azar, con el largo y los símbolos que elijas, o una «fácil de
+  recordar».
+- Contraseñas antiguas (desde la v0.7.12): las 5 últimas de cada cuenta, con la fecha del cambio si la hora era
+  fiable. Se ven con el ojo y se pueden borrar. Cualquier cambio de contraseña, en el T-Deck o en la web, guarda
+  la antigua.
+
+### Escribir por USB: el T-Deck como teclado (desde la v0.7.12)
+- Conecta el T-Deck al ordenador con un cable USB: se presenta como un teclado, y nada más (ni puerto serie ni
+  pendrive). Está pensado para Windows, Linux y Android (con un cable OTG). Probado con el T-Deck en una
+  Raspberry Pi; en Windows y en Android se ha comprobado con sus distribuciones de teclado, pero todavía no con
+  el aparato: si te falla, avisa.
+- En cada contraseña guardada, tres botones: «Escribir usuario», «Escribir contraseña» y «Usuario + Tab +
+  contraseña». Están en gris si no hay ningún ordenador conectado; arriba, un icono de USB dice si lo hay.
+- Al pulsar uno, una cuenta atrás de 3 segundos te deja poner el cursor en el campo del ordenador. Nunca pulsa
+  Intro, y el Tab solo va entre el usuario y la contraseña.
+- Lo paran cualquier tecla del T-Deck, la bola, tocar la pantalla, bloquearlo o quitar el cable. Con la bóveda
+  bloqueada no escribe nada.
+- **Cambiar la contraseña de una web**, paso a paso: «Escribir antigua» → «Generar nueva» → «Escribir nueva» (la
+  escribe dos veces, para el campo nuevo y el de confirmar) → «Confirmar cambio». Hasta que confirmas, la nueva
+  queda guardada (cifrada) como pendiente y la antigua no se borra; al confirmar, la antigua pasa a «Contraseñas
+  antiguas».
+- Configuración → Teclado USB: la distribución (español o inglés de EE. UU.), la velocidad (normal o lenta, para
+  ordenadores que se comen letras) y «Escribir un texto de prueba».
+- **El ordenador tiene que tener la misma distribución que el T-Deck.** En Windows y en la Raspberry Pi es la
+  distribución del teclado del sistema; en Android, la del teclado físico (Ajustes → Sistema → Teclado → Teclado
+  físico; el nombre exacto cambia según el móvil). Si el ordenador tiene el Bloq Mayús puesto, el T-Deck lo quita
+  antes de escribir y lo vuelve a poner después.
+- Con la distribución española, cinco signos no salen igual en todos los sistemas, y el T-Deck avisa antes de
+  escribirlos: `` ~ ^ ` ´ ¨ ``. En Windows deberían salir bien. En Android, `` ~ ^ ` `` salen como `˜ ˆ ˋ` (se
+  parecen, pero son otros). En Linux, `´ ¨` salen como `' "` y la `~` puede llevar un espacio de más. Si una
+  contraseña los lleva y la vas a escribir en Android, pon la distribución inglés (EE. UU.) en el móvil y en el
+  T-Deck. Las letras, las cifras, la ñ, las tildes y los demás signos salen bien en Linux, y en Windows y en
+  Android también deberían salir bien.
+- Con la distribución inglesa solo se escriben las letras sin tilde, las cifras y los signos del teclado inglés:
+  si un texto lleva una ñ, una tilde o un €, el T-Deck avisa y no escribe nada.
+- **Conecta el cable USB solo cuando la Bóveda ya esté en marcha, y solo a ordenadores tuyos** (el porqué está
+  en «Aviso», abajo).
 
 ### Utilidades
 Calculadora normal y científica, calendario con los festivos nacionales y notas para cada día, GPS con lugares
 guardados (distancia y dirección hasta ellos), generador de contraseñas y de frases, códigos de verificación en
 dos pasos (TOTP), cronómetro y temporizador, salida y puesta del sol, linterna, estado del equipo (batería y
 microSD) y dados y moneda.
+
+El generador hace también contraseñas «fáciles de recordar» (desde la v0.7.12), como
+`Caballo.Puerta.Nube.Lento.Mar.27`: 5 palabras en español sin tildes ni ñ y un número de 2 cifras (más de 60
+bits). Solo letras, cifras y puntos, así que salen igual con teclado español o inglés. «Guardar como contraseña
+nueva» la guarda con el nombre, el usuario y el enlace de la página.
 
 ### Grabadora de voz
 - Graba con el micrófono del T-Deck Plus (16 kHz, mono): la tecla del micrófono (o un botón grande) empieza y
@@ -67,6 +109,7 @@ microSD) y dados y moneda.
 - El tiempo (de Open-Meteo), enviando la ubicación redondeada a unos 10 km.
 - Accesibilidad: Mayús, Alt y Sym se quedan puestas sin mantenerlas pulsadas, pulsación larga para la ñ y las
   tildes, teclado en pantalla y letra grande.
+- Teclado USB: distribución, velocidad y texto de prueba (ver «Escribir por USB»).
 
 ### Transferir por la web
 - El T-Deck crea su propia red Wi-Fi (con nombre y clave nuevos cada vez, y un código QR para conectar el móvil).
@@ -77,7 +120,10 @@ microSD) y dados y moneda.
 
 ### Diagnóstico
 - Configuración → Diagnóstico → «Probarlo todo» hace más de 200 pruebas automáticas con datos falsos (cifrado,
-  base de datos, pantallas, web, grabadora con audio falso…) y deja un informe de texto en la microSD.
+  base de datos, pantallas, web, grabadora con audio falso, teclado USB con un ordenador de mentira…) y deja un
+  informe de texto en la microSD. Las pruebas del teclado USB nunca escriben nada en tu ordenador.
+- Al arrancar dice por qué se reinició la última vez, también si lo pidió un ordenador por el USB de fábrica del
+  chip.
 
 ## Qué necesitas
 - Un LilyGO T-Deck Plus. Solo se ha probado en ese modelo.
@@ -99,6 +145,17 @@ microSD) y dados y moneda.
 Deja la microSD puesta: ahí están tus datos, cifrados. Para actualizar Bóveda, instala el `.bin` nuevo igual;
 tus datos siguen en la microSD.
 
+**Antes de actualizar, haz una copia de tu bóveda**, sobre todo de la v0.7.11 a la v0.7.12: la v0.7.12 guarda los
+datos con un formato nuevo, y en cuanto guarde algo la v0.7.11 ya no podrá abrirlos. Para hacer la copia:
+1. Con la versión de antes todavía instalada, apaga el T-Deck y saca la microSD.
+2. En el ordenador, copia la carpeta `carpeta_segura` (está en la raíz de la microSD) entera a una carpeta del
+   ordenador. Va cifrada: sin tu contraseña maestra no se puede leer.
+3. Vuelve a poner la microSD e instala la versión nueva.
+
+Para volver a la versión de antes: instálala desde M5Launcher y, en la microSD, cambia la carpeta
+`carpeta_segura` por tu copia (borra la que hay y pon la copia con el mismo nombre). Se abre con la contraseña
+maestra que tenías al hacer la copia, y se pierde lo que hayas cambiado después.
+
 Bóveda nunca formatea la tarjeta. Solo usa `/carpeta_segura/`, y `/boveda_diagnostico/` para los informes de
 las pruebas. M5Launcher y lo demás que tengas en la tarjeta no se tocan.
 
@@ -109,6 +166,9 @@ Bóveda no bloquea tu T-Deck:
 - **No activa Secure Boot ni Flash Encryption.** Las dos se quedan apagadas.
 - **El `.bin` va sin cifrar.**
 - **Siempre puedes borrarlo e instalar otro firmware**, con M5Launcher o con cualquier otro instalador.
+- **El modo descarga con el botón BOOT funciona como siempre:** lo hace el propio chip al encender, antes de
+  cualquier programa. Con la Bóveda en marcha, por USB solo es un teclado: un ordenador conectado no puede
+  reiniciarla ni ponerla en modo descarga (desde la v0.7.12; con la v0.7.11 sí podía, por su puerto serie).
 
 El código lleva una protección: antes de cada compilación, `tools/guardia_compilacion.py` revisa el proyecto y
 **detiene la compilación** si algo intenta escribir eFuses o bloquear el chip.
@@ -126,6 +186,13 @@ Cualquiera de esas cosas puede dejar el T-Deck bloqueado para siempre, y Bóveda
 - Límites conocidos: las esperas, el límite de fallos y el borrado solo frenan a quien usa el propio T-Deck.
   Quien copie la microSD a un ordenador puede probar contraseñas sin límite; ahí solo te protege una contraseña
   maestra larga. Y el contador de fallos, que se guarda en el chip, se puede leer y cambiar por USB.
+- El USB de fábrica del chip (su puerto serie, que deja reiniciarlo y ponerlo en modo descarga) está encendido
+  desde que enciendes el T-Deck hasta que arranca la Bóveda, y mientras está M5Launcher. En ese rato, un ordenador
+  conectado podría ponerlo en modo descarga y grabarle otro firmware. Quitarlo del todo obligaría a tocar los
+  eFuses, y eso no se hace nunca (el T-Deck tiene que seguir libre). Por eso: **conecta el cable USB solo cuando
+  la Bóveda ya esté en marcha, y solo a ordenadores tuyos.**
+- Lo que el T-Deck escribe por USB llega al ordenador como si lo tecleases tú: un programa espía del ordenador lo
+  vería igual. Escribe tus contraseñas solo en ordenadores de confianza.
 - El borrado seguro de las grabaciones sobrescribe el archivo con ceros antes de borrarlo, pero la microSD
   reparte las escrituras por dentro y puede quedarse con copias antiguas. Esas copias van cifradas, pero el
   borrado seguro en una microSD dificulta recuperar algo; no lo hace imposible.

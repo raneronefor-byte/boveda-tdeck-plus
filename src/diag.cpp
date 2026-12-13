@@ -6,6 +6,8 @@
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include "esp_debug_helpers.h"
+#include "esp_rom_sys.h"
+#include "soc/reset_reasons.h"
 #include "esp_private/panic_internal.h"
 #include "soc/cpu.h"
 #include "soc/soc_memory_types.h"
@@ -106,6 +108,7 @@ extern "C" void IRAM_ATTR __wrap_esp_panic_handler(panic_info_t *info)
 // Al arrancar
 // ---------------------------------------------------------------------------
 static esp_reset_reason_t s_motivo = ESP_RST_UNKNOWN;
+static bool s_por_usb = false;   // lo reinició un ordenador por el USB de fábrica del chip (V3)
 static GravedadReinicio s_gravedad = REINICIO_NORMAL;
 static bool s_hay_fallo = false;
 static InfoFallo s_fallo;
@@ -119,6 +122,11 @@ void diag_elf_actual(uint8_t out[4])
 void diag_iniciar()
 {
     s_motivo = esp_reset_reason();
+    // El USB de fábrica del chip (puerto serie y JTAG) está activo hasta que la Bóveda pone el suyo (solo teclado) y
+    // mientras está M5Launcher: en ese rato, un ordenador puede reiniciar el chip. Lo dice el motivo de la ROM (el
+    // framework no lo distingue). Si M5Launcher arrancó en medio, aquí se ve «desde Launcher» y no se sabe.
+    soc_reset_reason_t rom = esp_rom_get_reset_reason(0);
+    s_por_usb = (rom == RESET_REASON_CORE_USB_UART || rom == RESET_REASON_CORE_USB_JTAG);
     bool rtc_valido = (s_motivo != ESP_RST_POWERON) && s_rtc.magia == MAGIA
                       && s_rtc.suma == calcular_suma(&s_rtc);
 
@@ -138,6 +146,7 @@ void diag_iniciar()
         s_gravedad = REINICIO_AVISO;
         break;
     }
+    if (s_por_usb && s_gravedad == REINICIO_NORMAL) s_gravedad = REINICIO_AVISO;
     // Si el manejador de fallos dejó datos, hubo un fallo aunque Launcher haya
     // reiniciado después (entonces el chip diría "reinicio por software").
     if (rtc_valido && s_rtc.fallo) s_gravedad = REINICIO_FALLO;
@@ -240,11 +249,13 @@ void diag_tick()
 }
 
 GravedadReinicio diag_gravedad() { return s_gravedad; }
+bool diag_reinicio_por_usb() { return s_por_usb; }
 
 const char *diag_motivo()
 {
     if (s_hay_fallo && s_fallo.con_detalle && s_motivo == ESP_RST_SW)
         return "El programa falló (y se volvió a arrancar)";
+    if (s_por_usb) return "Lo reinició un ordenador por USB (por el USB de fábrica del chip)";
     switch (s_motivo) {
     case ESP_RST_POWERON:   return "Encendido normal";
     case ESP_RST_SW:        return "Arranque desde Launcher (normal)";

@@ -336,6 +336,41 @@ static bool t_gen_frases(char *d, size_t n)
     return true;
 }
 
+// «Fácil de recordar» (V3): 5 palabras de la lista con mayúscula, puntos y 2 cifras; solo letras,
+// cifras y puntos (sale igual con teclado español o inglés); al menos 60 bits: la lista tiene 2048 palabras.
+static bool t_gen_facil(char *d, size_t n)
+{
+    if (N_PALABRAS_ES != 2048) return mal(d, n, "la lista tiene %u palabras (deben ser 2048: 11 bits cada una)", (unsigned)N_PALABRAS_ES);
+    double b = gen_bits_facil();
+    if (b < 60) return mal(d, n, "solo %.1f bits (deben ser 60 o más)", b);
+    if (!cerca(b, 5 * 11 + log2(100.0), 1e-9)) return mal(d, n, "bits mal calculados: %.2f", b);
+    char f[GEN_SALIDA_MAX];
+    for (int k = 0; k < 200; k++) {
+        if (!gen_facil(f, sizeof(f))) return mal(d, n, "no se pudo generar (¿TRNG?)");
+        if (!gen_facil_valida(f)) return mal(d, n, "no sale como Caballo.Puerta.Nube.Lento.Mar.27");
+        if (strspn(f, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.") != strlen(f))
+            return mal(d, n, "lleva algo que no es letra, cifra o punto");
+    }
+    // Las opciones de la bóveda en modo «fácil» dan lo mismo (y los modos raros se arreglan).
+    OpcionesGen o;
+    o.frase = GEN_MODO_FACIL;
+    if (!gen_con_opciones(f, sizeof(f), o) || !gen_facil_valida(f)) return mal(d, n, "con el modo «fácil» no sale igual");
+    if (!cerca(gen_bits_opciones(o), b, 1e-9) || gen_opciones_problema(o)) return mal(d, n, "el modo «fácil» da otros bits");
+    o.frase = 9;
+    gen_opciones_arreglar(o);
+    if (o.frase > GEN_MODO_FACIL) return mal(d, n, "un modo desconocido no se arregla");
+    // Y la comprobación no se deja engañar.
+    if (!gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.27")) return mal(d, n, "no da por buena Caballo.Puerta.Nube.Lento.Mar.27");
+    const char *malas[] = {"Caballo.Puerta.Nube.Lento.Mar", "caballo.Puerta.Nube.Lento.Mar.27", "Caballo.Puerta.Nube.Lento.Mar.2",
+                           "Caballo.Puerta.Nube.Lento.27", "Caballo.Puerta.Nube.Lento.Mar.Sol.27",
+                           "Caballo-Puerta-Nube-Lento-Mar-27", "Xqzt.Puerta.Nube.Lento.Mar.27"};
+    for (const char *m : malas)
+        if (gen_facil_valida(m)) return mal(d, n, "da por buena «%s»", m);
+    cripto_borrar(f, sizeof(f));
+    snprintf(d, n, "2048 palabras; 5 con mayúscula, puntos y 2 cifras = %.1f bits; solo letras, cifras y puntos", b);
+    return true;
+}
+
 // Las pruebas de azar usan límites con p = 0,001: un generador perfecto se pasa 1 vez de cada 1000 por pura
 // mala suerte. Para que eso no dé un «HAY FALLOS» falso, si se pasa se repite UNA vez con tiradas nuevas y
 // solo falla si se pasa las dos (un generador perfecto: 1 vez de cada millón; uno con sesgo, casi siempre).
@@ -566,6 +601,7 @@ const Prueba PRUEBAS_UTILIDADES[] = {
     {"GPS: coordenadas escritas a mano", 0, t_geo_textos},
     {"Generador: contraseñas", 0, t_gen_claves},
     {"Generador: frases de palabras", 0, t_gen_frases},
+    {"Generador: fácil de recordar (5 palabras, puntos y 2 cifras)", 0, t_gen_facil},
     {"Generador: símbolos a elegir (- _, todos, los míos)", 0, t_gen_opciones},
     {"Generador, dados y moneda: sin sesgo", 0, t_gen_sin_sesgo},
     {"Códigos TOTP (RFC 6238 y 4226)", 0, t_otp_rfc},

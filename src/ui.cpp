@@ -165,7 +165,7 @@ static const char *NOMBRE_PANTALLA[P_N] = {
     "Accesibilidad", "Pruebas de cifrado", "Velocidad de PBKDF2", "Bóveda de prueba",
     "Utilidades", "Falta la microSD", "Cabecera dañada", "Bóveda nueva", "Asistente: contraseña",
     "Asistente: preguntas", "Asistente: coacción", "Espera", "Código de recuperación",
-    "Comprobar el código", "Contraseña (login)", "Recuperar", "Contraseña nueva",
+    "Comprobar el código", "Contraseña (al entrar)", "Recuperar", "Contraseña nueva",
     "Pregunta (límite)", "Vincular", "Aviso de la cabecera", "Nota", "Web (usuarios)", "Contraseña (editar)",
     "Pruebas de Notas y Contraseñas", "Probarlo todo", "Pruebas de memoria",
     "Calculadora", "Calendario", "Nota del día", "GPS y lugares", "Lugar", "Generador",
@@ -178,6 +178,7 @@ static const char *NOMBRE_PANTALLA[P_N] = {
     "Transferir por la web", "Ajustes de Transferir", "Pruebas de Transferir",
     "Archivos guardados", "Leer un archivo", "Pruebas del teclado en pantalla",
     "Grabadora", "Escuchar una grabación", "Pruebas de la Grabadora",
+    "Teclado USB", "Pruebas del teclado USB", "Cambiar la contraseña", "Contraseñas antiguas",
 };
 static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
 
@@ -437,7 +438,7 @@ lv_obj_t *boton_texto(lv_obj_t *padre, lv_group_t *g, const char *texto, lv_even
 // botón de ojo para ver lo que se escribe, y a la derecha el icono del teclado en pantalla.
 // ---------------------------------------------------------------------------
 struct CampoPwd { lv_obj_t *ta, *ojo; };
-static CampoPwd s_pwd[24];   // (13 del acceso y las notas + 2 de las Utilidades + margen)
+static CampoPwd s_pwd[40];   // (13 del acceso y las notas + 3 de las Utilidades + 6 de la V3 + margen)
 static uint8_t s_pwd_n = 0;
 
 static void icono_ojo(lv_obj_t *ojo, bool oculto)
@@ -534,6 +535,20 @@ lv_obj_t *crear_campo(lv_obj_t *padre, lv_group_t *g, bool contrasena, const cha
     }
     tp_preparar_campo(fila, ta, contrasena);   // marca el campo y pone el icono del teclado (si está activado)
     return ta;
+}
+
+// Solo lectura (V3): LVGL avisa (LV_EVENT_INSERT) antes de escribir Y antes de borrar; con el texto de sustitución
+// vacío, no hace ninguna de las dos. Poner el texto desde el programa (poner_en_campo) sí funciona.
+static void solo_leer_cb(lv_event_t *e) { lv_textarea_set_insert_replace(lv_event_get_target(e), ""); }
+
+void campo_solo_lectura(lv_obj_t *ta)
+{
+    if (!ta || !lv_obj_is_valid(ta)) return;
+    lv_obj_add_flag(ta, FLAG_SOLO_LEER);   // (entrada.cpp: para el teclado no es un campo de texto)
+    lv_obj_add_event_cb(ta, solo_leer_cb, LV_EVENT_INSERT, nullptr);
+    lv_obj_set_style_opa(ta, LV_OPA_TRANSP, LV_PART_CURSOR);   // sin cursor: no se escribe en él
+    lv_obj_t *ico = tp_icono_de(ta);
+    if (ico) lv_obj_del(ico);   // sin teclado en pantalla
 }
 
 // Pone un texto en un campo. Si es de contraseña, LVGL lo enseñaría en claro 1,5 s (lo que
@@ -886,6 +901,9 @@ static void crear_ajustes()
     // Fase 7
     b = fila_lista(lista, p.grp, LV_SYMBOL_LOOP, "Transferir (http o https)");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_CERT);
+    // V3: escribir por USB como un teclado (distribución, velocidad y un texto de prueba)
+    b = fila_lista(lista, p.grp, LV_SYMBOL_USB, "Teclado USB");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_AJ_USB);
 
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Accesibilidad");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_ACCESIBILIDAD);
@@ -1094,6 +1112,8 @@ static void crear_diag()
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TP);
     b = fila_lista(lista, p.grp, LV_SYMBOL_AUDIO, "Grabadora de voz");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_GRAB);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_USB, "Teclado USB");
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_USB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, "Códigos de teclas (modo raw)");
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TECLAS);
     b = fila_lista(lista, p.grp, LV_SYMBOL_EDIT, "Escribir con ñ y tildes");
@@ -1568,7 +1588,7 @@ static void actualizar_indicadores()
 static lv_obj_t *foco_texto_actual()
 {
     lv_obj_t *f = lv_group_get_focused(s_p[s_actual].grp);
-    return (f && lv_obj_check_type(f, &lv_textarea_class)) ? f : nullptr;
+    return (f && lv_obj_check_type(f, &lv_textarea_class) && !lv_obj_has_flag(f, FLAG_SOLO_LEER)) ? f : nullptr;
 }
 
 static void actualizar_capa_superior()
@@ -1601,6 +1621,7 @@ static void crear_pantallas()
     crear_pantallas_util(); // Utilidades (Fase 5)
     crear_pantallas_ajustes(); // Configuración completa (Fase 6)
     crear_pantallas_transferir(); // Transferir por la web (Fase 7)
+    crear_pantallas_usb();        // Escribir por USB: la capa de la cuenta atrás y Configuración → Teclado USB (V3)
 }
 
 // Cambiar el tamaño de letra, el botón Atrás o el ojo rehace todas las pantallas
@@ -1769,6 +1790,8 @@ void ui_loop()
     }
 
     Accion a = entrada_tomar_accion();
+    // Escribiendo por USB (V3): Atrás, Salir, la bola larga… solo cancelan (como cualquier tecla).
+    if (ui_usb_atender(a)) a = ACC_NINGUNA;
     bool dentro = auth_sesion_abierta();
     if (s_actual == P_ARRANQUE) {
         // Cualquier tecla, toque o movimiento (o el tiempo) pasa al acceso: asistente,
@@ -1800,6 +1823,7 @@ void ui_loop()
     ui_util_loop();
     ui_ajustes_loop();
     ui_transferir_loop();
+    ui_usb_loop();
 
     uint32_t ahora = millis();
     if (ahora - s_ult_refresco >= 500) {

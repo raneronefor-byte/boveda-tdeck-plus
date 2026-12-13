@@ -648,6 +648,48 @@ bool gen_frase(char *out, size_t n, int palabras, char sep, bool mayus, bool num
     return true;
 }
 
+bool gen_facil(char *out, size_t n)
+{
+    return gen_frase(out, n, GEN_FACIL_PALABRAS, '.', true, true);
+}
+
+// Comprueba la forma: 5 palabras de la lista (de 3 a 9 letras, la primera en mayúscula), cada una con un punto
+// detrás, y 2 cifras al final. Solo letras ASCII, cifras y puntos: sale igual con teclado español o inglés.
+bool gen_facil_valida(const char *f)
+{
+    if (!f) return false;
+    const char *q = f;
+    for (int p = 0; p < GEN_FACIL_PALABRAS; p++) {
+        if (*q < 'A' || *q > 'Z') return false;
+        char w[10];
+        size_t l = 0;
+        w[l++] = (char)(*q++ - 'A' + 'a');
+        while (*q >= 'a' && *q <= 'z') {
+            if (l >= 9) return false;
+            w[l++] = *q++;
+        }
+        if (l < 3 || *q != '.') return false;
+        w[l] = 0;
+        q++;
+        // (la lista está en orden alfabético: búsqueda binaria)
+        int a = 0, b = (int)N_PALABRAS_ES - 1;
+        bool esta = false;
+        while (a <= b && !esta) {
+            int m = (a + b) / 2, c = strcmp(PALABRAS_ES[m], w);
+            if (c == 0) esta = true;
+            else if (c < 0) a = m + 1;
+            else b = m - 1;
+        }
+        if (!esta) return false;
+    }
+    return q[0] >= '0' && q[0] <= '9' && q[1] >= '0' && q[1] <= '9' && q[2] == 0;
+}
+
+double gen_bits_facil()
+{
+    return gen_bits_frase(GEN_FACIL_PALABRAS, true);
+}
+
 const char *gen_fuerza(double bits)
 {
     if (bits < 45) return "débil";
@@ -674,7 +716,7 @@ size_t gen_simbolos_limpiar(const char *in, char *out, size_t n)
 
 void gen_opciones_arreglar(OpcionesGen &o)
 {
-    o.frase = o.frase ? 1 : 0;
+    if (o.frase > GEN_MODO_FACIL) o.frase = GEN_MODO_FRASE;   // (antes de la V3, todo lo que no era 0 era frase)
     if (o.largo < GEN_LARGO_MIN) o.largo = GEN_LARGO_MIN;
     if (o.largo > GEN_LARGO_MAX) o.largo = GEN_LARGO_MAX;
     o.juegos &= (uint8_t)(GEN_MAYUS | GEN_MINUS | GEN_CIFRAS);
@@ -732,6 +774,7 @@ bool gen_con_opciones(char *out, size_t n, const OpcionesGen &op)
     OpcionesGen o = op;
     gen_opciones_arreglar(o);
     if (!out || !n || gen_opciones_problema(o)) return false;
+    if (o.frase == GEN_MODO_FACIL) return gen_facil(out, n);
     if (o.frase) return gen_frase(out, n, o.palabras, o.sep, o.mayus, o.numero);
     if (n < (size_t)o.largo + 1) return false;
     char s[GEN_MIOS_MAX + 1];
@@ -743,6 +786,7 @@ double gen_bits_opciones(const OpcionesGen &op)
 {
     OpcionesGen o = op;
     gen_opciones_arreglar(o);
+    if (o.frase == GEN_MODO_FACIL) return gen_bits_facil();
     if (o.frase) return gen_bits_frase(o.palabras, o.numero);
     char s[GEN_MIOS_MAX + 1];
     const char *sim = gen_simbolos_de(o, s, sizeof(s));

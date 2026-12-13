@@ -12,6 +12,7 @@ static char s_tz[48] = "CET-1CEST,M3.5.0,M10.5.0/3";
 static uint8_t s_origen_hora = 0;   // GPS
 static uint8_t s_micro = 0;         // micrófonos 1-2
 static uint16_t s_zum[2] = {0, 0};  // sin tonos que quitar
+static uint8_t s_usb = 0;           // teclado USB: español, velocidad normal
 
 // Por defecto: todo activado, salvo ignorar repeticiones
 // (puede comerse letras dobles como "ll" o "rr" si se activa sin necesitarlo).
@@ -46,6 +47,7 @@ void ajustes_cargar()
         uint16_t z[2];
         if (p.getBytesLength("zum") == sizeof(z) && p.getBytes("zum", z, sizeof(z)) == sizeof(z))
             for (int i = 0; i < 2; i++) s_zum[i] = z[i] <= 8000 ? z[i] : 0;
+        s_usb = p.getUChar("usb", 0) & 3;
         ConfigAcc c;
         if (p.getBytesLength("acc") == sizeof(c) && p.getBytes("acc", &c, sizeof(c)) == sizeof(c)
             && c.version == ACC_VERSION) {
@@ -138,5 +140,20 @@ bool ajustes_set_zumbido(const uint16_t hz[2])
         s_zum[0] = z[0];
         s_zum[1] = z[1];
     }
+    return ok;
+}
+
+uint8_t ajustes_usb_dist() { return s_usb & 1; }
+uint8_t ajustes_usb_vel() { return (s_usb >> 1) & 1; }
+
+bool ajustes_set_usb(uint8_t dist, uint8_t vel)
+{
+    uint8_t v = (uint8_t)((dist ? 1 : 0) | (vel ? 2 : 0));
+    if (v == s_usb) return true;
+    Preferences p;
+    if (!p.begin(NS, false)) return false;
+    bool ok = p.putUChar("usb", v) == 1;
+    p.end();
+    if (ok) s_usb = v;
     return ok;
 }

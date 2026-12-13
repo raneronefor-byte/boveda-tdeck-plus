@@ -21,6 +21,7 @@
 #include "registro.h"
 #include "storage.h"
 #include "ui.h"
+#include "usb_hid_esp.h"
 
 // Pila de loop(): 16 KB en vez de 8 KB. La interfaz llama a la criptografía y a la SD
 // (FatFs con nombres largos usa la pila), y así sobra margen. Arduino la deja cambiar
@@ -29,7 +30,10 @@ size_t getArduinoLoopTaskStackSize(void) { return 16 * 1024; }
 
 void setup()
 {
-    diag_iniciar();                          // motivo del último reinicio (lo primero)
+    // El USB, lo primero (V3): SOLO como teclado. Desde aquí, el USB de fábrica del chip (puerto
+    // serie y JTAG, con el que un ordenador puede reiniciarlo o ponerlo en modo descarga) ya no está en el cable.
+    usb_hid_iniciar();
+    diag_iniciar();                          // motivo del último reinicio (no cambia por encender el USB)
     err_iniciar();                           // apuntar cada reserva de memoria fallida (v0.4.3)
     board_init();                            // alimentación de periféricos y bus SPI
     // La pantalla y su luz, ya: si algo falla después, se ve el paso y el porqué (y el

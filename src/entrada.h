@@ -22,6 +22,10 @@
 #include "ajustes.h"
 #include "teclado.h"
 
+// Campo de solo lectura (V3: la contraseña pendiente y las antiguas, ui.cpp: campo_solo_lectura): para el teclado
+// no es un campo de texto (W/S pasan al siguiente, Retroceso es Atrás) y LVGL no deja cambiarlo.
+#define FLAG_SOLO_LEER LV_OBJ_FLAG_USER_4
+
 enum Accion : uint8_t {
     ACC_NINGUNA = 0,
     ACC_ATRAS,      // swipe a la derecha, Retroceso con el campo vacío o fuera de un campo

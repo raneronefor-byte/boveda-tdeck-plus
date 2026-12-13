@@ -60,6 +60,69 @@ bool Texto::poner(const char *s, size_t max_car)
     return true;
 }
 
+// --- Contraseña pendiente e historial (versión 7) ------------------------------------
+bool bd_copiar_entrada(Entrada &dst, const Entrada &src)
+{
+    dst.id = src.id;
+    dst.mod = src.mod;
+    dst.origen = src.origen;
+    if (!dst.web.poner(src.web.c(), BD_MAX_WEB) || !dst.nombre.poner(src.nombre.c(), BD_MAX_NOMBRE) ||
+        !dst.usuario.poner(src.usuario.c(), BD_MAX_USUARIO) || !dst.clave.poner(src.clave.c(), BD_MAX_CLAVE) ||
+        !dst.nota.poner(src.nota.c(), BD_MAX_NOTA_CLAVE) || !dst.pendiente.poner(src.pendiente.c(), BD_MAX_CLAVE))
+        return false;
+    VectorSeguro<ClaveVieja> h;
+    h.reserve(src.historial.size());
+    for (const ClaveVieja &v : src.historial) {
+        ClaveVieja c;
+        c.fecha = v.fecha;
+        if (!c.clave.poner(v.clave.c(), BD_MAX_CLAVE)) return false;
+        h.push_back(std::move(c));
+    }
+    dst.historial.swap(h);   // (lo que hubiera se borra al soltarlo)
+    return true;
+}
+
+bool bd_historial_anadir(Entrada &e, const char *clave, uint32_t fecha)
+{
+    if (!clave || !clave[0]) return true;
+    ClaveVieja c;
+    c.fecha = fecha;
+    if (!c.clave.poner(clave, BD_MAX_CLAVE)) return false;
+    for (size_t i = 0; i < e.historial.size(); i++) {
+        if (strcmp(e.historial[i].clave.c(), c.clave.c()) == 0) {
+            e.historial.erase(e.historial.begin() + (long)i);   // la repetida sale (se borra al soltarla)
+            break;
+        }
+    }
+    e.historial.insert(e.historial.begin(), std::move(c));
+    while (e.historial.size() > BD_MAX_HISTORIAL) e.historial.pop_back();
+    return true;
+}
+
+bool bd_heredar(Entrada &nueva, const Entrada &vieja, uint32_t ahora)
+{
+    Entrada t;   // (se copia aparte: si falta memoria, 'nueva' no queda a medias)
+    if (!bd_copiar_entrada(t, vieja)) return false;
+    if (!vieja.clave.vacio() && strcmp(vieja.clave.c(), nueva.clave.c()) != 0 &&
+        !bd_historial_anadir(t, vieja.clave.c(), ahora))
+        return false;
+    if (!t.pendiente.vacio() && strcmp(t.pendiente.c(), nueva.clave.c()) == 0) t.pendiente.liberar();
+    nueva.pendiente = std::move(t.pendiente);
+    nueva.historial.swap(t.historial);
+    return true;
+}
+
+bool bd_confirmar_pendiente(Entrada &e, uint32_t ahora)
+{
+    if (e.pendiente.vacio()) return false;
+    Entrada t;
+    if (!bd_copiar_entrada(t, e) || !bd_historial_anadir(t, e.clave.c(), ahora)) return false;
+    e.historial.swap(t.historial);
+    e.clave = std::move(e.pendiente);   // (la pendiente queda vacía)
+    e.mod = ahora;
+    return true;
+}
+
 // --- BaseDatos ---------------------------------------------------------------------------------
 void BaseDatos::vaciar()
 {
@@ -267,9 +330,24 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
         x.origen = (v < 5 || (int)(o["g"] | 0) == 1) ? ORIGEN_GOOGLE : ORIGEN_MIA;
         if (!x.web.poner(o["w"] | "", BD_MAX_WEB) || !x.nombre.poner(o["n"] | "", BD_MAX_NOMBRE) ||
             !x.usuario.poner(o["u"] | "", BD_MAX_USUARIO) || !x.clave.poner(o["p"] | "", BD_MAX_CLAVE) ||
-            !x.nota.poner(o["o"] | "", BD_MAX_NOTA_CLAVE)) {
+            !x.nota.poner(o["o"] | "", BD_MAX_NOTA_CLAVE) || !x.pendiente.poner(o["pp"] | "", BD_MAX_CLAVE)) {
             bd.vaciar();
             return BD_SIN_MEMORIA;
+        }
+        // Historial (versión 7): la más reciente primero; las vacías se saltan y, si hubiera más, se quedan
+        // las BD_MAX_HISTORIAL primeras.
+        JsonArrayConst h = o["h"];
+        for (JsonObjectConst hv : h) {
+            if (x.historial.size() >= BD_MAX_HISTORIAL) break;
+            const char *k = hv["p"] | "";
+            if (!k[0]) continue;
+            ClaveVieja c;
+            c.fecha = hv["f"] | 0u;
+            if (!c.clave.poner(k, BD_MAX_CLAVE)) {
+                bd.vaciar();
+                return BD_SIN_MEMORIA;
+            }
+            x.historial.push_back(std::move(c));
         }
         bd.entradas.push_back(std::move(x));
     }
@@ -449,6 +527,15 @@ char *bd_a_json(const BaseDatos &bd, size_t *n)
         if (!x.usuario.vacio()) o["u"] = x.usuario.c();
         if (!x.clave.vacio()) o["p"] = x.clave.c();
         if (!x.nota.vacio()) o["o"] = x.nota.c();
+        if (!x.pendiente.vacio()) o["pp"] = x.pendiente.c();
+        if (!x.historial.empty()) {
+            JsonArray h = o["h"].to<JsonArray>();
+            for (const ClaveVieja &v : x.historial) {
+                JsonObject hv = h.add<JsonObject>();
+                hv["p"] = v.clave.c();
+                if (v.fecha) hv["f"] = v.fecha;
+            }
+        }
     }
     JsonArray ad = doc["dias"].to<JsonArray>();
     for (const NotaDia &x : bd.dias) {

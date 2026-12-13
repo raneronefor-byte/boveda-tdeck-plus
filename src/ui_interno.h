@@ -63,6 +63,9 @@ enum PantallaId : uint8_t {
     P_DIAG_TP,
     // Utilidades → Grabadora de voz (0.7.8, ui_grabadora.cpp): grabar y la lista; escuchar una. Y sus pruebas.
     P_UT_GRAB, P_UT_GRAB_VER, P_DIAG_GRAB,
+    // Escribir por USB como un teclado (V3 = 0.7.12): Configuración → Teclado USB y sus pruebas
+    // (ui_usb.cpp); cambiar la contraseña de una web y las contraseñas antiguas (ui_bd.cpp).
+    P_AJ_USB, P_DIAG_USB, P_CAMBIO, P_HISTORIAL,
     P_N
 };
 
@@ -120,6 +123,9 @@ void borrar_campo(lv_obj_t *ta);
 // Pone un texto en un campo; en los de contraseña, sin que se vea nunca en claro (LVGL
 // enseñaría el texto 1,5 s). Usar siempre esta, no lv_textarea_set_text.
 void poner_en_campo(lv_obj_t *ta, const char *txt);
+// Campo (hecho con crear_campo) de solo lectura (V3: la contraseña pendiente y las antiguas): se ve con el ojo,
+// pero ninguna tecla lo cambia; sin el icono del teclado en pantalla; W/S pasan de largo y Retroceso es Atrás.
+void campo_solo_lectura(lv_obj_t *ta);
 
 // --- Teclado en pantalla (ui_teclado_pantalla.cpp) ----------
 // El de LVGL (lv_keyboard) con los colores del tema, en la mitad de abajo de la pantalla; sustituye al botón «Ñ á».
@@ -129,6 +135,7 @@ void poner_en_campo(lv_obj_t *ta, const char *txt);
 #define FLAG_CAMPO      LV_OBJ_FLAG_USER_1   // campo hecho con crear_campo (la prueba lo comprueba)
 #define FLAG_CONTRASENA LV_OBJ_FLAG_USER_2   // campo de contraseña: el teclado va sin «burbuja»
 #define FLAG_ICONO_TP   LV_OBJ_FLAG_USER_3   // el icono de teclado de un campo
+// (FLAG_SOLO_LEER = LV_OBJ_FLAG_USER_4, en entrada.h: campo de solo lectura, ver campo_solo_lectura)
 enum CapaTp : uint8_t { TP_MIN, TP_MAY, TP_SIM, TP_ENE, TP_CAPAS };   // minúsculas, mayúsculas, 1#, «ñá»
 void tp_crear();                                            // una vez, en la capa de encima
 void tp_preparar_campo(lv_obj_t *fila, lv_obj_t *ta, bool contrasena);   // desde crear_campo
@@ -176,13 +183,16 @@ void ui_util_loop();                 // relojes, avisos del temporizador, altavo
 bool ui_util_listo_para_bloquear();  // false mientras guarda lo que se escribía en una utilidad
 void ui_util_cerrar();               // al bloquear: lo de las utilidades fuera de la RAM
 bool ui_prueba_avisos(char *d, size_t n);   // (ui.cpp) tocar los avisos Mayús/Alt/Sym los fija y los quita
-// «Sugerir contraseña» del editor de contraseñas (ui_bd.cpp): el panel del generador de Utilidades dentro de
-// la pantalla del editor, en el contenedor 'c'. «Usar esta» llama a 'usar' con la contraseña.
-void ui_util_sugerir_crear(Pantalla &p, lv_obj_t *c, void (*usar)(const char *clave));
-bool ui_util_sugerir_abrir();        // pinta las opciones, genera una y pone el foco en «Usar esta»
-void ui_util_sugerir_cerrar();       // borra lo generado
-const char *ui_util_sugerir_clave(); // (pruebas) lo que hay en su campo
-lv_obj_t *ui_util_sugerir_boton_usar();
+// «Sugerir contraseña» del editor de contraseñas (ui_bd.cpp) y «Otro tipo» de «Cambiar la contraseña» (V3): el
+// panel del generador de Utilidades dentro de otra pantalla, en el contenedor 'c'. «Usar esta» llama a 'usar' con
+// la contraseña. Hay dos: SUG_EDITOR y SUG_CAMBIO.
+enum : uint8_t { SUG_EDITOR = 1, SUG_CAMBIO = 2 };
+void ui_util_sugerir_crear(uint8_t cual, Pantalla &p, lv_obj_t *c, void (*usar)(const char *clave));
+bool ui_util_sugerir_abrir(uint8_t cual);        // pinta las opciones, genera una y pone el foco en «Usar esta»
+void ui_util_sugerir_cerrar(uint8_t cual);       // borra lo generado
+const char *ui_util_sugerir_clave(uint8_t cual); // (pruebas) lo que hay en su campo
+lv_obj_t *ui_util_sugerir_boton_usar(uint8_t cual);
+lv_obj_t *ui_util_sugerir_boton_modo(uint8_t cual, uint8_t modo);   // (pruebas) «Contraseña» / «Fácil de recordar»
 
 // Configuración completa, Fase 6 (ui_ajustes.cpp)
 #include "net.h"
@@ -267,3 +277,27 @@ void ui_transferir_prueba_envejecer_sesion();            // como si llevase más
 uint32_t ui_transferir_prueba_espera_ms();
 bool ui_transferir_prueba_sesion_abierta();
 void ui_transferir_prueba_limpiar();
+
+// Escribir por USB como un teclado (V3 = 0.7.12, ui_usb.cpp). La cuenta atrás de 3 s y la escritura
+// van en una capa encima de todo: cualquier tecla, la bola, tocar la pantalla, bloquear o quitar el cable la
+// cancelan. Nunca pulsa Intro; el Tab solo va entre el usuario y la contraseña (o entre la nueva y la nueva).
+enum ResUsb : uint8_t {
+    RU_HECHO = 0,   // escrito entero
+    RU_CANCELADO,   // una tecla, la bola, un toque, Atrás…
+    RU_FALLO,       // se quitó el cable, el ordenador no respondió o no se pudo quitar su Bloq Mayús
+    RU_NO_EMPEZO,   // no se escribió nada: sin ordenador, bloqueada, letras imposibles, vacío, demasiado largo…
+};
+// Escribe 'a' y, si 'tras_tab' no es nullptr, un Tab y 'tras_tab' (usuario + Tab + contraseña; nueva + Tab + nueva).
+// 'titulo' sale arriba en la capa («Escribir la contraseña»). 'fin' recibe el resultado y un texto para enseñarlo
+// (también si no empezó). false si no empezó (entonces ya llamó a 'fin').
+bool ui_usb_escribir(const char *a, const char *tras_tab, const char *titulo, void (*fin)(ResUsb r, const char *txt));
+bool ui_usb_activo();                  // la capa está abierta (aviso de signos, cuenta atrás o escribiendo)
+bool ui_usb_atender(uint8_t accion);   // con la capa abierta: Atrás, Salir, la bola larga… cancelan (true = atendida)
+void ui_usb_cancelar();                // sin avisar a nadie: al bloquear y al rehacer las pantallas
+void ui_usb_loop();
+bool ui_usb_conectado();               // hay un ordenador (lo ha reconocido y no está dormido)
+void crear_pantallas_usb();            // la capa y Configuración → Teclado USB
+// Los botones de escribir: grises sin ordenador y en color con él (ui_usb_loop los repinta). Y el icono USB de la
+// cabecera ('titulo' = la etiqueta del título de cabecera(): se estrecha para dejarle sitio a la derecha).
+void ui_usb_boton(lv_obj_t *b);
+void ui_usb_icono_cabecera(lv_obj_t *titulo);

@@ -8,8 +8,8 @@
 #   rm compile_commands.json          # (borrarlo al terminar)
 #
 # Ojo: el compilador escribe las rutas como «src/…» (sin barra delante); por eso se filtra
-# por las dos formas. Los avisos «missing initializer» de la tabla E[] de ui_cripto.cpp son
-# conocidos e inofensivos (los campos de estado empiezan a cero; 176 desde la v0.6.0).
+# por las dos formas. (Hasta la v0.7.11 salían 176 avisos «missing initializer» de la tabla E[]
+# de ui_cripto.cpp, inofensivos; desde la V3 lo fijo va en E_FIJO, entero, y ya no salen.)
 import json
 import os
 import shlex
