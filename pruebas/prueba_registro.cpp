@@ -1,7 +1,9 @@
 // prueba_registro.cpp — Se ejecuta en la Raspberry Pi, NO en el T-Deck.
 // Comprueba el registro de diagnóstico de la microSD (src/registro.cpp) y los textos de los
 // errores técnicos (src/errores.cpp), con una carpeta temporal haciendo de tarjeta:
-//   - archivos numerados en /boveda_diagnostico/ (001, 002…), cada prefijo por su lado;
+//   - una carpeta por versión, /boveda_diagnostico/vX.Y.Z/, y la versión en el nombre
+//     (probarlo_todo_vX.Y.Z_001.txt…), cada prefijo por su lado; los de otras versiones no cuentan;
+//   - el número sigue desde el apuntado (en el T-Deck, en la NVS) aunque se borren los de la tarjeta;
 //   - añadir al final; nunca escribe fuera de su carpeta, nunca pisa ni borra nada;
 //   - sin tarjeta no hace nada; con 999 archivos se para (no borra para hacer sitio);
 //   - los textos: miles, memoria antes → después y errores con su código exacto.
@@ -16,8 +18,10 @@
 #include <sys/stat.h>
 #include "../src/crypto.h"
 #include "../src/errores.h"
+#include "../src/idioma.h"
 #include "../src/registro.h"
 #include "../src/storage_seguro.h"
+#include "../src/version.h"
 
 // Lo que en el T-Deck ponen crypto_esp.cpp y storage.cpp (para enlazar storage_seguro.cpp).
 void ss_bloquear() {}
@@ -81,6 +85,14 @@ static bool existe(const std::string &r)
     return stat(r.c_str(), &st) == 0;
 }
 
+static bool escribir_archivo(const std::string &r, const char *texto)
+{
+    FILE *f = fopen(r.c_str(), "w");
+    if (!f) return false;
+    bool ok = fputs(texto, f) >= 0;
+    return fclose(f) == 0 && ok;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -88,31 +100,57 @@ int main(int argc, char **argv)
         return 2;
     }
     const std::string raiz = argv[1];
-    const std::string dir = raiz + DIR_REGISTRO;
-    printf("Registro de diagnóstico en la microSD (/boveda_diagnostico/)\n");
+    const std::string base = raiz + DIR_REGISTRO;            // /boveda_diagnostico
+    const std::string dir = base + "/v" BOVEDA_VERSION;      // la carpeta de esta versión
+    const std::string v = "_v" BOVEDA_VERSION "_";           // la versión en el nombre
+    printf("Registro de diagnóstico en la microSD (/boveda_diagnostico/v%s/)\n", BOVEDA_VERSION);
 
     // Sin tarjeta montada: nada.
     ss_fijar_raiz("");
     char ruta[REGISTRO_RUTA_MAX];
-    comprobar("sin tarjeta no escribe nada", !registro_nuevo("probarlo_todo", "x", ruta, sizeof(ruta)) && !existe(dir));
+    comprobar("sin tarjeta no escribe nada", !registro_nuevo("probarlo_todo", "x", ruta, sizeof(ruta)) && !existe(base));
     comprobar("sin tarjeta no añade nada", !registro_anadir((raiz + "/x.txt").c_str(), "x"));
 
-    // Archivos numerados.
+    // Archivos numerados, en la carpeta de esta versión.
     ss_fijar_raiz(raiz.c_str());
     // Un archivo del usuario en la raíz (como los de M5Launcher): no se toca.
-    FILE *f = fopen((raiz + "/launcher.bin").c_str(), "w");
-    fputs("no tocar", f);
-    fclose(f);
-    bool a = registro_nuevo("probarlo_todo", "Cabecera\n", ruta, sizeof(ruta));
+    escribir_archivo(raiz + "/launcher.bin", "no tocar");
+    // Informes de antes: sueltos (como los de antes de la V4) y en la carpeta de otra versión.
+    mkdir(base.c_str(), 0775);
+    mkdir((base + "/v0.0.1").c_str(), 0775);
+    escribir_archivo(base + "/probarlo_todo_007.txt", "de antes");
+    escribir_archivo(base + "/v0.0.1/probarlo_todo_v0.0.1_005.txt", "de otra versión");
+    unsigned a = registro_nuevo("probarlo_todo", "Cabecera\n", ruta, sizeof(ruta));
     std::string r1 = ruta;
-    bool b = registro_nuevo("probarlo_todo", "Otra\n", ruta, sizeof(ruta));
+    unsigned b = registro_nuevo("probarlo_todo", "Otra\n", ruta, sizeof(ruta));
     std::string r2 = ruta;
-    bool c = registro_nuevo("fallo", "Fallo\n", ruta, sizeof(ruta));
+    unsigned c = registro_nuevo("fallo", "Fallo\n", ruta, sizeof(ruta));
     std::string r3 = ruta;
-    comprobar("crea la carpeta y numera: probarlo_todo_001, _002 y fallo_001",
-              a && b && c && r1 == dir + "/probarlo_todo_001.txt" && r2 == dir + "/probarlo_todo_002.txt" &&
-                  r3 == dir + "/fallo_001.txt" && leer(r1) == "Cabecera\n" && leer(r3) == "Fallo\n");
-    comprobar("nombre para la pantalla", !strcmp(registro_nombre(r2.c_str()), "probarlo_todo_002.txt"));
+    comprobar("carpeta de la versión y versión en el nombre: probarlo_todo_v…_001, _002 y fallo_v…_001",
+              a == 1 && b == 2 && c == 1 && r1 == dir + "/probarlo_todo" + v + "001.txt" &&
+                  r2 == dir + "/probarlo_todo" + v + "002.txt" && r3 == dir + "/fallo" + v + "001.txt" &&
+                  leer(r1) == "Cabecera\n" && leer(r3) == "Fallo\n");
+    comprobar("los informes de antes y de otras versiones no cuentan ni se tocan",
+              leer(base + "/probarlo_todo_007.txt") == "de antes" &&
+                  leer(base + "/v0.0.1/probarlo_todo_v0.0.1_005.txt") == "de otra versión" &&
+                  contar(base + "/v0.0.1") == 1);
+    comprobar("nombre para la pantalla", registro_nombre(r2.c_str()) == "probarlo_todo" + v + "002.txt");
+    comprobar("ruta como se ve en la tarjeta: /boveda_diagnostico/v…/probarlo_todo_v…_002.txt",
+              registro_en_tarjeta(r2.c_str()) == DIR_REGISTRO "/v" BOVEDA_VERSION "/probarlo_todo" + v + "002.txt");
+
+    // El número apuntado (en el T-Deck, en la NVS): sigue subiendo aunque se borren los de la tarjeta.
+    unsigned d = registro_nuevo("fallo", "F\n", ruta, sizeof(ruta), 41);
+    std::string r4 = ruta;
+    unsigned e5 = registro_nuevo("fallo", "G\n", ruta, sizeof(ruta), 3);
+    std::string r5 = ruta;
+    comprobar("sigue desde el número apuntado (41 → 042) y, si en la carpeta hay uno mayor, desde ese (043)",
+              d == 42 && r4 == dir + "/fallo" + v + "042.txt" && e5 == 43 && r5 == dir + "/fallo" + v + "043.txt" &&
+                  leer(r3) == "Fallo\n");
+    uint32_t ap = registro_apunte(42);
+    comprobar("lo apuntado: la misma versión sigue; otra versión o un número raro vuelven a 0",
+              registro_desde_apunte(ap) == 42 && registro_desde_apunte(0) == 0 &&
+                  registro_desde_apunte(ap ^ 0x10000u) == 0 && registro_desde_apunte((ap & 0xFFFF0000u) | 1000u) == 0 &&
+                  registro_desde_apunte(registro_apunte(999)) == 999);
 
     // Añadir al final.
     bool an = registro_anadir(r1.c_str(), "[BIEN] prueba 1\n") && registro_anadir(r1.c_str(), "[MAL] prueba 2\n");
@@ -122,35 +160,49 @@ int main(int argc, char **argv)
     int antes = contar(raiz);
     bool fuera = registro_anadir((raiz + "/launcher.bin").c_str(), "x") ||
                  registro_anadir((raiz + "/carpeta_segura/x.txt").c_str(), "x") ||
-                 registro_anadir((dir + "/../launcher.bin").c_str(), "x") ||
+                 registro_anadir((dir + "/../probarlo_todo_007.txt").c_str(), "x") ||
+                 registro_anadir((base + "/probarlo_todo_007.txt").c_str(), "x") ||
+                 registro_anadir((base + "/v0.0.1/probarlo_todo_v0.0.1_005.txt").c_str(), "x") ||
                  registro_anadir((dir + "/sub/x.txt").c_str(), "x") || registro_anadir(dir.c_str(), "x") ||
                  registro_anadir((dir + "/").c_str(), "x");
-    comprobar("nunca escribe fuera de /boveda_diagnostico/ (ni sube con ..)",
-              !fuera && leer(raiz + "/launcher.bin") == "no tocar" && contar(raiz) == antes);
+    comprobar("solo añade dentro de la carpeta de su versión (ni arriba, ni en otra versión, ni sube con ..)",
+              !fuera && leer(raiz + "/launcher.bin") == "no tocar" && contar(raiz) == antes &&
+                  leer(base + "/probarlo_todo_007.txt") == "de antes" &&
+                  leer(base + "/v0.0.1/probarlo_todo_v0.0.1_005.txt") == "de otra versión");
     comprobar("prefijos raros no valen (/, . o vacío)",
               !registro_nuevo("../x", "x", ruta, sizeof(ruta)) && !registro_nuevo("a.b", "x", ruta, sizeof(ruta)) &&
                   !registro_nuevo("", "x", ruta, sizeof(ruta)));
 
+    // Un archivo con el nombre de la carpeta de la versión: no se toca ni se escribe nada.
+    const std::string raiz2 = raiz + "/otra_tarjeta";
+    mkdir(raiz2.c_str(), 0775);
+    mkdir((raiz2 + DIR_REGISTRO).c_str(), 0775);
+    escribir_archivo(raiz2 + DIR_REGISTRO "/v" BOVEDA_VERSION, "soy un archivo");
+    ss_fijar_raiz(raiz2.c_str());
+    comprobar("si hay un archivo con el nombre de la carpeta, no escribe nada",
+              !registro_nuevo("probarlo_todo", "x", ruta, sizeof(ruta)) &&
+                  leer(raiz2 + DIR_REGISTRO "/v" BOVEDA_VERSION) == "soy un archivo" &&
+                  contar(raiz2 + DIR_REGISTRO) == 1);
+    ss_fijar_raiz(raiz.c_str());
+
     // Con 999 se para: no pisa ni borra nada para hacer sitio.
+    int al_empezar = contar(dir);
     bool relleno = true;
     for (int i = 3; i <= 999 && relleno; i++) {
-        char n[32];
-        snprintf(n, sizeof(n), "/probarlo_todo_%03d.txt", i);
-        FILE *g = fopen((dir + n).c_str(), "w");   // (ruta entera: la de la Pi es larga)
-        relleno = g != nullptr;
-        if (g) {
-            fputs("viejo", g);
-            fclose(g);
-        }
+        char n[48];
+        snprintf(n, sizeof(n), "/probarlo_todo%s%03d.txt", v.c_str(), i);
+        relleno = escribir_archivo(dir + n, "viejo");   // (ruta entera: la de la Pi es larga)
     }
-    comprobar("(preparar 997 archivos viejos en la carpeta)", relleno && contar(dir) == 999 + 1);
+    comprobar("(preparar 997 archivos viejos en la carpeta)", relleno && contar(dir) == al_empezar + 997);
     int con999 = contar(dir);
     bool lleno = !registro_nuevo("probarlo_todo", "nuevo", ruta, sizeof(ruta));
     comprobar("con 999 archivos se para sin borrar ni pisar nada",
-              lleno && contar(dir) == con999 && leer(dir + "/probarlo_todo_999.txt") == "viejo" &&
+              lleno && contar(dir) == con999 && leer(dir + "/probarlo_todo" + v + "999.txt") == "viejo" &&
                   leer(r1).find("Cabecera") == 0);
-    comprobar("los demás prefijos siguen (error_001)", registro_nuevo("error", "e", ruta, sizeof(ruta)) &&
-                                                          std::string(ruta) == dir + "/error_001.txt");
+    comprobar("con 999 apuntados también se para", !registro_nuevo("error", "e", ruta, sizeof(ruta), 999) &&
+                                                       contar(dir) == con999);
+    comprobar("los demás prefijos siguen (error_v…_001)", registro_nuevo("error", "e", ruta, sizeof(ruta)) == 1 &&
+                                                             std::string(ruta) == dir + "/error" + v + "001.txt");
 
     // Textos.
     char t[600];
@@ -178,23 +230,30 @@ int main(int argc, char **argv)
               !strcmp(peq, "ab[OK]c") && k == 7 && !strcmp(peq + 10, "abc") && k2 == 3 &&
                   registro_legible(peq, sizeof(peq), "x\xC3") == 2 && registro_legible(peq, 1, "abc") == 0 && !peq[0]);
 
-    // Errores con su código exacto.
+    // Errores con su código exacto y, delante, el de la Bóveda (E-…), igual en los dos idiomas.
     uint32_t desde = err_ultimo();
-    err_apuntar(ERR_MEMORIA, "heap_caps_malloc", 24, 1u << 3);
-    err_apuntar(ERR_MBEDTLS, "gcm_cifrar: mbedtls_gcm_setkey", -1);
-    err_apuntar(ERR_MBEDTLS, "pbkdf2: mbedtls_md_setup", -0x5180);
-    err_apuntar(ERR_ERRNO, "sd: escribir", 28);
+    err_apuntar(ERR_MEMORIA, TX_RESERVA_DE_MEMORIA, 24, 1u << 3);
+    err_apuntar(ERR_MBEDTLS, TX_GCM_CIFRAR_MBEDTLS_GCM_SETKEY, -1);
+    err_apuntar(ERR_MBEDTLS, TX_PBKDF2_MBEDTLS_MD_SETUP, -0x5180);
+    err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR, 28);
     char e[2000];
     registro_texto_errores(e, sizeof(e), desde, "  ");
     comprobar("errores con su código exacto (memoria DMA, -1, -0x5180, errno 28)",
-              strstr(e, "heap_caps_malloc: no hubo 24 bytes de RAM interna para DMA") &&
-                  strstr(e, "mbedtls_gcm_setkey: -0x0001") && strstr(e, "pbkdf2: mbedtls_md_setup: -0x5180 (MD_ALLOC_FAILED") &&
-                  strstr(e, "sd: escribir: errno 28 (ENOSPC") && err_reservas_fallidas() == 1);
-    for (int i = 0; i < 20; i++) err_apuntar(ERR_OTRO, "relleno", i + 1);
+              strstr(e, "E-MEM-01 reserva de memoria: no hubo 24 bytes de RAM interna para DMA") &&
+                  strstr(e, "E-CIF-11 gcm_cifrar: mbedtls_gcm_setkey: -0x0001") &&
+                  strstr(e, "E-CIF-04 pbkdf2: mbedtls_md_setup: -0x5180 (MD_ALLOC_FAILED") &&
+                  strstr(e, "E-SD-04 sd: escribir: errno 28 (ENOSPC") && err_reservas_fallidas() == 1);
+    for (int i = 0; i < 20; i++) err_apuntar(ERR_OTRO, TX_TRNG_LLENAR_SIN_INICIAR, i + 1);
     registro_texto_errores(e, sizeof(e), desde, "");
     comprobar("si hubo más de 16, dice cuántos ya no se recuerdan y enseña los 16 últimos",
-              strstr(e, "(8 errores anteriores ya no se recuerdan") && strstr(e, "relleno (código 20)") &&
-                  !strstr(e, "heap_caps_malloc"));
+              strstr(e, "(8 errores anteriores ya no se recuerdan") &&
+                  strstr(e, "E-TRNG-01 trng_llenar: sin iniciar (código 20)") && !strstr(e, "E-MEM-01"));
+    // En inglés: el mismo código y el texto traducido al escribirlo (aunque se apuntara en español).
+    idioma_poner(IDIOMA_EN);
+    registro_texto_errores(e, sizeof(e), desde, "");
+    comprobar("en inglés, el mismo código delante y el texto traducido al escribirlo",
+              strstr(e, "E-TRNG-01 trng_llenar: not started (code 20)") != nullptr);
+    idioma_poner(IDIOMA_ES);
     registro_texto_errores(e, sizeof(e), err_ultimo(), "");
     comprobar("sin errores nuevos, nada", e[0] == 0);
 

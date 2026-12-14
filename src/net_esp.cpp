@@ -22,6 +22,7 @@
 #include "errores.h"
 #include "memoria.h"
 #include "net.h"
+#include "textos.h"
 
 static TaskHandle_t s_tarea = nullptr;
 static volatile bool s_ocupado = false, s_listo = false, s_cancelar = false, s_radio = false;
@@ -67,7 +68,7 @@ static void buscar(ResultadoNet &r)
     int n = WiFi.scanNetworks(false, false, false, 300);
     anotar_ram(r);
     if (n < 0) {
-        mensaje(r, "No se pudo buscar redes.");
+        mensaje(r, TXT(NO_SE_PUDO_BUSCAR_REDES));
         return;
     }
     // De más a menos señal; si una red tiene varios puntos de acceso, solo el mejor.
@@ -117,7 +118,7 @@ static bool conectar(ResultadoNet &r, const PeticionNet &p)
     int vista = -1;
     r.red = net_elegir_red(r.vistas, r.n_vistas, aut, p.n_redes, &vista);
     if (r.red < 0) {
-        mensaje(r, p.n_redes ? "Ninguna red guardada está cerca." : "No hay redes guardadas (Configuración → Wi-Fi).");
+        mensaje(r, p.n_redes ? TXT(NINGUNA_RED_GUARDADA_ESTA_CERCA) : TXT(NO_HAY_REDES_GUARDADAS));
         return false;
     }
     r.rssi = r.vistas[vista].rssi;
@@ -132,8 +133,8 @@ static bool conectar(ResultadoNet &r, const PeticionNet &p)
     }
     anotar_ram(r);
     if (e != WL_CONNECTED) {
-        mensaje(r, e == WL_CONNECT_FAILED ? "La red no acepta la conexión (¿contraseña equivocada?)."
-                                          : "La red no responde (¿contraseña equivocada o señal débil?).");
+        mensaje(r, e == WL_CONNECT_FAILED ? TXT(LA_RED_NO_ACEPTA_LA_CONEXION)
+                                          : TXT(LA_RED_NO_RESPONDE_CONTRASENA));
         return false;
     }
     r.conectada = true;
@@ -184,13 +185,13 @@ static void tiempo(ResultadoNet &r, const PeticionNet &p)
 {
     char ruta[160];
     if (!net_ruta_tiempo(p.lat, p.lon, ruta, sizeof(ruta))) {
-        mensaje(r, "Coordenadas imposibles para el tiempo.");
+        mensaje(r, TXT(COORDENADAS_IMPOSIBLES_PARA_EL));
         return;
     }
     char *buf = (char *)mem_datos(RESPUESTA_MAX + 1);   // PSRAM (regla de memoria)
     if (!buf) {
-        err_apuntar(ERR_MEMORIA, "tiempo: respuesta (PSRAM)", (int32_t)(RESPUESTA_MAX + 1), MALLOC_CAP_SPIRAM);
-        mensaje(r, "Sin memoria para la respuesta del tiempo.");
+        err_apuntar(ERR_MEMORIA, TX_TIEMPO_RESPUESTA_PSRAM, (int32_t)(RESPUESTA_MAX + 1), MALLOC_CAP_SPIRAM);
+        mensaje(r, TXT(SIN_MEMORIA_PARA_LA_RESPUESTA));
         return;
     }
     size_t u = 0;
@@ -205,11 +206,11 @@ static void tiempo(ResultadoNet &r, const PeticionNet &p)
             char e[8];
             r.tls_err = c.lastError(e, sizeof(e));
             if (!r.tls_err) r.tls_err = -1;
-            err_apuntar(ERR_MBEDTLS, "tiempo: conectar por HTTPS con Open-Meteo", r.tls_err);
-            mensaje(r, "No se pudo abrir la conexión segura con Open-Meteo.");
+            err_apuntar(ERR_MBEDTLS, TX_TIEMPO_CONECTAR_POR_HTTPS_CON, r.tls_err);
+            mensaje(r, TXT(NO_SE_PUDO_ABRIR_LA_CONEXION));
         } else {
-            c.printf("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Boveda-TDeck\r\nAccept: application/json\r\n"
-                     "Connection: close\r\n\r\n",
+            c.printf(NO_T("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Boveda-TDeck\r\nAccept: application/json\r\n"
+                          "Connection: close\r\n\r\n"),
                      ruta, NET_HOST_TIEMPO);
             uint32_t t0 = millis();
             while (millis() - t0 < HTTP_MS && !s_cancelar && u < RESPUESTA_MAX) {
@@ -233,10 +234,10 @@ static void tiempo(ResultadoNet &r, const PeticionNet &p)
     if (net_http(buf, u, &estado, &ini)) {
         r.http = estado;
         if (estado == 200 && net_leer_tiempo(buf + ini, u - ini, &r.temp, &r.codigo)) r.tiempo_ok = true;
-        else if (estado == 200) mensaje(r, "Open-Meteo respondió algo que no se entiende.");
-        else mensaje(r, "Open-Meteo no dio el tiempo (error del servidor).");
+        else if (estado == 200) mensaje(r, TXT(OPEN_METEO_RESPONDIO_ALGO_QUE_NO));
+        else mensaje(r, TXT(OPEN_METEO_NO_DIO_EL_TIEMPO));
     } else if (!r.tls_err) {
-        mensaje(r, "La respuesta del tiempo llegó cortada.");
+        mensaje(r, TXT(LA_RESPUESTA_DEL_TIEMPO_LLEGO));
     }
     memset(buf, 0, u);
     free(buf);
@@ -273,7 +274,7 @@ static void tarea_net(void *)
         }
         if (r.conectada) WiFi.disconnect(false, false);   // (sin borrar nada: no toca la NVS)
     } else {
-        mensaje(r, "No se pudo encender el Wi-Fi.");
+        mensaje(r, TXT(NO_SE_PUDO_ENCENDER_EL_WI_FI));
     }
     // 6. Apagar del todo: esp_wifi_stop y esp_wifi_deinit (WiFiGeneric.cpp). Después, el TRNG vuelve.
     WiFi.mode(WIFI_OFF);
@@ -285,7 +286,7 @@ static void tarea_net(void *)
     // 7. Las contraseñas de las redes, fuera de la memoria.
     cripto_borrar(s_pet, sizeof(*s_pet));
     r.cancelada = s_cancelar;
-    if (r.cancelada) mensaje(r, "Cancelado.");
+    if (r.cancelada) mensaje(r, TXT(CANCELADO));
     r.interna_despues = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     __sync_synchronize();
     s_listo = true;
@@ -332,7 +333,7 @@ bool net_lanzar(const PeticionNet &p)
     if (!s_res) s_res = (ResultadoNet *)mem_datos(sizeof(ResultadoNet));
     if (!s_pet || !s_res) {
         s_ocupado = false;
-        err_apuntar(ERR_MEMORIA, "Wi-Fi: peticion y resultado (PSRAM)", (int32_t)(sizeof(PeticionNet) + sizeof(ResultadoNet)), MALLOC_CAP_SPIRAM);
+        err_apuntar(ERR_MEMORIA, TX_WI_FI_PETICION_Y_RESULTADO_PSRAM, (int32_t)(sizeof(PeticionNet) + sizeof(ResultadoNet)), MALLOC_CAP_SPIRAM);
         return false;
     }
     memcpy(s_pet, &p, sizeof(p));
@@ -343,7 +344,7 @@ bool net_lanzar(const PeticionNet &p)
     if (xTaskCreatePinnedToCore(tarea_net, "wifi", 12288, nullptr, 1, &s_tarea, 1) != pdPASS) {
         cripto_borrar(s_pet, sizeof(*s_pet));
         s_ocupado = false;
-        err_apuntar(ERR_MEMORIA, "Wi-Fi: pila de su tarea (RAM interna)", 12288, MALLOC_CAP_INTERNAL);
+        err_apuntar(ERR_MEMORIA, TX_WI_FI_PILA_DE_SU_TAREA_RAM, 12288, MALLOC_CAP_INTERNAL);
         return false;
     }
     return true;

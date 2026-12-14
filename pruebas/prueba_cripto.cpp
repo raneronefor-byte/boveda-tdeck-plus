@@ -13,6 +13,7 @@
 #include <openssl/kdf.h>
 #include <openssl/params.h>
 #include "../src/autoprueba.h"
+#include "../src/idioma.h"
 #include "../src/boveda.h"
 #include "../src/crypto.h"
 #include "../src/storage_seguro.h"
@@ -43,7 +44,7 @@ void ss_desbloquear() {}
 // ------------------------------------------------------------------------------------
 static int g_fallos = 0, g_pruebas = 0;
 
-static void lista(const char *titulo, const Prueba *p, size_t n)
+static void lista_una_vez(const char *titulo, const Prueba *p, size_t n)
 {
     printf("%s\n", titulo);
     bool omitir = false;
@@ -51,10 +52,10 @@ static void lista(const char *titulo, const Prueba *p, size_t n)
         g_pruebas++;
         if (omitir && !(p[i].flags & PR_SIEMPRE)) {
             g_fallos++;
-            printf("  OMIT %s\n", p[i].nombre);
+            printf("  OMIT %s\n", texto_de(p[i].nombre));
             continue;
         }
-        char d[128] = "";
+        char d[300] = "";
         uint32_t t0 = cripto_ms();
         bool ok = p[i].fn(d, sizeof(d));
         uint32_t t = cripto_ms() - t0;
@@ -62,7 +63,27 @@ static void lista(const char *titulo, const Prueba *p, size_t n)
             g_fallos++;
             if (p[i].flags & PR_CRITICA) omitir = true;
         }
-        printf("  %s %-44s %s%s(%u ms)\n", ok ? "OK " : "MAL", p[i].nombre, d, d[0] ? "  " : "", t);
+        printf("  %s %-44s %s%s(%u ms)\n", ok ? "OK " : "MAL", texto_de(p[i].nombre), d, d[0] ? "  " : "", t);
+        // En el T-Deck el detalle tiene 160 bytes (ui_cripto.cpp): uno más largo saldría cortado.
+        if (strlen(d) > 159) {
+            g_fallos++;
+            printf("  MAL  (el detalle de arriba tiene %u bytes: en el T-Deck caben 159 y saldría cortado)\n",
+                   (unsigned)strlen(d));
+        }
+    }
+}
+
+// intentos: la velocidad de PBKDF2 en la Pi varía según lo que esté haciendo (en el T-Deck no se repite nada):
+// si la lista falla, se pasa otra vez y solo cuenta la segunda, diciéndolo.
+static void lista(const char *titulo, const Prueba *p, size_t n, int intentos = 1)
+{
+    for (int k = 1; k <= intentos; k++) {
+        const int f0 = g_fallos, p0 = g_pruebas;
+        lista_una_vez(titulo, p, n);
+        if (g_fallos == f0 || k == intentos) return;
+        g_fallos = f0;
+        g_pruebas = p0;
+        printf("  (otra vez: en la Pi el tiempo varía según lo que esté haciendo)\n");
     }
 }
 
@@ -211,9 +232,16 @@ int main(int argc, char **argv)
         printf("La carpeta temporal tiene una ruta demasiado larga: %s\n", argv[1]);
         return 2;
     }
-    lista("Pruebas de cifrado (las mismas que en Diagnóstico)", PRUEBAS_CIFRADO, N_PRUEBAS_CIFRADO);
-    lista("Velocidad de PBKDF2 (en la Pi; en el T-Deck será más lento)", PRUEBAS_PBKDF2, N_PRUEBAS_PBKDF2);
-    lista("Bóveda de prueba (la \"tarjeta\" es una carpeta temporal)", PRUEBAS_BOVEDA, N_PRUEBAS_BOVEDA);
+    // Las listas de Diagnóstico, en los dos idiomas: los textos y lo que se compara cambian con el idioma.
+    const Idioma idiomas[] = {IDIOMA_ES, IDIOMA_EN};
+    for (Idioma idi : idiomas) {
+        idioma_poner(idi);
+        printf("\n[%s]\n", idi == IDIOMA_EN ? "en inglés" : "en español");
+        lista("Pruebas de cifrado (las mismas que en Diagnóstico)", PRUEBAS_CIFRADO, N_PRUEBAS_CIFRADO);
+        lista("Velocidad de PBKDF2 (en la Pi; en el T-Deck será más lento)", PRUEBAS_PBKDF2, N_PRUEBAS_PBKDF2, 2);
+        lista("Bóveda de prueba (la \"tarjeta\" es una carpeta temporal)", PRUEBAS_BOVEDA, N_PRUEBAS_BOVEDA);
+    }
+    idioma_poner(IDIOMA_ES);
     extras(argv[1]);
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
     return g_fallos ? 1 : 0;

@@ -9,6 +9,7 @@
 #include "entrada.h"
 #include "memoria.h"
 #include "teclado.h"
+#include "textos.h"
 #include "utf8.h"
 
 // Las teclas lógicas de teclado.cpp tienen los mismos valores que las de LVGL.
@@ -551,22 +552,22 @@ static void leer_bola_navegacion(lv_indev_drv_t *drv, lv_indev_data_t *data)
 // Flechita del ratón (11 x 17): X = borde negro, O = blanco, . = transparente.
 static const char *FLECHA[] = {
     "X..........",
-    "XX.........",
-    "XOX........",
-    "XOOX.......",
-    "XOOOX......",
-    "XOOOOX.....",
-    "XOOOOOX....",
-    "XOOOOOOX...",
-    "XOOOOOOOX..",
-    "XOOOOOOOOX.",
-    "XOOOOOXXXXX",
-    "XOOXOOX....",
-    "XOX.XOOX...",
-    "XX..XOOX...",
-    "X....XOOX..",
-    ".....XOOX..",
-    "......XX...",
+    NO_T("XX........."),
+    NO_T("XOX........"),
+    NO_T("XOOX......."),
+    NO_T("XOOOX......"),
+    NO_T("XOOOOX....."),
+    NO_T("XOOOOOX...."),
+    NO_T("XOOOOOOX..."),
+    NO_T("XOOOOOOOX.."),
+    NO_T("XOOOOOOOOX."),
+    NO_T("XOOOOOXXXXX"),
+    NO_T("XOOXOOX...."),
+    NO_T("XOX.XOOX..."),
+    NO_T("XX..XOOX..."),
+    NO_T("X....XOOX.."),
+    NO_T(".....XOOX.."),
+    NO_T("......XX..."),
 };
 #define FLECHA_W 11
 #define FLECHA_H 17
@@ -647,8 +648,10 @@ static void leer_tactil(lv_indev_drv_t *drv, lv_indev_data_t *data)
         // Deslizar de izquierda a derecha (Atrás) o hacia abajo sobre el teclado en pantalla (cerrarlo): deja de
         // ser una pulsación (no pulsa el botón ni la tecla de debajo; las teclas actúan al soltar).
         gesto = gesto_en_curso(ux - x0, uy - y0, y0, s_zona_teclado);
+        lv_obj_t *act = s_tactil_indev ? s_tactil_indev->proc.types.pointer.act_obj : nullptr;
+        // Empezando en un campo de contraseña, deslizar a los lados mueve su texto: no es Atrás.
+        if (gesto == GESTO_ATRAS && act && lv_obj_has_flag(act, FLAG_CONTRASENA)) gesto = GESTO_NADA;
         if (gesto != GESTO_NADA) {
-            lv_obj_t *act = s_tactil_indev ? s_tactil_indev->proc.types.pointer.act_obj : nullptr;
             if (act) {
                 lv_obj_clear_state(act, LV_STATE_PRESSED);
                 // (El teclado es un lv_btnmatrix: así olvida la tecla que se estaba pulsando.)

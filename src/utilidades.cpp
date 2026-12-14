@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "crypto.h"
+#include "idioma.h"
+#include "textos.h"
 #include "utilidades.h"
 
 #ifndef M_PI
@@ -122,7 +124,7 @@ struct Analizador {
         }
         if (!cifras) {
             p = ini;
-            return fallo("falta un número");
+            return fallo(TXT(FALTA_UN_NUMERO));
         }
         return v;
     }
@@ -141,7 +143,7 @@ struct Analizador {
                 static const double SEN[4] = {0, 1, 0, -1}, COS[4] = {1, 0, -1, 0};
                 if (cual == 0) return SEN[k];
                 if (cual == 1) return COS[k];
-                if (k == 1 || k == 3) return fallo("la tangente de 90° no existe");
+                if (k == 1 || k == 3) return fallo(TXT(LA_TANGENTE_DE_90_NO_EXISTE));
                 return 0;
             }
         }
@@ -154,38 +156,38 @@ struct Analizador {
     double funcion(const char *nombre, double x)
     {
         if (!strcmp(nombre, "sqrt") || !strcmp(nombre, "raiz")) {
-            if (x < 0) return fallo("raíz de un número negativo");
+            if (x < 0) return fallo(TXT(RAIZ_DE_UN_NUMERO_NEGATIVO));
             return sqrt(x);
         }
         if (!strcmp(nombre, "sin") || !strcmp(nombre, "sen")) return trig(0, x);
         if (!strcmp(nombre, "cos")) return trig(1, x);
         if (!strcmp(nombre, "tan")) return trig(2, x);
         if (!strcmp(nombre, "asin") || !strcmp(nombre, "asen") || !strcmp(nombre, "acos")) {
-            if (x < -1 || x > 1) return fallo("el arcoseno y el arcocoseno van de -1 a 1");
+            if (x < -1 || x > 1) return fallo(TXT(EL_ARCOSENO_Y_EL_ARCOCOSENO_VAN));
             return de_radianes(nombre[1] == 'c' ? acos(x) : asin(x));
         }
         if (!strcmp(nombre, "atan")) return de_radianes(atan(x));
         if (!strcmp(nombre, "log")) {
-            if (x <= 0) return fallo("el logaritmo solo existe para números mayores que 0");
+            if (x <= 0) return fallo(TXT(EL_LOGARITMO_SOLO_EXISTE_PARA));
             return log10(x);
         }
         if (!strcmp(nombre, "ln")) {
-            if (x <= 0) return fallo("el logaritmo solo existe para números mayores que 0");
+            if (x <= 0) return fallo(TXT(EL_LOGARITMO_SOLO_EXISTE_PARA));
             return log(x);
         }
         if (!strcmp(nombre, "exp")) return exp(x);
         if (!strcmp(nombre, "abs")) return fabs(x);
-        return fallo("función desconocida");
+        return fallo(TXT(FUNCION_DESCONOCIDA));
     }
 
     double primario()
     {
-        if (++nivel > 40) return fallo("demasiados paréntesis");
+        if (++nivel > 40) return fallo(TXT(DEMASIADOS_PARENTESIS));
         double v = 0;
         saltar_espacios();
         if (toma("(")) {
             v = expresion();
-            if (!error && !toma(")")) fallo("falta cerrar un paréntesis");
+            if (!error && !toma(")")) fallo(TXT(FALTA_CERRAR_UN_PARENTESIS));
         } else if (toma("\xE2\x88\x9A")) {   // √
             v = postfijo();
             if (!error) v = funcion("sqrt", v);
@@ -202,22 +204,22 @@ struct Analizador {
             }
             nombre[l] = 0;
             if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
-                v = fallo("nombre desconocido");
+                v = fallo(TXT(NOMBRE_DESCONOCIDO));
             } else if (!strcmp(nombre, "pi")) {
                 v = M_PI;
             } else if (!strcmp(nombre, "e")) {
                 v = M_E;
             } else if (toma("(")) {
                 double x = expresion();
-                if (!error && !toma(")")) fallo("falta cerrar un paréntesis");
+                if (!error && !toma(")")) fallo(TXT(FALTA_CERRAR_UN_PARENTESIS));
                 if (!error) v = funcion(nombre, x);
             } else {
-                v = fallo("tras una función va un paréntesis: sin(30)");
+                v = fallo(TXT(TRAS_UNA_FUNCION_VA_UN));
             }
         } else if (*p == 0) {
-            v = fallo("la expresión está incompleta");
+            v = fallo(TXT(LA_EXPRESION_ESTA_INCOMPLETA));
         } else {
-            v = fallo("hay un signo que no se entiende");
+            v = fallo(TXT(HAY_UN_SIGNO_QUE_NO_SE_ENTIENDE));
         }
         nivel--;
         return v;
@@ -229,7 +231,7 @@ struct Analizador {
         for (;;) {
             if (error) return 0;
             if (toma("!")) {
-                if (v < 0 || v != floor(v) || v > 170) return fallo("el factorial es para enteros de 0 a 170");
+                if (v < 0 || v != floor(v) || v > 170) return fallo(TXT(EL_FACTORIAL_ES_PARA_ENTEROS_DE));
                 double f = 1;
                 for (int i = 2; i <= (int)v; i++) f *= i;
                 v = f;
@@ -255,8 +257,8 @@ struct Analizador {
         if (toma("^")) {
             double e = unario();   // por la derecha: 2^3^2 = 2^9
             if (error) return 0;
-            if (base == 0 && e < 0) return fallo("división por cero");
-            if (base < 0 && e != floor(e)) return fallo("potencia de un negativo con exponente no entero");
+            if (base == 0 && e < 0) return fallo(TXT(DIVISION_POR_CERO));
+            if (base < 0 && e != floor(e)) return fallo(TXT(POTENCIA_DE_UN_NEGATIVO_CON));
             return pow(base, e);
         }
         return base;
@@ -272,7 +274,7 @@ struct Analizador {
             } else if (toma("/") || toma("\xC3\xB7") || toma(":")) {   // / ÷ :
                 double d = unario();
                 if (error) return 0;
-                if (d == 0) return fallo("división por cero");
+                if (d == 0) return fallo(TXT(DIVISION_POR_CERO));
                 v /= d;
             } else {
                 return v;
@@ -299,11 +301,11 @@ bool calc_evaluar(const char *expr, bool grados, double *res, char *error, size_
     Analizador a{expr ? expr : "", grados, nullptr, 0};
     a.saltar_espacios();
     double v = 0;
-    if (!*a.p) a.error = "escribe una operación";
+    if (!*a.p) a.error = TXT(ESCRIBE_UNA_OPERACION);
     else v = a.expresion();
     a.saltar_espacios();
-    if (!a.error && *a.p) a.error = (*a.p == ')') ? "sobra un paréntesis" : "falta un signo entre dos números o partes";
-    if (!a.error && (isnan(v) || isinf(v))) a.error = "el resultado es demasiado grande";
+    if (!a.error && *a.p) a.error = (*a.p == ')') ? TXT(SOBRA_UN_PARENTESIS) : TXT(FALTA_UN_SIGNO_ENTRE_DOS_NUMEROS);
+    if (!a.error && (isnan(v) || isinf(v))) a.error = TXT(EL_RESULTADO_ES_DEMASIADO_GRANDE);
     if (a.error) {
         if (error && n) snprintf(error, n, "%s", a.error);
         return false;
@@ -319,11 +321,11 @@ void calc_formatear(double v, char *out, size_t n)
     if (v == 0) v = 0;
     char b[40];
     snprintf(b, sizeof(b), "%.10g", v);
-    // 1e+20 -> 1e20 ; 1.5e-07 -> 1,5e-7 ; punto -> coma
+    // 1e+20 -> 1e20 ; 1.5e-07 -> 1,5e-7 ; el punto, con el separador decimal del idioma
     size_t u = 0;
     for (const char *s = b; *s && u + 1 < n; s++) {
         if (*s == '.') {
-            out[u++] = ',';
+            out[u++] = idioma_coma_decimal();
         } else if (*s == 'e') {
             out[u++] = 'e';
             if (s[1] == '+') s++;
@@ -390,33 +392,30 @@ void cal_pascua(int y, int *mes, int *dia)
 
 const char *cal_festivo(int y, int m, int d)
 {
-    struct Fijo { uint8_t m, d; const char *nombre; };
+    struct Fijo { uint8_t m, d; IdTexto nombre; };
     static const Fijo FIJOS[] = {
-        {1, 1, "Año Nuevo"},          {1, 6, "Epifanía del Señor"},     {5, 1, "Fiesta del Trabajo"},
-        {8, 15, "Asunción de la Virgen"}, {10, 12, "Fiesta Nacional de España"}, {11, 1, "Todos los Santos"},
-        {12, 6, "Día de la Constitución"}, {12, 8, "Inmaculada Concepción"}, {12, 25, "Navidad"},
+        {1, 1, TX_ANO_NUEVO},           {1, 6, TX_EPIFANIA_DEL_SENOR},         {5, 1, TX_FIESTA_DEL_TRABAJO},
+        {8, 15, TX_ASUNCION_DE_LA_VIRGEN}, {10, 12, TX_FIESTA_NACIONAL_DE_ESPANA}, {11, 1, TX_TODOS_LOS_SANTOS},
+        {12, 6, TX_DIA_DE_LA_CONSTITUCION}, {12, 8, TX_INMACULADA_CONCEPCION}, {12, 25, TX_NAVIDAD},
     };
     for (const Fijo &f : FIJOS)
-        if (f.m == m && f.d == d) return f.nombre;
+        if (f.m == m && f.d == d) return texto_de(f.nombre);
     int pm, pd;
     cal_pascua(y, &pm, &pd);
     int vy = y, vm = pm, vd = pd;
     cal_sumar_dias(&vy, &vm, &vd, -2);
-    if (vm == m && vd == d) return "Viernes Santo";
+    if (vm == m && vd == d) return TXT(VIERNES_SANTO);
     return nullptr;
 }
 
 const char *cal_nombre_mes(int m)
 {
-    static const char *const M[12] = {"enero", "febrero", "marzo", "abril", "mayo", "junio",
-                                      "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
-    return (m >= 1 && m <= 12) ? M[m - 1] : "?";
+    return idioma_mes(m);
 }
 
 const char *cal_nombre_dia(int w)
 {
-    static const char *const D[7] = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
-    return (w >= 0 && w < 7) ? D[w] : "?";
+    return (w >= 0 && w < 7) ? idioma_dia_semana((w + 1) % 7) : "?";   // idioma: 0 = domingo
 }
 
 uint32_t cal_fecha(int y, int m, int d) { return (uint32_t)(y * 10000 + m * 100 + d); }
@@ -459,17 +458,19 @@ double geo_rumbo(double lat1, double lon1, double lat2, double lon2)
 
 const char *geo_cardinal(double g)
 {
-    static const char *const C[8] = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
+    static const IdTexto C[8] = {TX_RUMBO_N, TX_RUMBO_NE, TX_RUMBO_E, TX_RUMBO_SE,
+                                 TX_RUMBO_S, TX_RUMBO_SO, TX_RUMBO_O, TX_RUMBO_NO};
     g = fmod(fmod(g, 360.0) + 360.0, 360.0);
-    return C[(int)((g + 22.5) / 45.0) % 8];
+    return texto_de(C[(int)((g + 22.5) / 45.0) % 8]);
 }
 
-// Número con 'dec' decimales y coma decimal.
+// Número con 'dec' decimales y el separador decimal del idioma (coma en español, punto en inglés).
 static void con_coma(double v, int dec, char *out, size_t n)
 {
     snprintf(out, n, "%.*f", dec, v);
+    const char c = idioma_coma_decimal();
     for (char *s = out; *s; s++)
-        if (*s == '.') *s = ',';
+        if (*s == '.') *s = c;
 }
 
 void geo_texto_distancia(double m, char *out, size_t n)
@@ -479,9 +480,9 @@ void geo_texto_distancia(double m, char *out, size_t n)
         snprintf(out, n, "%d m", (int)(m + 0.5));
     } else if (m < 100000) {
         con_coma(m / 1000.0, 1, b, sizeof(b));
-        snprintf(out, n, "%s km", b);
+        snprintf(out, n, NO_T("%s km"), b);
     } else {
-        snprintf(out, n, "%ld km", (long)(m / 1000.0 + 0.5));
+        snprintf(out, n, NO_T("%ld km"), (long)(m / 1000.0 + 0.5));
     }
 }
 
@@ -490,7 +491,8 @@ void geo_texto_coord(double lat, double lon, char *out, size_t n)
     char a[24], b[24];
     con_coma(fabs(lat), 5, a, sizeof(a));
     con_coma(fabs(lon), 5, b, sizeof(b));
-    snprintf(out, n, "%s° %s  %s° %s", a, lat < 0 ? "S" : "N", b, lon < 0 ? "O" : "E");
+    snprintf(out, n, "%s° %s  %s° %s", a, texto_de(lat < 0 ? TX_RUMBO_S : TX_RUMBO_N), b,
+             texto_de(lon < 0 ? TX_RUMBO_O : TX_RUMBO_E));
 }
 
 bool geo_leer(const char *s, bool es_latitud, double *v)
@@ -539,11 +541,11 @@ bool geo_leer(const char *s, bool es_latitud, double *v)
 // =====================================================================================================
 // 4. Generador
 // =====================================================================================================
-static const char MAYUS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+static const char MAYUS[] = NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
 static const char MINUS[] = "abcdefghijklmnopqrstuvwxyz";
 static const char CIFRAS[] = "0123456789";
 static const char SIMBOLOS[] = GEN_SIMBOLOS_TODOS;
-static const char PARECIDOS[] = "0Oo1lI";
+static const char PARECIDOS[] = NO_T("0Oo1lI");
 
 static size_t juego(uint8_t cual, bool sin_parecidos, char *out, size_t n, const char *simbolos)
 {
@@ -607,21 +609,32 @@ bool gen_clave(char *out, size_t largo, uint8_t juegos, bool sin_parecidos, cons
     return ok;
 }
 
+const char *const *gen_palabras(uint16_t *n)
+{
+    bool en = idioma_actual() == IDIOMA_EN;
+    if (n) *n = en ? N_PALABRAS_EN : N_PALABRAS_ES;
+    return en ? PALABRAS_EN : PALABRAS_ES;
+}
+
 double gen_bits_frase(int palabras, bool numero)
 {
-    return palabras * log2((double)N_PALABRAS_ES) + (numero ? log2(100.0) : 0);
+    uint16_t np = 0;
+    gen_palabras(&np);
+    return palabras * log2((double)np) + (numero ? log2(100.0) : 0);
 }
 
 bool gen_frase(char *out, size_t n, int palabras, char sep, bool mayus, bool numero)
 {
     if (!out || !n || palabras < GEN_PALABRAS_MIN || palabras > GEN_PALABRAS_MAX) return false;
+    uint16_t np = 0;
+    const char *const *lista = gen_palabras(&np);   // la del idioma de la Bóveda
     size_t u = 0;
     bool ok = true;
     for (int i = 0; i < palabras && ok; i++) {
         uint32_t k;
-        ok = azar_menor(N_PALABRAS_ES, &k);
+        ok = azar_menor(np, &k);
         if (!ok) break;
-        const char *w = PALABRAS_ES[k];
+        const char *w = lista[k];
         size_t l = strlen(w);
         ok = u + l + 2 < n;
         if (!ok) break;
@@ -653,11 +666,26 @@ bool gen_facil(char *out, size_t n)
     return gen_frase(out, n, GEN_FACIL_PALABRAS, '.', true, true);
 }
 
-// Comprueba la forma: 5 palabras de la lista (de 3 a 9 letras, la primera en mayúscula), cada una con un punto
-// detrás, y 2 cifras al final. Solo letras ASCII, cifras y puntos: sale igual con teclado español o inglés.
+// ¿Está 'w' en la lista? (Las dos están en orden alfabético: búsqueda binaria.)
+static bool en_lista(const char *const *lista, uint16_t n, const char *w)
+{
+    int a = 0, b = (int)n - 1;
+    while (a <= b) {
+        int m = (a + b) / 2, c = strcmp(lista[m], w);
+        if (c == 0) return true;
+        if (c < 0) a = m + 1;
+        else b = m - 1;
+    }
+    return false;
+}
+
+// Comprueba la forma: 5 palabras de una de las dos listas, todas de la misma (de 3 a 9 letras, la primera en
+// mayúscula), cada una con un punto detrás, y 2 cifras al final. Solo letras ASCII, cifras y puntos: sale igual
+// con teclado español o inglés.
 bool gen_facil_valida(const char *f)
 {
     if (!f) return false;
+    bool es = true, en = true;   // ¿todas, de la lista española? ¿de la inglesa?
     const char *q = f;
     for (int p = 0; p < GEN_FACIL_PALABRAS; p++) {
         if (*q < 'A' || *q > 'Z') return false;
@@ -671,16 +699,9 @@ bool gen_facil_valida(const char *f)
         if (l < 3 || *q != '.') return false;
         w[l] = 0;
         q++;
-        // (la lista está en orden alfabético: búsqueda binaria)
-        int a = 0, b = (int)N_PALABRAS_ES - 1;
-        bool esta = false;
-        while (a <= b && !esta) {
-            int m = (a + b) / 2, c = strcmp(PALABRAS_ES[m], w);
-            if (c == 0) esta = true;
-            else if (c < 0) a = m + 1;
-            else b = m - 1;
-        }
-        if (!esta) return false;
+        es = es && en_lista(PALABRAS_ES, N_PALABRAS_ES, w);
+        en = en && en_lista(PALABRAS_EN, N_PALABRAS_EN, w);
+        if (!es && !en) return false;
     }
     return q[0] >= '0' && q[0] <= '9' && q[1] >= '0' && q[1] <= '9' && q[2] == 0;
 }
@@ -692,10 +713,10 @@ double gen_bits_facil()
 
 const char *gen_fuerza(double bits)
 {
-    if (bits < 45) return "débil";
-    if (bits < 60) return "aceptable";
-    if (bits < 80) return "fuerte";
-    return "muy fuerte";
+    if (bits < 45) return TXT(DEBIL);
+    if (bits < 60) return TXT(ACEPTABLE);
+    if (bits < 80) return TXT(FUERTE);
+    return TXT(MUY_FUERTE);
 }
 
 // --- Opciones (Utilidades, «Sugerir» y la web) ------------------------------------------------------------
@@ -758,7 +779,7 @@ const char *gen_opciones_problema(const OpcionesGen &o)
 {
     char s[GEN_MIOS_MAX + 1];
     if (!o.frase && o.simbolos == GEN_SIM_MIOS && !gen_simbolos_de(o, s, sizeof(s))[0])
-        return "Escribe en «Los míos» los símbolos que quieres (p. ej. -_.!). Letras, números y espacios no valen.";
+        return TXT(ESCRIBE_EN_LOS_MIOS_LOS_SIMBOLOS);
     return nullptr;
 }
 
@@ -798,7 +819,7 @@ double gen_bits_opciones(const OpcionesGen &op)
 // =====================================================================================================
 bool otp_base32(const char *s, uint8_t *out, size_t max, size_t *n)
 {
-    static const char AB[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    static const char AB[] = NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
     uint32_t acum = 0;
     int bits = 0;
     size_t u = 0;
@@ -866,7 +887,7 @@ bool otp_secreto_valido(const char *s)
 
 const char *otp_nombre_alg(AlgOtp a)
 {
-    return a == OTP_SHA256 ? "SHA-256" : a == OTP_SHA512 ? "SHA-512" : "SHA-1";
+    return a == OTP_SHA256 ? NO_T("SHA-256") : a == OTP_SHA512 ? NO_T("SHA-512") : NO_T("SHA-1");
 }
 
 // =====================================================================================================
@@ -944,8 +965,8 @@ void texto_tiempo(uint32_t ms, bool decimas, char *out, size_t n)
     uint32_t s = ms / 1000;
     if (s >= 3600) snprintf(out, n, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60),
                             (unsigned long)(s % 60));
-    else if (decimas) snprintf(out, n, "%02lu:%02lu,%lu", (unsigned long)(s / 60), (unsigned long)(s % 60),
-                               (unsigned long)(ms / 100 % 10));
+    else if (decimas) snprintf(out, n, "%02lu:%02lu%c%lu", (unsigned long)(s / 60), (unsigned long)(s % 60),
+                               idioma_coma_decimal(), (unsigned long)(ms / 100 % 10));
     else snprintf(out, n, "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
 }
 
@@ -1015,11 +1036,11 @@ void texto_tamano(uint64_t bytes, char *out, size_t n)
 {
     char b[24];
     if (bytes < 1024ULL * 1024) {
-        snprintf(out, n, "%lu KB", (unsigned long)((bytes + 1023) / 1024));
+        snprintf(out, n, NO_T("%lu KB"), (unsigned long)((bytes + 1023) / 1024));
     } else if (bytes < 1024ULL * 1024 * 1024) {
-        snprintf(out, n, "%lu MB", (unsigned long)((bytes + 512 * 1024) / (1024 * 1024)));
+        snprintf(out, n, NO_T("%lu MB"), (unsigned long)((bytes + 512 * 1024) / (1024 * 1024)));
     } else {
         con_coma((double)bytes / (1024.0 * 1024 * 1024), 1, b, sizeof(b));
-        snprintf(out, n, "%s GB", b);
+        snprintf(out, n, NO_T("%s GB"), b);
     }
 }

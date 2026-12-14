@@ -10,6 +10,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "textos.h"
 
 enum : uint8_t {
     PR_LENTA = 1,     // tarda (PBKDF2): en el T-Deck va en la tarea de fondo
@@ -18,7 +19,7 @@ enum : uint8_t {
 };
 
 struct Prueba {
-    const char *nombre;
+    IdTexto nombre;   // en traducciones/textos.txt; se lee con texto_de()
     uint8_t flags;
     bool (*fn)(char *detalle, size_t n);   // true = correcta; 'detalle' = texto corto opcional
 };
@@ -123,6 +124,9 @@ void ui_grab_prueba_limpiar();   // si se interrumpen a mitad: micrófono y alta
 // las distribuciones de Linux, Windows y Android: pruebas/prueba_teclado_usb.sh.)
 extern const Prueba PRUEBAS_USB[];
 extern const size_t N_PRUEBAS_USB;
+// Los dos idiomas (V4; sin Arduino: también en la Pi): textos, huecos, códigos, fechas y números.
+extern const Prueba PRUEBAS_IDIOMA[];
+extern const size_t N_PRUEBAS_IDIOMA;
 void ui_usb_prueba_limpiar();   // si se interrumpen a mitad: nada escribiendo y el ordenador de verdad otra vez
 // Para las pruebas de Notas y Contraseñas (ui_bd.cpp), con un «ordenador de mentira» (nunca el de verdad):
 bool ui_usb_prueba_mentira(bool poner);         // true: uno nuevo, conectado y a cero; false: el de verdad otra vez

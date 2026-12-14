@@ -1,6 +1,7 @@
 // registro.h — Registro de diagnóstico en la microSD (desde la
 // Fase 4): archivos de texto en /boveda_diagnostico/ que el usuario copia a la carpeta
 // diagnostico/ del proyecto para leerlos, en vez de hacer fotos.
+// (Los nombres llevan la versión: probarlo_todo_v0.7.13_001.txt.)
 //   probarlo_todo_NNN.txt  cada «Probarlo todo»: versión, cada prueba con su resultado, el
 //                          código de error exacto y la memoria libre antes y después.
 //   fallo_NNN.txt          al arrancar tras un reinicio por un fallo (del programa, bloqueo
@@ -8,7 +9,8 @@
 //   error_NNN.txt          un fallo grave sin reinicio (no se pudo guardar o leer la base de
 //                          datos de notas y contraseñas).
 // NUNCA datos del usuario: versiones, nombres de pruebas, códigos y cantidades de memoria.
-// Nunca borra nada: el número sigue subiendo (hasta 999); los viejos se borran desde el PC.
+// Nunca borra nada: el número sigue subiendo (hasta 999; en el T-Deck se apunta en la NVS, así sigue aunque se
+// borren los de la tarjeta); los viejos se borran desde el PC.
 // La parte de archivos y textos no depende de Arduino (pruebas/prueba_registro.sh).
 #pragma once
 #include <stddef.h>
@@ -27,17 +29,24 @@ struct MemoriaLibre {
 };
 
 // --- Archivos (sin Arduino) -------------------------------------------------------------------
-// Crea DIR_REGISTRO/<prefijo>_NNN.txt (el siguiente número libre) con 'texto' y deja su ruta
-// en 'ruta' (para registro_anadir). false sin tarjeta, con 999 archivos ya o si falla.
-bool registro_nuevo(const char *prefijo, const char *texto, char *ruta, size_t n);
+// Crea DIR_REGISTRO/v<versión>/<prefijo>_v<versión>_NNN.txt con 'texto' y deja su ruta en 'ruta' (para
+// registro_anadir). NNN = el mayor de la carpeta o 'minimo' (el apuntado), + 1. Devuelve NNN; 0 sin tarjeta,
+// con 999 ya, si hay un archivo con el nombre de la carpeta o si falla.
+unsigned registro_nuevo(const char *prefijo, const char *texto, char *ruta, size_t n, unsigned minimo = 0);
 // Añade 'texto' al final: abre, escribe, sincroniza y cierra (aguanta un corte justo después).
-// Solo escribe dentro de DIR_REGISTRO.
+// Solo escribe dentro de la carpeta de esta versión.
 bool registro_anadir(const char *ruta, const char *texto);
-// Nombre del archivo sin la carpeta (para enseñarlo en la pantalla).
+// Nombre del archivo sin la carpeta.
 const char *registro_nombre(const char *ruta);
+// La ruta como se ve en la tarjeta (sin la raíz de montaje), para la pantalla.
+const char *registro_en_tarjeta(const char *ruta);
+// El número apuntado en la NVS: la huella de la versión arriba y el número abajo; de otra versión, 0.
+uint32_t registro_apunte(unsigned num);
+unsigned registro_desde_apunte(uint32_t v);
 
 // --- Textos (sin Arduino) ---------------------------------------------------------------------
-// «165 432» (miles separados con un espacio, como recomienda la RAE). Devuelve buf.
+// «165 432» · «165,432» (el separador de miles del idioma: en español, un espacio, como recomienda la RAE).
+// Devuelve buf.
 const char *registro_miles(uint32_t v, char *buf, size_t n);
 // «RAM interna libre 165 432 → 165 100 B (bloque mayor …; para DMA …) · PSRAM libre …».
 // Sin 'despues', un solo valor. Devuelve lo escrito.
@@ -51,6 +60,8 @@ size_t registro_legible(char *buf, size_t n, const char *txt);
 
 // --- Solo en el T-Deck (registro_esp.cpp) ---------------------------------------------------------
 void registro_memoria(MemoriaLibre *m);
+// registro_nuevo con el número apuntado en la NVS (namespace boveda, clave "r_" + prefijo), que se pone al día.
+unsigned registro_nuevo_contado(const char *prefijo, const char *texto, char *ruta, size_t n);
 // Cabecera común: título, versión y huella, tiempo encendido, hora (si se sabe), motivo del
 // reinicio, memoria y lo que ocupa LVGL. Devuelve lo escrito.
 size_t registro_cabecera(char *buf, size_t n, const char *titulo);

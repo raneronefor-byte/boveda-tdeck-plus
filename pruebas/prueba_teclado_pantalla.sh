@@ -21,7 +21,7 @@ xargs -P 3 -I{} sh -c 'o="$OBJ/$(echo "{}" | tr / _).o"; if [ ! -f "$o" ] || [ "
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 nice -n 10 g++ -std=gnu++17 -O1 -g -Wall -Wextra $DEF \
-    src/ui_teclado_pantalla.cpp src/autoprueba_tp.cpp src/utf8.cpp pruebas/prueba_teclado_pantalla.cpp \
+    src/ui_teclado_pantalla.cpp src/autoprueba_tp.cpp src/utf8.cpp src/textos.cpp src/idioma.cpp pruebas/prueba_teclado_pantalla.cpp \
     "$OBJ"/*.o -o "$OUT/prueba"
 "$OUT/prueba" "$FOTOS"
 if [ -n "$FOTOS" ]; then

@@ -1,12 +1,15 @@
 // errores.h — Los últimos errores técnicos con su código exacto, para el registro de
 // diagnóstico de la microSD (registro.h) y para Diagnóstico.
 // Solo se guardan códigos (mbedTLS, errno de la tarjeta, tamaño y tipo de una reserva de
-// memoria fallida) y textos FIJOS del programa: NUNCA datos del usuario (ni textos, ni
-// claves, ni rutas con nombres suyos).
+// memoria fallida) y el número de un texto FIJO del programa: NUNCA datos del usuario (ni
+// textos, ni claves, ni rutas con nombres suyos).
+// Cada texto lleva delante su código de error, igual en los dos idiomas («E-SD-05 sd:
+// escribir»; traducciones/textos.txt). Se traduce al escribirlo, en el idioma de ese momento.
 // Sin Arduino: se compila igual en el T-Deck y en la Raspberry Pi.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "textos.h"
 
 enum TipoError : uint8_t {
     ERR_MBEDTLS = 1,   // código de mbedTLS (p. ej. -0x5180) o -1 del AES/SHA por hardware
@@ -18,13 +21,14 @@ enum TipoError : uint8_t {
 struct ErrorTecnico {
     uint32_t n;          // número de orden desde el arranque (1, 2, 3…)
     uint8_t tipo;        // TipoError
-    const char *donde;   // texto FIJO del programa (literal): nunca datos del usuario
+    uint16_t donde;      // IdTexto: qué falló, con su código delante (E-SD-05…)
     int32_t codigo;
     uint32_t extra;
 };
 
-// Apunta un error. 'donde' debe ser un literal (se guarda el puntero, no una copia).
-void err_apuntar(TipoError tipo, const char *donde, int32_t codigo, uint32_t extra = 0);
+// Apunta un error. 'donde' es el texto que dice qué falló, con su código delante
+// (pruebas/prueba_textos.py comprueba que lo lleva y que no se repite).
+void err_apuntar(TipoError tipo, IdTexto donde, int32_t codigo, uint32_t extra = 0);
 uint32_t err_ultimo();   // número del último error apuntado (0 = ninguno desde el arranque)
 // Copia los errores con número > 'desde' que aún se recuerdan (los 16 últimos), del más
 // antiguo al más nuevo. Devuelve cuántos ha copiado.

@@ -11,6 +11,7 @@
 #include "esp_private/panic_internal.h"
 #include "soc/cpu.h"
 #include "soc/soc_memory_types.h"
+#include "textos.h"
 #include "xtensa/xtensa_context.h"
 #include "diag.h"
 
@@ -254,32 +255,32 @@ bool diag_reinicio_por_usb() { return s_por_usb; }
 const char *diag_motivo()
 {
     if (s_hay_fallo && s_fallo.con_detalle && s_motivo == ESP_RST_SW)
-        return "El programa falló (y se volvió a arrancar)";
-    if (s_por_usb) return "Lo reinició un ordenador por USB (por el USB de fábrica del chip)";
+        return TXT(EL_PROGRAMA_FALLO_Y_SE_VOLVIO_A);
+    if (s_por_usb) return TXT(LO_REINICIO_UN_ORDENADOR_POR_USB);
     switch (s_motivo) {
-    case ESP_RST_POWERON:   return "Encendido normal";
-    case ESP_RST_SW:        return "Arranque desde Launcher (normal)";
-    case ESP_RST_PANIC:     return "El programa falló y se reinició";
-    case ESP_RST_INT_WDT:   return "Bloqueo: el vigilante de interrupciones reinició";
-    case ESP_RST_TASK_WDT:  return "Bloqueo: una tarea dejó de responder";
-    case ESP_RST_WDT:       return "Bloqueo: un vigilante reinició el chip";
-    case ESP_RST_BROWNOUT:  return "Caída de tensión (¿batería baja?)";
-    case ESP_RST_EXT:       return "Reinicio por el pin de reset";
-    case ESP_RST_DEEPSLEEP: return "Salida del modo de bajo consumo";
-    case ESP_RST_SDIO:      return "Reinicio por SDIO";
-    default:                return "Motivo desconocido";
+    case ESP_RST_POWERON:   return TXT(ENCENDIDO_NORMAL);
+    case ESP_RST_SW:        return TXT(ARRANQUE_DESDE_LAUNCHER_NORMAL);
+    case ESP_RST_PANIC:     return TXT(EL_PROGRAMA_FALLO_Y_SE_REINICIO);
+    case ESP_RST_INT_WDT:   return TXT(BLOQUEO_EL_VIGILANTE_DE);
+    case ESP_RST_TASK_WDT:  return TXT(BLOQUEO_UNA_TAREA_DEJO_DE);
+    case ESP_RST_WDT:       return TXT(BLOQUEO_UN_VIGILANTE_REINICIO_EL);
+    case ESP_RST_BROWNOUT:  return TXT(CAIDA_DE_TENSION_BATERIA_BAJA);
+    case ESP_RST_EXT:       return TXT(REINICIO_POR_EL_PIN_DE_RESET);
+    case ESP_RST_DEEPSLEEP: return TXT(SALIDA_DEL_MODO_DE_BAJO_CONSUMO);
+    case ESP_RST_SDIO:      return TXT(REINICIO_POR_SDIO);
+    default:                return TXT(MOTIVO_DESCONOCIDO);
     }
 }
 
 const char *diag_tipo_fallo(uint32_t tipo)
 {
     switch (tipo) {
-    case PANIC_EXCEPTION_DEBUG: return "punto de depuración";
-    case PANIC_EXCEPTION_IWDT:  return "bloqueo con interrupciones paradas";
-    case PANIC_EXCEPTION_TWDT:  return "una tarea dejó de responder";
-    case PANIC_EXCEPTION_ABORT: return "error interno (abort)";
-    case PANIC_EXCEPTION_FAULT: return "acceso a memoria no válido";
-    default:                    return "desconocido";
+    case PANIC_EXCEPTION_DEBUG: return TXT(PUNTO_DE_DEPURACION);
+    case PANIC_EXCEPTION_IWDT:  return TXT(BLOQUEO_CON_INTERRUPCIONES);
+    case PANIC_EXCEPTION_TWDT:  return TXT(UNA_TAREA_DEJO_DE_RESPONDER);
+    case PANIC_EXCEPTION_ABORT: return TXT(ERROR_INTERNO_ABORT);
+    case PANIC_EXCEPTION_FAULT: return TXT(ACCESO_A_MEMORIA_NO_VALIDO);
+    default:                    return TXT(DESCONOCIDO);
     }
 }
 

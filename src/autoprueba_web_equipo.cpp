@@ -31,6 +31,7 @@
 #include "net.h"
 #include "soc/soc_memory_types.h"
 #include "storage_seguro.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "web.h"
 #include "web_esp.h"
@@ -91,7 +92,7 @@ static bool cli_conectar_http(Cliente &c)
 {
     s_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (s_sock < 0) {
-        snprintf(c.error, sizeof(c.error), "sin conexión (socket, errno %d)", errno);
+        snprintf(c.error, sizeof(c.error), TXT(SIN_CONEXION_SOCKET_ERRNO), errno);
         return false;
     }
     struct timeval tv;
@@ -105,7 +106,7 @@ static bool cli_conectar_http(Cliente &c)
     a.sin_port = htons(80);
     a.sin_addr.s_addr = inet_addr(WEB_IP);
     if (connect(s_sock, (struct sockaddr *)&a, sizeof(a)) != 0) {
-        snprintf(c.error, sizeof(c.error), "no conecta por http (errno %d)", errno);
+        snprintf(c.error, sizeof(c.error), TXT(NO_CONECTA_POR_HTTP_ERRNO), errno);
         cli_cerrar();
         return false;
     }
@@ -132,13 +133,13 @@ static bool cli_conectar(Cliente &c)
     cfg.timeout_ms = 20000;
     s_tls = esp_tls_init();
     if (!s_tls) {
-        snprintf(c.error, sizeof(c.error), "sin memoria para la conexión");
+        snprintf(c.error, sizeof(c.error), TXT(SIN_MEMORIA_PARA_LA_CONEXION));
         return false;
     }
     if (esp_tls_conn_new_sync(WEB_IP, (int)strlen(WEB_IP), 443, &cfg, s_tls) != 1) {
         int e = 0, f = 0;
         esp_tls_get_and_clear_last_error(s_tls->error_handle, &e, &f);
-        snprintf(c.error, sizeof(c.error), "no conecta por HTTPS (mbedTLS -0x%04X, verificación 0x%X)", (unsigned)-e,
+        snprintf(c.error, sizeof(c.error), TXT(NO_CONECTA_POR_HTTPS_MBEDTLS_0X), (unsigned)-e,
                  (unsigned)f);
         cli_cerrar();
         return false;
@@ -192,7 +193,7 @@ static bool cli_leer(Cliente &c, bool *cerrar)
     char *fin = nullptr;
     uint32_t t0 = millis();
     while (!fin) {
-        if (k + 1 >= sizeof(c.cab)) return snprintf(c.error, sizeof(c.error), "cabeceras demasiado largas"), false;
+        if (k + 1 >= sizeof(c.cab)) return snprintf(c.error, sizeof(c.error), TXT(CABECERAS_DEMASIADO_LARGAS)), false;
         ssize_t r = cli_rx(c.cab + k, sizeof(c.cab) - 1 - k);
         if (r > 0) {
             k += (size_t)r;
@@ -204,20 +205,20 @@ static bool cli_leer(Cliente &c, bool *cerrar)
             vTaskDelay(1);
             continue;
         }
-        snprintf(c.error, sizeof(c.error), r == 0 ? "el T-Deck cerró la conexión" : "error al leer (%d)", (int)r);
+        snprintf(c.error, sizeof(c.error), r == 0 ? TXT(EL_T_DECK_CERRO_LA_CONEXION) : TXT(ERROR_AL_LEER), (int)r);
         return false;
     }
     size_t ncab = (size_t)(fin - c.cab) + 4;
     int estado = 0;
-    if (sscanf(c.cab, "HTTP/1.1 %d", &estado) != 1) return snprintf(c.error, sizeof(c.error), "respuesta rara"), false;
+    if (sscanf(c.cab, NO_T("HTTP/1.1 %d"), &estado) != 1) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_RARA)), false;
     char v[24];
-    if (!cabecera_de(c.cab, "Content-Length", v, sizeof(v)))
-        return snprintf(c.error, sizeof(c.error), "respuesta sin Content-Length"), false;
+    if (!cabecera_de(c.cab, NO_T("Content-Length"), v, sizeof(v)))
+        return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_SIN_CONTENT_LENGTH)), false;
     long len = strtol(v, nullptr, 10);
-    if (len < 0 || len > 600000) return snprintf(c.error, sizeof(c.error), "Content-Length raro"), false;
-    *cerrar = cabecera_de(c.cab, "Connection", v, sizeof(v)) && !strcasecmp(v, "close");
+    if (len < 0 || len > 600000) return snprintf(c.error, sizeof(c.error), TXT(CONTENT_LENGTH_RARO)), false;
+    *cerrar = cabecera_de(c.cab, NO_T("Connection"), v, sizeof(v)) && !strcasecmp(v, "close");
     c.resp = (char *)mem_reservar((size_t)len + 1);
-    if (!c.resp) return snprintf(c.error, sizeof(c.error), "sin memoria para la respuesta"), false;
+    if (!c.resp) return snprintf(c.error, sizeof(c.error), TXT(SIN_MEMORIA_PARA_LA_RESPUESTA_2)), false;
     size_t ya = k - ncab;
     if (ya > (size_t)len) ya = (size_t)len;
     memcpy(c.resp, c.cab + ncab, ya);
@@ -233,7 +234,7 @@ static bool cli_leer(Cliente &c, bool *cerrar)
             vTaskDelay(1);
             continue;
         }
-        return snprintf(c.error, sizeof(c.error), "respuesta cortada"), false;
+        return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_CORTADA)), false;
     }
     c.resp[len] = 0;
     c.n_resp = (size_t)len;
@@ -244,11 +245,11 @@ static bool cli_leer(Cliente &c, bool *cerrar)
 static void cli_peticion(Cliente &c)
 {
     char cab[400];
-    int l = snprintf(cab, sizeof(cab), "%s %s HTTP/1.1\r\nHost: " WEB_IP "\r\n", c.metodo, c.ruta);
+    int l = snprintf(cab, sizeof(cab), NO_T("%s %s HTTP/1.1\r\nHost: ") WEB_IP "\r\n", c.metodo, c.ruta);
     if (c.con_token && s_token[0])
-        l += snprintf(cab + l, sizeof(cab) - (size_t)l, "Authorization: Bearer %s\r\n", s_token);
+        l += snprintf(cab + l, sizeof(cab) - (size_t)l, NO_T("Authorization: Bearer %s\r\n"), s_token);
     if (c.cuerpo || c.declarado >= 0)
-        l += snprintf(cab + l, sizeof(cab) - (size_t)l, "Content-Type: %s\r\nContent-Length: %ld\r\n",
+        l += snprintf(cab + l, sizeof(cab) - (size_t)l, NO_T("Content-Type: %s\r\nContent-Length: %ld\r\n"),
                       c.tipo ? c.tipo : "application/json", c.declarado >= 0 ? c.declarado : (long)c.n);
     l += snprintf(cab + l, sizeof(cab) - (size_t)l, "\r\n");
     for (int intento = 0; intento < 2; intento++) {
@@ -316,7 +317,7 @@ static bool pedir(const char *metodo, const char *ruta, const char *cuerpo = nul
         vTaskDelay(pdMS_TO_TICKS(2));
         if (millis() - t0 > 60000) {
             s_roto = true;
-            snprintf(c.error, sizeof(c.error), "sin respuesta en 60 s");
+            snprintf(c.error, sizeof(c.error), TXT(SIN_RESPUESTA_EN_60_S));
             return false;
         }
     }
@@ -351,8 +352,8 @@ static bool resp_tiene(const char *x) { return s_c && s_c->resp && strstr(s_c->r
 static const char *que_paso()
 {
     static char t[160];
-    if (!s_c) return "sin navegador";
-    if (!s_c->estado) snprintf(t, sizeof(t), "sin respuesta: %s", s_c->error);
+    if (!s_c) return TXT(SIN_NAVEGADOR);
+    if (!s_c->estado) snprintf(t, sizeof(t), TXT(SIN_RESPUESTA), s_c->error);
     else snprintf(t, sizeof(t), "%d %.100s", s_c->estado, s_c->resp ? s_c->resp : "");
     return t;
 }
@@ -360,7 +361,7 @@ static const char *que_paso()
 static bool entrar_con(const char *cuerpo)
 {
     s_token[0] = 0;
-    if (!pedir("POST", "/api/entrar", cuerpo, false) || s_c->estado != 200) return false;
+    if (!pedir(NO_T("POST"), "/api/entrar", cuerpo, false) || s_c->estado != 200) return false;
     return json_txt("token", s_token, sizeof(s_token)) && strlen(s_token) == 32;
 }
 
@@ -403,17 +404,17 @@ static bool lanzar_cliente(char *d, size_t n, bool http)
     if (!s_pem) s_pem = (char *)mem_reservar(2048);
     bool habia = s_c != nullptr;
     if (!s_c) s_c = (Cliente *)mem_reservar(sizeof(Cliente));   // (mem_reservar no pone a cero)
-    if (!s_pem || !s_c) return mal(d, n, "no hay memoria para el navegador de prueba");
+    if (!s_pem || !s_c) return mal(d, n, TXT(NO_HAY_MEMORIA_PARA_EL_NAVEGADOR));
     if (habia) soltar_respuesta();   // (la última respuesta se borra al soltarla: puede llevar contraseñas de prueba)
     memset(s_c, 0, sizeof(*s_c));
-    if (!http && !ui_transferir_prueba_cert_pem(s_pem, 2048)) return mal(d, n, "no sale el certificado en PEM");
+    if (!http && !ui_transferir_prueba_cert_pem(s_pem, 2048)) return mal(d, n, TXT(NO_SALE_EL_CERTIFICADO_EN_PEM));
     if (s_cli_viva) return true;
     s_cli_salir = false;
     s_cli_viva = true;
     // Núcleo 0 (la pantalla y el servidor van en el 1). 8 KB de pila: el saludo TLS va aquí.
     if (xTaskCreatePinnedToCore(tarea_cliente, "navegador", 8192, nullptr, 1, &s_cli_tarea, 0) != pdPASS) {
         s_cli_viva = false;
-        return mal(d, n, "no se pudo lanzar el navegador de prueba (RAM interna)");
+        return mal(d, n, TXT(NO_SE_PUDO_LANZAR_EL_NAVEGADOR));
     }
     return true;
 }
@@ -440,32 +441,32 @@ static bool t_cert(char *d, size_t n)
     uint32_t ms = 0;
     do {
         if (!a || !b || !x || !pem) {
-            mal(d, n, "no hay memoria");
+            mal(d, n, TXT(NO_HAY_MEMORIA));
             break;
         }
         uint32_t t0 = millis();
         if (!web_cert_crear(a)) {
-            mal(d, n, "no se pudo crear el certificado");
+            mal(d, n, TXT(NO_SE_PUDO_CREAR_EL_CERTIFICADO));
             break;
         }
         ms = millis() - t0;
         if (!web_cert_crear(b)) {
-            mal(d, n, "no se pudo crear el segundo");
+            mal(d, n, TXT(NO_SE_PUDO_CREAR_EL_SEGUNDO));
             break;
         }
         if (cripto_iguales(a->huella, b->huella, 32) || cripto_iguales(a->clave, b->clave, 32)) {
-            mal(d, n, "¡dos certificados iguales!");
+            mal(d, n, TXT(DOS_CERTIFICADOS_IGUALES));
             break;
         }
         memcpy(x, a, sizeof(CertWeb));   // el certificado de uno con la clave del otro
         memcpy(x->clave, b->clave, b->n_clave);
         x->n_clave = b->n_clave;
         if (web_cert_comprobar(x)) {
-            mal(d, n, "acepta una clave que no es la de su certificado");
+            mal(d, n, TXT(ACEPTA_UNA_CLAVE_QUE_NO_ES_LA_DE));
             break;
         }
-        if (!web_cert_pem(*a, pem, 2048) || strncmp(pem, "-----BEGIN CERTIFICATE-----\n", 28)) {
-            mal(d, n, "no sale en PEM");
+        if (!web_cert_pem(*a, pem, 2048) || strncmp(pem, NO_T("-----BEGIN CERTIFICATE-----\n"), 28)) {
+            mal(d, n, TXT(NO_SALE_EN_PEM));
             break;
         }
         // Se valida él solo (como hará el navegador de prueba): firma, uso y el nombre 192.168.4.1.
@@ -478,11 +479,11 @@ static bool t_cert(char *d, size_t n)
         int r2 = r ? r : mbedtls_x509_crt_verify(&crt, &crt, nullptr, "192.168.4.2", &flags2, nullptr, nullptr);
         mbedtls_x509_crt_free(&crt);
         if (r) {
-            mal(d, n, "no se valida para " WEB_IP " (mbedTLS -0x%04X, 0x%X)", (unsigned)-r, (unsigned)flags);
+            mal(d, n, TXT(NO_SE_VALIDA_PARA_MBEDTLS_0X_0X), WEB_IP, (unsigned)-r, (unsigned)flags);
             break;
         }
         if (r2 == 0) {
-            mal(d, n, "¡se valida también para otra dirección!");
+            mal(d, n, TXT(SE_VALIDA_TAMBIEN_PARA_OTRA));
             break;
         }
         BaseDatos *bd = new BaseDatos();
@@ -491,13 +492,12 @@ static bool t_cert(char *d, size_t n)
         mem_liberar(y);
         delete bd;
         if (!vuelta) {
-            mal(d, n, "no vuelve igual de la base de datos (base64)");
+            mal(d, n, TXT(NO_VUELVE_IGUAL_DE_LA_BASE_DE));
             break;
         }
         ok = true;
-        snprintf(d, n, "P-256 para " WEB_IP " (%u bytes; creado en %u ms); dos distintos; se valida solo y no "
-                       "vale para otra dirección",
-                 (unsigned)a->n_cert, (unsigned)ms);
+        snprintf(d, n, TXT(P_256_PARA_BYTES_CREADO_EN_MS),
+                 WEB_IP, (unsigned)a->n_cert, (unsigned)ms);
     } while (false);
     mem_liberar(a);   // (las claves privadas se borran al soltarlas)
     mem_liberar(b);
@@ -508,8 +508,8 @@ static bool t_cert(char *d, size_t n)
 
 static bool t_drbg(char *d, size_t n)
 {
-    if (cripto_wifi_encendido() || cripto_drbg_armado()) return mal(d, n, "el Wi-Fi o el generador ya estaban encendidos");
-    if (!net_reservar()) return mal(d, n, "el Wi-Fi está ocupado (tiempo u hora): repite en un momento");
+    if (cripto_wifi_encendido() || cripto_drbg_armado()) return mal(d, n, TXT(EL_WI_FI_O_EL_GENERADOR_YA));
+    if (!net_reservar()) return mal(d, n, TXT(EL_WI_FI_ESTA_OCUPADO_TIEMPO_U));
     bool armado = cripto_drbg_armar();
     cripto_aviso_wifi(true);   // como si la radio estuviese encendida (no se enciende nada)
     uint8_t a[64], b[64], c[16];
@@ -522,13 +522,12 @@ static bool t_drbg(char *d, size_t n)
     cripto_borrar(a, sizeof(a));
     cripto_borrar(b, sizeof(b));
     cripto_borrar(c, sizeof(c));
-    if (!armado) return mal(d, n, "no se pudo sembrar el generador con el TRNG");
-    if (!da) return mal(d, n, "con la radio encendida no da bytes (o da dos veces lo mismo)");
-    if (!niega) return mal(d, n, "¡con la radio encendida y sin el generador sigue dando bytes!");
-    if (!vuelve) return mal(d, n, "al apagar la radio, el TRNG no vuelve");
-    if (cripto_drbg_armado()) return mal(d, n, "el generador sigue armado");
-    snprintf(d, n, "sembrado con el TRNG antes de la radio; con ella encendida da bytes nuevos; desarmado, se niega; "
-                   "después vuelve el TRNG");
+    if (!armado) return mal(d, n, TXT(NO_SE_PUDO_SEMBRAR_EL_GENERADOR));
+    if (!da) return mal(d, n, TXT(CON_LA_RADIO_ENCENDIDA_NO_DA));
+    if (!niega) return mal(d, n, TXT(CON_LA_RADIO_ENCENDIDA_Y_SIN_EL));
+    if (!vuelve) return mal(d, n, TXT(AL_APAGAR_LA_RADIO_EL_TRNG_NO));
+    if (cripto_drbg_armado()) return mal(d, n, TXT(EL_GENERADOR_SIGUE_ARMADO));
+    snprintf(d, n, TXT(SEMBRADO_CON_EL_TRNG_ANTES_DE_LA));
     return true;
 }
 
@@ -547,12 +546,12 @@ static bool mbedtls_como_al_arrancar(char *d, size_t n)
     void *g = mbedtls_calloc(1, 4096);
     bool interna = g && !esp_ptr_external_ram(g);
     mbedtls_free(g);
-    if (!interna) return mal(d, n, "la memoria de mbedTLS no ha vuelto a la RAM interna");
+    if (!interna) return mal(d, n, TXT(LA_MEMORIA_DE_MBEDTLS_NO_HA));
     static const uint8_t K[] = "clave-falsa", M[] = "mensaje-falso";
     uint8_t mac[32];
     int r = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), K, sizeof(K) - 1, M, sizeof(M) - 1, mac);
     cripto_borrar(mac, sizeof(mac));
-    if (r) return mal(d, n, "tras apagar, un HMAC de mbedTLS falla (mbedTLS -0x%04X)", (unsigned)-r);
+    if (r) return mal(d, n, TXT(TRAS_APAGAR_UN_HMAC_DE_MBEDTLS), (unsigned)-r);
     return true;
 }
 
@@ -561,19 +560,19 @@ static bool t_encender(char *d, size_t n)
     if (!ui_transferir_prueba_encender(d, n, true)) return false;
     size_t k = strlen(d);
     if (!cripto_drbg_armado() || !cripto_wifi_encendido() || web_srv_estado() != SRV_ENCENDIDO || !net_ocupado())
-        return mal(d, n, "encendido a medias (generador %d, radio %d, servidor %d)", cripto_drbg_armado(),
+        return mal(d, n, TXT(ENCENDIDO_A_MEDIAS_GENERADOR), cripto_drbg_armado(),
                    cripto_wifi_encendido(), (int)web_srv_estado());
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || bd->web_cert.vacio()) return mal(d, n, "el certificado no se guardó en la bóveda (de prueba)");
+    if (!bd || bd->web_cert.vacio()) return mal(d, n, TXT(EL_CERTIFICADO_NO_SE_GUARDO_EN));
     void *g = mbedtls_calloc(1, 4096), *p = mbedtls_calloc(1, 64);
     bool psram = g && esp_ptr_external_ram(g), interna = p && !esp_ptr_external_ram(p);
     mbedtls_free(g);
     mbedtls_free(p);
-    if (!psram || !interna) return mal(d, n, "la memoria de mbedTLS no va donde debe (grandes a la PSRAM: %d)", psram);
+    if (!psram || !interna) return mal(d, n, TXT(LA_MEMORIA_DE_MBEDTLS_NO_VA), psram);
     ui_transferir_prueba_huella(s_huella1);
     snprintf(s_clave1, sizeof(s_clave1), "%s", ui_transferir_prueba_clave());
     if (!lanzar_cliente(d, n, false)) return false;
-    snprintf(d + k, n - k, "; búferes grandes de mbedTLS en la PSRAM");
+    snprintf(d + k, n - k, TXT(BUFERES_GRANDES_DE_MBEDTLS_EN_LA));
     return true;
 }
 
@@ -582,23 +581,23 @@ static bool t_pagina(char *d, size_t n)
     size_t nh = 0;
     const char *th = nullptr;
     const uint8_t *h = web_archivo_pagina("/", &nh, &th);
-    if (!pedir("GET", "/", nullptr, false) || s_c->estado != 200) return mal(d, n, "la página: %s", que_paso());
-    if (s_c->n_resp != nh || memcmp(s_c->resp, h, nh)) return mal(d, n, "la página no llega entera");
+    if (!pedir(NO_T("GET"), "/", nullptr, false) || s_c->estado != 200) return mal(d, n, TXT(LA_PAGINA), que_paso());
+    if (s_c->n_resp != nh || memcmp(s_c->resp, h, nh)) return mal(d, n, TXT(LA_PAGINA_NO_LLEGA_ENTERA));
     char v[200];
-    static const char *const CAB[][2] = {{"Cache-Control", "no-store"},
-                                         {"X-Content-Type-Options", "nosniff"},
-                                         {"Referrer-Policy", "no-referrer"},
-                                         {"X-Frame-Options", "DENY"},
-                                         {"Content-Type", "text/html; charset=utf-8"}};
+    static const char *const CAB[][2] = {{NO_T("Cache-Control"), "no-store"},
+                                         {NO_T("X-Content-Type-Options"), "nosniff"},
+                                         {NO_T("Referrer-Policy"), "no-referrer"},
+                                         {NO_T("X-Frame-Options"), NO_T("DENY")},
+                                         {NO_T("Content-Type"), NO_T("text/html; charset=utf-8")}};
     for (auto &c : CAB)
-        if (!cabecera_de(s_c->cab, c[0], v, sizeof(v)) || strcmp(v, c[1])) return mal(d, n, "falta %s: %s", c[0], c[1]);
-    if (!cabecera_de(s_c->cab, "Content-Security-Policy", v, sizeof(v)) || strncmp(v, "default-src 'none'", 18))
-        return mal(d, n, "falta la política de seguridad (CSP)");
-    if (!pedir("GET", "/app.js", nullptr, false) || s_c->estado != 200 || !cabecera_de(s_c->cab, "Cache-Control", v, sizeof(v)) ||
+        if (!cabecera_de(s_c->cab, c[0], v, sizeof(v)) || strcmp(v, c[1])) return mal(d, n, TXT(FALTA_2), c[0], c[1]);
+    if (!cabecera_de(s_c->cab, NO_T("Content-Security-Policy"), v, sizeof(v)) || strncmp(v, NO_T("default-src 'none'"), 18))
+        return mal(d, n, TXT(FALTA_LA_POLITICA_DE_SEGURIDAD));
+    if (!pedir(NO_T("GET"), "/app.js", nullptr, false) || s_c->estado != 200 || !cabecera_de(s_c->cab, NO_T("Cache-Control"), v, sizeof(v)) ||
         strcmp(v, "no-store"))
-        return mal(d, n, "app.js: %s", que_paso());
-    if (!pedir("GET", "/nada", nullptr, false) || s_c->estado != 404) return mal(d, n, "/nada no da 404: %s", que_paso());
-    snprintf(d, n, "por HTTPS con el certificado validado; %u bytes; no-store, CSP, nosniff, sin Referer, sin marcos",
+        return mal(d, n, NO_T("app.js: %s"), que_paso());
+    if (!pedir(NO_T("GET"), "/nada", nullptr, false) || s_c->estado != 404) return mal(d, n, TXT(NADA_NO_DA_404), que_paso());
+    snprintf(d, n, TXT(POR_HTTPS_CON_EL_CERTIFICADO),
              (unsigned)nh);
     return true;
 }
@@ -606,28 +605,28 @@ static bool t_pagina(char *d, size_t n)
 static bool t_sin_sesion(char *d, size_t n)
 {
     s_token[0] = 0;
-    if (!pedir("GET", "/api/notas", nullptr, false) || s_c->estado != 401) return mal(d, n, "sin código: %s", que_paso());
+    if (!pedir(NO_T("GET"), "/api/notas", nullptr, false) || s_c->estado != 401) return mal(d, n, TXT(SIN_CODIGO), que_paso());
     snprintf(s_token, sizeof(s_token), "00112233445566778899aabbccddeeff");
-    bool ok = pedir("GET", "/api/notas") && s_c->estado == 401;
+    bool ok = pedir(NO_T("GET"), "/api/notas") && s_c->estado == 401;
     s_token[0] = 0;
-    if (!ok) return mal(d, n, "con un código inventado: %s", que_paso());
-    if (!pedir("POST", "/api/nota", "{\"id\":0,\"t\":\"x\"}", false) || s_c->estado != 401)
-        return mal(d, n, "guardar sin entrar: %s", que_paso());
-    snprintf(d, n, "sin entrar, ni leer ni guardar: 401");
+    if (!ok) return mal(d, n, TXT(CON_UN_CODIGO_INVENTADO), que_paso());
+    if (!pedir(NO_T("POST"), "/api/nota", "{\"id\":0,\"t\":\"x\"}", false) || s_c->estado != 401)
+        return mal(d, n, TXT(GUARDAR_SIN_ENTRAR), que_paso());
+    snprintf(d, n, TXT(SIN_ENTRAR_NI_LEER_NI_GUARDAR));
     return true;
 }
 
 static bool t_mal(char *d, size_t n)
 {
     ui_transferir_prueba_fallos(0);
-    if (!pedir("POST", "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 401 ||
+    if (!pedir(NO_T("POST"), "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 401 ||
         json_num("fallos") != 1)
-        return mal(d, n, "contraseña mal: %s", que_paso());
-    if (!pedir("POST", "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 429)
-        return mal(d, n, "no hace esperar tras el fallo: %s", que_paso());
-    if (ui_transferir_prueba_fallos_ahora() != 1) return mal(d, n, "la espera contó como otro intento");
-    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, "¡ha cambiado tu contador de la NVS!");
-    snprintf(d, n, "401 con «fallos: 1»; el siguiente intento, 429 (espera %u ms); tu contador no cambia",
+        return mal(d, n, TXT(CONTRASENA_MAL), que_paso());
+    if (!pedir(NO_T("POST"), "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 429)
+        return mal(d, n, TXT(NO_HACE_ESPERAR_TRAS_EL_FALLO), que_paso());
+    if (ui_transferir_prueba_fallos_ahora() != 1) return mal(d, n, TXT(LA_ESPERA_CONTO_COMO_OTRO));
+    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, TXT(HA_CAMBIADO_TU_CONTADOR_DE_LA));
+    snprintf(d, n, TXT(N_401_CON_FALLOS_1_EL_SIGUIENTE),
              (unsigned)ui_transferir_prueba_espera_ms());
     return true;
 }
@@ -636,11 +635,11 @@ static bool t_qr(char *d, size_t n)
 {
     ui_transferir_prueba_fallos(0);
     char q[WEB_QR_TXT], q2[WEB_QR_TXT], b[64];
-    if (!ui_transferir_prueba_qr(q, sizeof(q))) return mal(d, n, "no hay código QR");
+    if (!ui_transferir_prueba_qr(q, sizeof(q))) return mal(d, n, TXT(NO_HAY_CODIGO_QR));
     snprintf(b, sizeof(b), "{\"qr\":\"%s\"}", q);
-    if (!entrar_con(b)) return cripto_borrar(b, sizeof(b)), mal(d, n, "con el QR: %s", que_paso());
-    if (!pedir("GET", "/api/estado") || s_c->estado != 200 || json_num("notas") != 0)
-        return cripto_borrar(b, sizeof(b)), mal(d, n, "dentro, /api/estado: %s", que_paso());
+    if (!entrar_con(b)) return cripto_borrar(b, sizeof(b)), mal(d, n, TXT(CON_EL_QR), que_paso());
+    if (!pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200 || json_num("notas") != 0)
+        return cripto_borrar(b, sizeof(b)), mal(d, n, TXT(DENTRO_API_ESTADO), que_paso());
     char tok[WEB_SESION_TXT];
     memcpy(tok, s_token, sizeof(tok));
     bool otra = entrar_con(b);   // el mismo código, otra vez
@@ -648,12 +647,12 @@ static bool t_qr(char *d, size_t n)
     memcpy(s_token, tok, sizeof(tok));
     cripto_borrar(tok, sizeof(tok));
     cripto_borrar(b, sizeof(b));
-    if (otra || e != 401) return mal(d, n, "¡el código QR vale dos veces! (%d)", e);
+    if (otra || e != 401) return mal(d, n, TXT(EL_CODIGO_QR_VALE_DOS_VECES), e);
     ui_transferir_prueba_fallos(0);
-    if (!ui_transferir_prueba_qr(q2, sizeof(q2)) || !strcmp(q, q2)) return mal(d, n, "la pantalla no enseña un código nuevo");
+    if (!ui_transferir_prueba_qr(q2, sizeof(q2)) || !strcmp(q, q2)) return mal(d, n, TXT(LA_PANTALLA_NO_ENSENA_UN_CODIGO));
     cripto_borrar(q, sizeof(q));
     cripto_borrar(q2, sizeof(q2));
-    snprintf(d, n, "entra con el código; usado otra vez, 401; en la pantalla sale uno nuevo");
+    snprintf(d, n, TXT(ENTRA_CON_EL_CODIGO_USADO_OTRA));
     return true;
 }
 
@@ -662,50 +661,50 @@ static bool t_clave(char *d, size_t n)
     ui_transferir_prueba_fallos(0);
     char viejo[WEB_SESION_TXT];
     memcpy(viejo, s_token, sizeof(viejo));
-    if (!entrar_con_clave()) return mal(d, n, "con la contraseña web: %s", que_paso());
+    if (!entrar_con_clave()) return mal(d, n, TXT(CON_LA_CONTRASENA_WEB), que_paso());
     char nuevo[WEB_SESION_TXT];
     memcpy(nuevo, s_token, sizeof(nuevo));
     memcpy(s_token, viejo, sizeof(viejo));
-    bool viejo_no = pedir("GET", "/api/estado") && s_c->estado == 401;
+    bool viejo_no = pedir(NO_T("GET"), "/api/estado") && s_c->estado == 401;
     memcpy(s_token, nuevo, sizeof(nuevo));
     cripto_borrar(viejo, sizeof(viejo));
     cripto_borrar(nuevo, sizeof(nuevo));
-    if (!viejo_no) return mal(d, n, "la sesión de antes sigue valiendo: %s", que_paso());
-    if (!pedir("GET", "/api/estado") || s_c->estado != 200) return mal(d, n, "dentro: %s", que_paso());
-    if (ui_transferir_prueba_fallos_ahora() != 0) return mal(d, n, "entrar bien no pone los fallos a 0");
-    snprintf(d, n, "entra (PBKDF2 en la tarea de fondo); una sesión a la vez: la de antes ya no vale");
+    if (!viejo_no) return mal(d, n, TXT(LA_SESION_DE_ANTES_SIGUE), que_paso());
+    if (!pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200) return mal(d, n, TXT(DENTRO), que_paso());
+    if (ui_transferir_prueba_fallos_ahora() != 0) return mal(d, n, TXT(ENTRAR_BIEN_NO_PONE_LOS_FALLOS_A));
+    snprintf(d, n, TXT(ENTRA_PBKDF2_EN_LA_TAREA_DE));
     return true;
 }
 
 static bool t_notas(char *d, size_t n)
 {
-    if (!pedir("POST", "/api/nota", "{\"id\":0,\"t\":\"Nota de prueba Ñandú\",\"x\":\"Texto secreto de prueba 7Q\",\"c\":2}") ||
+    if (!pedir(NO_T("POST"), "/api/nota", NO_T("{\"id\":0,\"t\":\"Nota de prueba Ñandú\",\"x\":\"Texto secreto de prueba 7Q\",\"c\":2}")) ||
         s_c->estado != 200 || json_num("id") <= 0)
-        return mal(d, n, "crear: %s", que_paso());
+        return mal(d, n, TXT(CREAR_2), que_paso());
     long id = json_num("id");
-    if (!pedir("GET", "/api/notas") || s_c->estado != 200 || !resp_tiene("Nota de prueba Ñandú") ||
-        resp_tiene("Texto secreto"))
-        return mal(d, n, "la lista: %s", que_paso());
+    if (!pedir(NO_T("GET"), "/api/notas") || s_c->estado != 200 || !resp_tiene(NO_T("Nota de prueba Ñandú")) ||
+        resp_tiene(NO_T("Texto secreto")))
+        return mal(d, n, TXT(LA_LISTA), que_paso());
     char ruta[40], b[160];
     snprintf(ruta, sizeof(ruta), "/api/nota?id=%ld", id);
-    if (!pedir("GET", ruta) || s_c->estado != 200 || !resp_tiene("Texto secreto de prueba 7Q"))
-        return mal(d, n, "ver: %s", que_paso());
-    snprintf(b, sizeof(b), "{\"id\":%ld,\"t\":\"Nota cambiada\",\"x\":\"Otro texto 7Q\",\"c\":3}", id);
-    if (!pedir("POST", "/api/nota", b) || s_c->estado != 200) return mal(d, n, "cambiar: %s", que_paso());
+    if (!pedir(NO_T("GET"), ruta) || s_c->estado != 200 || !resp_tiene(NO_T("Texto secreto de prueba 7Q")))
+        return mal(d, n, TXT(VER_2), que_paso());
+    snprintf(b, sizeof(b), NO_T("{\"id\":%ld,\"t\":\"Nota cambiada\",\"x\":\"Otro texto 7Q\",\"c\":3}"), id);
+    if (!pedir(NO_T("POST"), "/api/nota", b) || s_c->estado != 200) return mal(d, n, TXT(CAMBIAR_2), que_paso());
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || bd->notas.size() != 1 || strcmp(bd->notas[0].titulo.c(), "Nota cambiada"))
-        return mal(d, n, "en el T-Deck no está la nota cambiada");
+    if (!bd || bd->notas.size() != 1 || strcmp(bd->notas[0].titulo.c(), NO_T("Nota cambiada")))
+        return mal(d, n, TXT(EN_EL_T_DECK_NO_ESTA_LA_NOTA));
     bool tiene = true;
-    if (!ui_bd_prueba_archivo_tiene("Otro texto 7Q", &tiene) || tiene)
-        return mal(d, n, "¡la nota está sin cifrar en la tarjeta (o no se puede leer)!");
+    if (!ui_bd_prueba_archivo_tiene(NO_T("Otro texto 7Q"), &tiene) || tiene)
+        return mal(d, n, TXT(LA_NOTA_ESTA_SIN_CIFRAR_EN_LA));
     snprintf(b, sizeof(b), "{\"id\":%ld}", id);
-    if (!pedir("POST", "/api/nota/borrar", b) || s_c->estado != 200 || ui_bd_datos()->notas.size() != 0)
-        return mal(d, n, "borrar: %s", que_paso());
-    if (!pedir("POST", "/api/nota", "{\"id\":0,\"t\":\"Se queda\",\"x\":\"Para después del reinicio\",\"c\":1}") ||
+    if (!pedir(NO_T("POST"), "/api/nota/borrar", b) || s_c->estado != 200 || ui_bd_datos()->notas.size() != 0)
+        return mal(d, n, TXT(BORRAR_3), que_paso());
+    if (!pedir(NO_T("POST"), "/api/nota", NO_T("{\"id\":0,\"t\":\"Se queda\",\"x\":\"Para después del reinicio\",\"c\":1}")) ||
         s_c->estado != 200)
-        return mal(d, n, "la nota que se queda: %s", que_paso());
+        return mal(d, n, TXT(LA_NOTA_QUE_SE_QUEDA), que_paso());
     s_id_nota = (uint32_t)json_num("id");
-    snprintf(d, n, "crear, lista (sin el texto), ver, cambiar y borrar; guardado cifrado en la tarjeta");
+    snprintf(d, n, TXT(CREAR_LISTA_SIN_EL_TEXTO_VER));
     return true;
 }
 
@@ -713,82 +712,82 @@ static bool t_claves(char *d, size_t n)
 {
     static const char C[] = "{\"id\":0,\"w\":\"https://ejemplo.com/login\",\"u\":\"ana@ejemplo.com\",\"p\":\"Clave-Falsa-123\","
                             "\"n\":\"\",\"o\":\"\"}";
-    if (!pedir("POST", "/api/clave", C) || s_c->estado != 200 || json_num("id") <= 0)
-        return mal(d, n, "crear: %s", que_paso());
+    if (!pedir(NO_T("POST"), "/api/clave", C) || s_c->estado != 200 || json_num("id") <= 0)
+        return mal(d, n, TXT(CREAR_2), que_paso());
     long id = json_num("id");
-    if (!pedir("POST", "/api/clave", C) || s_c->estado != 409) return mal(d, n, "repetida no da 409: %s", que_paso());
-    if (!pedir("GET", "/api/claves") || s_c->estado != 200 || !resp_tiene("ana@ejemplo.com") || resp_tiene("Clave-Falsa-123"))
-        return mal(d, n, "la lista (¿lleva la contraseña?): %s", que_paso());
+    if (!pedir(NO_T("POST"), "/api/clave", C) || s_c->estado != 409) return mal(d, n, TXT(REPETIDA_NO_DA_409), que_paso());
+    if (!pedir(NO_T("GET"), "/api/claves") || s_c->estado != 200 || !resp_tiene("ana@ejemplo.com") || resp_tiene(NO_T("Clave-Falsa-123")))
+        return mal(d, n, TXT(LA_LISTA_LLEVA_LA_CONTRASENA), que_paso());
     char ruta[40];
     snprintf(ruta, sizeof(ruta), "/api/clave?id=%ld", id);
-    if (!pedir("GET", ruta) || s_c->estado != 200 || !resp_tiene("Clave-Falsa-123")) return mal(d, n, "ver: %s", que_paso());
+    if (!pedir(NO_T("GET"), ruta) || s_c->estado != 200 || !resp_tiene(NO_T("Clave-Falsa-123"))) return mal(d, n, TXT(VER_2), que_paso());
     bool tiene = true;
-    if (!ui_bd_prueba_archivo_tiene("Clave-Falsa-123", &tiene) || tiene)
-        return mal(d, n, "¡la contraseña está sin cifrar en la tarjeta (o no se puede leer)!");
-    snprintf(d, n, "crear, repetida (409), lista SIN contraseñas y ver; cifrada en la tarjeta");
+    if (!ui_bd_prueba_archivo_tiene(NO_T("Clave-Falsa-123"), &tiene) || tiene)
+        return mal(d, n, TXT(LA_CONTRASENA_ESTA_SIN_CIFRAR_EN));
+    snprintf(d, n, TXT(CREAR_REPETIDA_409_LISTA_SIN));
     return true;
 }
 
 static bool t_archivos(char *d, size_t n)
 {
-    static const char CONT[] = "Línea uno del archivo de prueba 9Z\nLínea dos\n";
-    static const char SUBIDA[] = "prueba ñ.txt\nLínea uno del archivo de prueba 9Z\nLínea dos\n";
-    if (!pedir("POST", "/api/archivo", "malo.exe\nxx", true, "application/octet-stream") || s_c->estado != 400)
-        return mal(d, n, "acepta un .exe: %s", que_paso());
-    if (!pedir("POST", "/api/archivo", SUBIDA, true, "application/octet-stream") || s_c->estado != 200 || json_num("id") <= 0)
-        return mal(d, n, "subir: %s", que_paso());
+    static const char CONT[] = NO_T("Línea uno del archivo de prueba 9Z\nLínea dos\n");
+    static const char SUBIDA[] = NO_T("prueba ñ.txt\nLínea uno del archivo de prueba 9Z\nLínea dos\n");
+    if (!pedir(NO_T("POST"), "/api/archivo", "malo.exe\nxx", true, "application/octet-stream") || s_c->estado != 400)
+        return mal(d, n, TXT(ACEPTA_UN_EXE), que_paso());
+    if (!pedir(NO_T("POST"), "/api/archivo", SUBIDA, true, "application/octet-stream") || s_c->estado != 200 || json_num("id") <= 0)
+        return mal(d, n, TXT(SUBIR), que_paso());
     long id = json_num("id");
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || bd->archivos.size() != 1 || strcmp(bd->archivos[0].nombre.c(), "prueba ñ.txt"))
-        return mal(d, n, "no está en el índice");
+    if (!bd || bd->archivos.size() != 1 || strcmp(bd->archivos[0].nombre.c(), NO_T("prueba ñ.txt")))
+        return mal(d, n, TXT(NO_ESTA_EN_EL_INDICE));
     char ruta[SS_RUTA_MAX];
     snprintf(ruta, sizeof(ruta), "%s/archivos/%s.bva", ui_bd_carpeta(), bd->archivos[0].fid);
     size_t nb = 0;
     uint8_t *raw = ss_leer(ruta, &nb, 200000);
-    if (!raw) return mal(d, n, "no está en la tarjeta");
+    if (!raw) return mal(d, n, TXT(NO_ESTA_EN_LA_TARJETA));
     bool claro = false;
-    static const char *const BUSCAR[] = {"archivo de prueba 9Z", "prueba ñ.txt"};
+    static const char *const BUSCAR[] = {NO_T("archivo de prueba 9Z"), NO_T("prueba ñ.txt")};
     for (const char *x : BUSCAR)
         for (size_t i = 0; i + strlen(x) <= nb && !claro; i++) claro = !memcmp(raw + i, x, strlen(x));
     free(raw);
-    if (claro) return mal(d, n, "¡el archivo (o su nombre) está sin cifrar en la tarjeta!");
-    if (!pedir("GET", "/api/archivos") || s_c->estado != 200 || !resp_tiene("prueba ñ.txt") || resp_tiene(bd->archivos[0].fid))
-        return mal(d, n, "la lista: %s", que_paso());
+    if (claro) return mal(d, n, TXT(EL_ARCHIVO_O_SU_NOMBRE_ESTA_SIN));
+    if (!pedir(NO_T("GET"), "/api/archivos") || s_c->estado != 200 || !resp_tiene(NO_T("prueba ñ.txt")) || resp_tiene(bd->archivos[0].fid))
+        return mal(d, n, TXT(LA_LISTA), que_paso());
     char r[40], v[300];
     snprintf(r, sizeof(r), "/api/archivo?id=%ld", id);
-    if (!pedir("GET", r) || s_c->estado != 200 || s_c->n_resp != sizeof(CONT) - 1 || memcmp(s_c->resp, CONT, sizeof(CONT) - 1))
-        return mal(d, n, "bajar: %s", que_paso());
-    if (!cabecera_de(s_c->cab, "Content-Disposition", v, sizeof(v)) || strncmp(v, "attachment;", 11) ||
+    if (!pedir(NO_T("GET"), r) || s_c->estado != 200 || s_c->n_resp != sizeof(CONT) - 1 || memcmp(s_c->resp, CONT, sizeof(CONT) - 1))
+        return mal(d, n, TXT(BAJAR), que_paso());
+    if (!cabecera_de(s_c->cab, NO_T("Content-Disposition"), v, sizeof(v)) || strncmp(v, "attachment;", 11) ||
         !strstr(v, "filename*=UTF-8''prueba%20%C3%B1.txt"))
-        return mal(d, n, "Content-Disposition: %s", v);
+        return mal(d, n, TXT(CONTENT_DISPOSITION), v);
     char b[40];
     snprintf(b, sizeof(b), "{\"id\":%ld}", id);
-    if (!pedir("POST", "/api/archivo/borrar", b) || s_c->estado != 200) return mal(d, n, "borrar: %s", que_paso());
-    if (ss_existe(ruta) || !ui_bd_datos()->archivos.empty()) return mal(d, n, "borrado, pero sigue en la tarjeta o en el índice");
-    snprintf(d, n, "un .exe no; subir «prueba ñ.txt», cifrado con un nombre al azar; bajarlo igual; borrarlo de la tarjeta");
+    if (!pedir(NO_T("POST"), "/api/archivo/borrar", b) || s_c->estado != 200) return mal(d, n, TXT(BORRAR_3), que_paso());
+    if (ss_existe(ruta) || !ui_bd_datos()->archivos.empty()) return mal(d, n, TXT(BORRADO_PERO_SIGUE_EN_LA_TARJETA));
+    snprintf(d, n, TXT(UN_EXE_NO_SUBIR_PRUEBA_N_TXT));
     return true;
 }
 
 static bool t_csv(char *d, size_t n)
 {
-    static const char CSV[] = "name,url,username,password,note\r\n"
-                              "Ejemplo,https://csv.ejemplo.org/,luis,Pw-Csv-Falsa-1,\r\n"
-                              "Otro,https://otro.ejemplo.net/entrar,marta,\"Pw,con,comas\",\"una nota\"\r\n";
-    if (!pedir("POST", "/api/csv", CSV, true, "text/csv") || s_c->estado != 200 || json_num("nuevas") != 2)
-        return mal(d, n, "importar: %s", que_paso());
+    static const char CSV[] = NO_T("name,url,username,password,note\r\n"
+                                   "Ejemplo,https://csv.ejemplo.org/,luis,Pw-Csv-Falsa-1,\r\n"
+                                   "Otro,https://otro.ejemplo.net/entrar,marta,\"Pw,con,comas\",\"una nota\"\r\n");
+    if (!pedir(NO_T("POST"), "/api/csv", CSV, true, "text/csv") || s_c->estado != 200 || json_num("nuevas") != 2)
+        return mal(d, n, TXT(IMPORTAR_2), que_paso());
     BaseDatos *bd = ui_bd_datos();
     bool luis = false, marta = false;
     for (const Entrada &e : bd->entradas) {
-        if (!strcmp(e.usuario.c(), "luis") && !strcmp(e.clave.c(), "Pw-Csv-Falsa-1")) luis = true;
-        if (!strcmp(e.usuario.c(), "marta") && !strcmp(e.clave.c(), "Pw,con,comas")) marta = true;
+        if (!strcmp(e.usuario.c(), "luis") && !strcmp(e.clave.c(), NO_T("Pw-Csv-Falsa-1"))) luis = true;
+        if (!strcmp(e.usuario.c(), "marta") && !strcmp(e.clave.c(), NO_T("Pw,con,comas"))) marta = true;
     }
-    if (!luis || !marta) return mal(d, n, "no están las dos contraseñas importadas");
+    if (!luis || !marta) return mal(d, n, TXT(NO_ESTAN_LAS_DOS_CONTRASENAS));
     bool tiene = true;
-    if (!ui_bd_prueba_archivo_tiene("Pw-Csv-Falsa-1", &tiene) || tiene) return mal(d, n, "¡sin cifrar en la tarjeta!");
-    if (!pedir("POST", "/api/csv", CSV, true, "text/csv") || s_c->estado != 200 || json_num("nuevas") != 0 ||
+    if (!ui_bd_prueba_archivo_tiene(NO_T("Pw-Csv-Falsa-1"), &tiene) || tiene) return mal(d, n, TXT(SIN_CIFRAR_EN_LA_TARJETA));
+    if (!pedir(NO_T("POST"), "/api/csv", CSV, true, "text/csv") || s_c->estado != 200 || json_num("nuevas") != 0 ||
         json_num("repetidas") != 2)
-        return mal(d, n, "importarlo otra vez duplica: %s", que_paso());
-    snprintf(d, n, "2 nuevas (una con comas entre comillas); otra vez, 0 nuevas y 2 repetidas; cifradas en la tarjeta");
+        return mal(d, n, TXT(IMPORTARLO_OTRA_VEZ_DUPLICA), que_paso());
+    snprintf(d, n, TXT(N_2_NUEVAS_UNA_CON_COMAS_ENTRE));
     return true;
 }
 
@@ -799,14 +798,14 @@ static bool t_grande(char *d, size_t n)
     // byte del cuerpo, y a los 10 s corta con un 408. Así falló en la v0.7.1.)
     const size_t N = 20000;
     char *b = (char *)mem_reservar(N);
-    if (!b) return mal(d, n, "sin memoria para la prueba (%u B en la PSRAM)", (unsigned)N);
+    if (!b) return mal(d, n, TXT(SIN_MEMORIA_PARA_LA_PRUEBA_B_EN), (unsigned)N);
     memset(b, 'a', N);
-    bool ok = pedir("POST", "/api/nota", b, true, "application/json", N) && s_c->estado == 413;
+    bool ok = pedir(NO_T("POST"), "/api/nota", b, true, "application/json", N) && s_c->estado == 413;
     if (s_c->hecho) mem_liberar(b);   // (si el navegador se quedó colgado, aún podría estar leyéndolo)
-    if (!ok) return mal(d, n, "no da 413: %s", que_paso());
+    if (!ok) return mal(d, n, TXT(NO_DA_413), que_paso());
     cli_cerrar();   // (el T-Deck pidió cerrar la conexión)
-    if (!pedir("GET", "/api/estado") || s_c->estado != 200) return mal(d, n, "después: %s", que_paso());
-    snprintf(d, n, "más de 16 KB: 413 sin guardarlo; después sigue funcionando");
+    if (!pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200) return mal(d, n, TXT(DESPUES), que_paso());
+    snprintf(d, n, TXT(MAS_DE_16_KB_413_SIN_GUARDARLO));
     return true;
 }
 
@@ -814,26 +813,26 @@ static bool t_recargar(char *d, size_t n)
 {
     if (!ui_bd_prueba_recargar(d, n)) return false;
     BaseDatos *bd = ui_bd_datos();
-    if (!bd) return mal(d, n, "la bóveda de prueba no se abre");
-    if (bd->notas.size() != 1 || strcmp(bd->notas[0].titulo.c(), "Se queda") || bd->entradas.size() != 3 ||
+    if (!bd) return mal(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_SE_ABRE));
+    if (bd->notas.size() != 1 || strcmp(bd->notas[0].titulo.c(), NO_T("Se queda")) || bd->entradas.size() != 3 ||
         !bd->archivos.empty() || bd->web_cert.vacio())
-        return mal(d, n, "tras el reinicio: %u notas, %u contraseñas, %u archivos, certificado %s",
+        return mal(d, n, TXT(TRAS_EL_REINICIO_NOTAS),
                    (unsigned)bd->notas.size(), (unsigned)bd->entradas.size(), (unsigned)bd->archivos.size(),
-                   bd->web_cert.vacio() ? "no" : "sí");
-    snprintf(d, n, "1 nota, 3 contraseñas y el certificado siguen ahí, leídos de la tarjeta");
+                   bd->web_cert.vacio() ? TXT(NO_MINUSCULA) : TXT(SI));
+    snprintf(d, n, TXT(N_1_NOTA_3_CONTRASENAS_Y_EL));
     return true;
 }
 
 static bool t_salir(char *d, size_t n)
 {
-    if (!pedir("POST", "/api/salir", "{}") || s_c->estado != 200) return mal(d, n, "salir: %s", que_paso());
-    if (!pedir("GET", "/api/notas") || s_c->estado != 401) return mal(d, n, "tras salir sigue dentro: %s", que_paso());
+    if (!pedir(NO_T("POST"), "/api/salir", "{}") || s_c->estado != 200) return mal(d, n, TXT(SALIR), que_paso());
+    if (!pedir(NO_T("GET"), "/api/notas") || s_c->estado != 401) return mal(d, n, TXT(TRAS_SALIR_SIGUE_DENTRO), que_paso());
     ui_transferir_prueba_fallos(0);
-    if (!entrar_con_clave() || !pedir("GET", "/api/estado") || s_c->estado != 200) return mal(d, n, "volver a entrar: %s", que_paso());
+    if (!entrar_con_clave() || !pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200) return mal(d, n, TXT(VOLVER_A_ENTRAR), que_paso());
     ui_transferir_prueba_envejecer_sesion();
-    if (!pedir("GET", "/api/notas") || s_c->estado != 401 || !resp_tiene("caducado"))
-        return mal(d, n, "la sesión no caduca: %s", que_paso());
-    snprintf(d, n, "salir cierra la sesión; 5 min sin usarla, caduca");
+    if (!pedir(NO_T("GET"), "/api/notas") || s_c->estado != 401 || !resp_tiene("caducado"))
+        return mal(d, n, TXT(LA_SESION_NO_CADUCA), que_paso());
+    snprintf(d, n, TXT(SALIR_CIERRA_LA_SESION_5_MIN_SIN));
     return true;
 }
 
@@ -841,22 +840,21 @@ static bool t_limite(char *d, size_t n)
 {
     uint16_t lim = auth_config().limite_fallos;
     ui_transferir_prueba_fallos((uint16_t)(lim - 1));
-    if (!pedir("POST", "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 403)
-        return mal(d, n, "el fallo %u no da 403: %s", (unsigned)lim, que_paso());
+    if (!pedir(NO_T("POST"), "/api/entrar", "{\"clave\":\"aaaa-bbbb-cccc-dddd\"}", false) || s_c->estado != 403)
+        return mal(d, n, TXT(EL_FALLO_NO_DA_403), (unsigned)lim, que_paso());
     uint32_t t0 = millis();
     while (ui_transferir_activo() && millis() - t0 < 30000) {
         ui_transferir_prueba_paso();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     cli_cerrar();
-    if (ui_transferir_activo()) return mal(d, n, "Transferir no se para");
-    if (!ui_transferir_prueba_limite()) return mal(d, n, "no avisa de que se pasó el límite");
-    if (!auth_sesion_abierta()) return mal(d, n, "¡en la prueba ha bloqueado tu T-Deck!");
-    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, "¡ha cambiado tu contador de la NVS!");
-    if (cripto_wifi_encendido() || cripto_drbg_armado()) return mal(d, n, "parado, pero la radio o el generador siguen");
+    if (ui_transferir_activo()) return mal(d, n, TXT(TRANSFERIR_NO_SE_PARA));
+    if (!ui_transferir_prueba_limite()) return mal(d, n, TXT(NO_AVISA_DE_QUE_SE_PASO_EL));
+    if (!auth_sesion_abierta()) return mal(d, n, TXT(EN_LA_PRUEBA_HA_BLOQUEADO_TU_T));
+    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, TXT(HA_CAMBIADO_TU_CONTADOR_DE_LA));
+    if (cripto_wifi_encendido() || cripto_drbg_armado()) return mal(d, n, TXT(PARADO_PERO_LA_RADIO_O_EL));
     if (!mbedtls_como_al_arrancar(d, n)) return false;
-    snprintf(d, n, "fallo %u de %u: 403 y se para (de verdad, el T-Deck volvería a su entrada; en la prueba no); "
-                   "mbedTLS vuelve a como al arrancar",
+    snprintf(d, n, TXT(FALLO_DE_403_Y_SE_PARA_DE_VERDAD),
              (unsigned)lim, (unsigned)lim);
     return true;
 }
@@ -869,29 +867,29 @@ static bool t_otra_vez(char *d, size_t n)
     ui_transferir_prueba_huella(h);
     bool misma = cripto_iguales(h, s_huella1, 32);
     bool otra_clave = strcmp(ui_transferir_prueba_clave(), s_clave1) != 0;
-    if (!misma) return mal(d, n, "el certificado guardado no se usó: otra huella");
-    if (!otra_clave) return mal(d, n, "¡la contraseña web es la misma que la vez anterior!");
+    if (!misma) return mal(d, n, TXT(EL_CERTIFICADO_GUARDADO_NO_SE));
+    if (!otra_clave) return mal(d, n, TXT(LA_CONTRASENA_WEB_ES_LA_MISMA));
     if (!lanzar_cliente(d, n, false)) return false;
-    if (!entrar_con_clave() || !pedir("GET", "/api/estado") || s_c->estado != 200 || json_num("claves") != 3)
-        return mal(d, n, "dentro otra vez: %s", que_paso());
-    snprintf(d, n, "misma huella (certificado de la bóveda); contraseña web nueva; los datos siguen ahí");
+    if (!entrar_con_clave() || !pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200 || json_num("claves") != 3)
+        return mal(d, n, TXT(DENTRO_OTRA_VEZ), que_paso());
+    snprintf(d, n, TXT(MISMA_HUELLA_CERTIFICADO_DE_LA));
     return true;
 }
 
 static bool t_bloquear(char *d, size_t n)
 {
     ui_transferir_al_bloquear();   // lo mismo que hace el bloqueo (a mano o por tiempo) del T-Deck
-    if (ui_transferir_prueba_sesion_abierta()) return mal(d, n, "la sesión web sigue abierta");
-    bool fuera = !pedir("GET", "/api/notas") || s_c->estado != 200;
+    if (ui_transferir_prueba_sesion_abierta()) return mal(d, n, TXT(LA_SESION_WEB_SIGUE_ABIERTA));
+    bool fuera = !pedir(NO_T("GET"), "/api/notas") || s_c->estado != 200;
     uint32_t t0 = millis();
     while (ui_transferir_activo() && millis() - t0 < 30000) {
         ui_transferir_prueba_paso();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     cli_cerrar();
-    if (!fuera) return mal(d, n, "¡tras bloquear, el navegador sigue leyendo notas!");
-    if (ui_transferir_activo()) return mal(d, n, "Transferir no se apaga al bloquear");
-    snprintf(d, n, "al bloquear, la sesión se cierra al momento y Transferir se apaga (en %u ms)", (unsigned)(millis() - t0));
+    if (!fuera) return mal(d, n, TXT(TRAS_BLOQUEAR_EL_NAVEGADOR_SIGUE));
+    if (ui_transferir_activo()) return mal(d, n, TXT(TRANSFERIR_NO_SE_APAGA_AL));
+    snprintf(d, n, TXT(AL_BLOQUEAR_LA_SESION_SE_CIERRA), (unsigned)(millis() - t0));
     return true;
 }
 
@@ -904,24 +902,24 @@ static bool t_pila_https(char *d, size_t n)
 {
     // La sesión https que se acaba de apagar: lo que sobró de pila (se mide en la propia tarea).
     uint32_t c = web_srv_pila_control_min(), h = web_srv_pila_httpd_min();
-    if (c < PILA_MIN) return mal(d, n, "a la tarea que enciende y apaga solo le sobraron %u bytes de pila", (unsigned)c);
-    if (h < PILA_MIN) return mal(d, n, "a la que atiende al navegador (con TLS) solo le sobraron %u bytes", (unsigned)h);
-    snprintf(d, n, "sobran %u bytes de pila al encender y apagar, y %u al atender con TLS", (unsigned)c, (unsigned)h);
+    if (c < PILA_MIN) return mal(d, n, TXT(A_LA_TAREA_QUE_ENCIENDE_Y_APAGA), (unsigned)c);
+    if (h < PILA_MIN) return mal(d, n, TXT(A_LA_QUE_ATIENDE_AL_NAVEGADOR), (unsigned)h);
+    snprintf(d, n, TXT(SOBRAN_BYTES_DE_PILA_AL_ENCENDER), (unsigned)c, (unsigned)h);
     return true;
 }
 
 static bool t_modo(char *d, size_t n)
 {
-    if (ui_transferir_activo()) return mal(d, n, "Transferir sigue encendido");
+    if (ui_transferir_activo()) return mal(d, n, TXT(TRANSFERIR_SIGUE_ENCENDIDO));
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || bd->web_https != 0) return mal(d, n, "la bóveda de prueba no empieza en http");
+    if (!bd || bd->web_https != 0) return mal(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_EMPIEZA));
     if (!ui_transferir_prueba_modo(true, d, n) || !ui_bd_prueba_recargar(d, n)) return false;
     bd = ui_bd_datos();
-    if (!bd || bd->web_https != 1) return mal(d, n, "https no sigue puesto tras el reinicio simulado");
+    if (!bd || bd->web_https != 1) return mal(d, n, TXT(HTTPS_NO_SIGUE_PUESTO_TRAS_EL));
     if (!ui_transferir_prueba_modo(false, d, n) || !ui_bd_prueba_recargar(d, n)) return false;
     bd = ui_bd_datos();
-    if (!bd || bd->web_https != 0) return mal(d, n, "http no sigue puesto tras el reinicio simulado");
-    snprintf(d, n, "empieza en http; https y http se guardan cifrados en la bóveda y siguen tras un reinicio simulado");
+    if (!bd || bd->web_https != 0) return mal(d, n, TXT(HTTP_NO_SIGUE_PUESTO_TRAS_EL));
+    snprintf(d, n, TXT(EMPIEZA_EN_HTTP_HTTPS_Y_HTTP_SE));
     return true;
 }
 
@@ -931,14 +929,14 @@ static bool t_http_encender(char *d, size_t n)
     if (!ui_transferir_prueba_encender(d, n, false)) return false;
     size_t k = strlen(d);
     if (!cripto_drbg_armado() || !cripto_wifi_encendido() || web_srv_estado() != SRV_ENCENDIDO || !net_ocupado())
-        return mal(d, n, "encendido a medias (generador %d, radio %d, servidor %d)", cripto_drbg_armado(),
+        return mal(d, n, TXT(ENCENDIDO_A_MEDIAS_GENERADOR), cripto_drbg_armado(),
                    cripto_wifi_encendido(), (int)web_srv_estado());
     void *g = mbedtls_calloc(1, 4096);
     bool interna = g && !esp_ptr_external_ram(g);
     mbedtls_free(g);
-    if (!interna) return mal(d, n, "con http, la memoria de mbedTLS no debería cambiar");
+    if (!interna) return mal(d, n, TXT(CON_HTTP_LA_MEMORIA_DE_MBEDTLS));
     if (!lanzar_cliente(d, n, true)) return false;
-    snprintf(d + k, n - k, "; mbedTLS sin tocar");
+    snprintf(d + k, n - k, TXT(MBEDTLS_SIN_TOCAR));
     return true;
 }
 
@@ -947,14 +945,14 @@ static bool t_http_pagina(char *d, size_t n)
     size_t nh = 0;
     const char *th = nullptr;
     const uint8_t *h = web_archivo_pagina("/", &nh, &th);
-    if (!pedir("GET", "/", nullptr, false) || s_c->estado != 200) return mal(d, n, "la página: %s", que_paso());
-    if (s_c->n_resp != nh || memcmp(s_c->resp, h, nh)) return mal(d, n, "la página no llega entera");
+    if (!pedir(NO_T("GET"), "/", nullptr, false) || s_c->estado != 200) return mal(d, n, TXT(LA_PAGINA), que_paso());
+    if (s_c->n_resp != nh || memcmp(s_c->resp, h, nh)) return mal(d, n, TXT(LA_PAGINA_NO_LLEGA_ENTERA));
     char v[200];
-    if (!cabecera_de(s_c->cab, "Cache-Control", v, sizeof(v)) || strcmp(v, "no-store")) return mal(d, n, "falta no-store");
-    if (!cabecera_de(s_c->cab, "Content-Security-Policy", v, sizeof(v)) || strncmp(v, "default-src 'none'", 18))
-        return mal(d, n, "falta la política de seguridad (CSP)");
-    if (!pedir("GET", "/api/notas", nullptr, false) || s_c->estado != 401) return mal(d, n, "sin entrar: %s", que_paso());
-    snprintf(d, n, "por http (puerto 80): %u bytes, no-store y CSP; sin entrar, 401", (unsigned)nh);
+    if (!cabecera_de(s_c->cab, NO_T("Cache-Control"), v, sizeof(v)) || strcmp(v, "no-store")) return mal(d, n, TXT(FALTA_NO_STORE));
+    if (!cabecera_de(s_c->cab, NO_T("Content-Security-Policy"), v, sizeof(v)) || strncmp(v, NO_T("default-src 'none'"), 18))
+        return mal(d, n, TXT(FALTA_LA_POLITICA_DE_SEGURIDAD));
+    if (!pedir(NO_T("GET"), "/api/notas", nullptr, false) || s_c->estado != 401) return mal(d, n, TXT(SIN_ENTRAR), que_paso());
+    snprintf(d, n, TXT(POR_HTTP_PUERTO_80_BYTES_NO), (unsigned)nh);
     return true;
 }
 
@@ -962,17 +960,17 @@ static bool t_http_entrar(char *d, size_t n)
 {
     ui_transferir_prueba_fallos(0);
     char q[WEB_QR_TXT], b[64];
-    if (!ui_transferir_prueba_qr(q, sizeof(q))) return mal(d, n, "no hay código QR");
+    if (!ui_transferir_prueba_qr(q, sizeof(q))) return mal(d, n, TXT(NO_HAY_CODIGO_QR));
     snprintf(b, sizeof(b), "{\"qr\":\"%s\"}", q);
     bool ok = entrar_con(b);
     cripto_borrar(b, sizeof(b));
     cripto_borrar(q, sizeof(q));
-    if (!ok) return mal(d, n, "con el QR: %s", que_paso());
-    if (!pedir("GET", "/api/estado") || s_c->estado != 200 || json_num("notas") != 1 || json_num("claves") != 3)
-        return mal(d, n, "dentro: %s", que_paso());
-    if (!entrar_con_clave() || !pedir("GET", "/api/estado") || s_c->estado != 200)
-        return mal(d, n, "con la contraseña web: %s", que_paso());
-    snprintf(d, n, "entra con el QR y con la contraseña web; ve los datos de prueba (1 nota y 3 contraseñas)");
+    if (!ok) return mal(d, n, TXT(CON_EL_QR), que_paso());
+    if (!pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200 || json_num("notas") != 1 || json_num("claves") != 3)
+        return mal(d, n, TXT(DENTRO), que_paso());
+    if (!entrar_con_clave() || !pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200)
+        return mal(d, n, TXT(CON_LA_CONTRASENA_WEB), que_paso());
+    snprintf(d, n, TXT(ENTRA_CON_EL_QR_Y_CON_LA));
     return true;
 }
 
@@ -994,29 +992,29 @@ static bool t_http_lector(char *d, size_t n)
     // con espacios. La primera línea de la subida es el nombre (así lo manda la página).
     const size_t MAX = 12000;
     char *t = (char *)mem_reservar(MAX);
-    if (!t) return mal(d, n, "no hay memoria");
-    size_t u = (size_t)snprintf(t, MAX, "Libro de prueba ñ.txt\n");
+    if (!t) return mal(d, n, TXT(NO_HAY_MEMORIA));
+    size_t u = (size_t)snprintf(t, MAX, NO_T("Libro de prueba ñ.txt\n"));
     size_t ini = u;
     for (int i = 0; i < 100 && u < MAX - 200; i++)
-        u += (size_t)snprintf(t + u, MAX - u, "Línea %d de la prueba del lector: «ñandú» y más texto.\n", i);
+        u += (size_t)snprintf(t + u, MAX - u, NO_T("Línea %d de la prueba del lector: «ñandú» y más texto.\n"), i);
     u += (size_t)snprintf(t + u, MAX - u, "\n\n");
     for (int i = 0; i < 300 && u < MAX - 200; i++) u += (size_t)snprintf(t + u, MAX - u, "ñ");
     u += (size_t)snprintf(t + u, MAX - u, "\n");
     for (int i = 0; i < 80 && u < MAX - 200; i++) u += (size_t)snprintf(t + u, MAX - u, "palabra%d ", i);
-    u += (size_t)snprintf(t + u, MAX - u, "\nFinal sin salto de línea");
+    u += (size_t)snprintf(t + u, MAX - u, NO_T("\nFinal sin salto de línea"));
     bool ok = false;
     long id = -1;
     char *v = nullptr;
     do {
-        if (!pedir("POST", "/api/archivo", t, true, "application/octet-stream", u) || s_c->estado != 200 ||
+        if (!pedir(NO_T("POST"), "/api/archivo", t, true, "application/octet-stream", u) || s_c->estado != 200 ||
             (id = json_num("id")) <= 0) {
-            mal(d, n, "subir: %s", que_paso());
+            mal(d, n, TXT(SUBIR), que_paso());
             break;
         }
         char primero[BD_MAX_NOMBRE_ARCH * 4 + 1];
         size_t k = ui_transferir_prueba_lista(primero, sizeof(primero));
-        if (k != 1 || strcmp(primero, "Libro de prueba ñ.txt")) {
-            mal(d, n, "la lista del T-Deck: %u archivos, el primero «%.60s»", (unsigned)k, primero);
+        if (k != 1 || strcmp(primero, NO_T("Libro de prueba ñ.txt"))) {
+            mal(d, n, TXT(LA_LISTA_DEL_T_DECK_ARCHIVOS_EL), (unsigned)k, primero);
             break;
         }
         size_t nv = 0, mayor = 0;
@@ -1024,35 +1022,34 @@ static bool t_http_lector(char *d, size_t n)
         bool u8 = false;
         v = ui_transferir_prueba_ver((uint32_t)id, &nv, &trozos, &mayor, &u8);
         if (!v) {
-            mal(d, n, "el lector no lo abre");
+            mal(d, n, TXT(EL_LECTOR_NO_LO_ABRE));
             break;
         }
         if (!igual_sin_saltos(t + ini, u - ini, v, nv)) {
-            mal(d, n, "el lector no enseña el texto entero o lo cambia");
+            mal(d, n, TXT(EL_LECTOR_NO_ENSENA_EL_TEXTO));
             break;
         }
         if (!u8) {
-            mal(d, n, "un trozo parte una letra en dos (UTF-8 roto)");
+            mal(d, n, TXT(UN_TROZO_PARTE_UNA_LETRA_EN_DOS));
             break;
         }
         if (mayor > TR_TROZO_VER || trozos < 10) {
-            mal(d, n, "trozos raros: %u, el mayor de %u bytes", (unsigned)trozos, (unsigned)mayor);
+            mal(d, n, TXT(TROZOS_RAROS_EL_MAYOR_DE_BYTES), (unsigned)trozos, (unsigned)mayor);
             break;
         }
         if (ui_transferir_prueba_cerrar_ver() != 0) {
-            mal(d, n, "al cerrar el lector, el texto sigue en la pantalla");
+            mal(d, n, TXT(AL_CERRAR_EL_LECTOR_EL_TEXTO));
             break;
         }
         char b[40];
         snprintf(b, sizeof(b), "{\"id\":%ld}", id);
         id = -1;
-        if (!pedir("POST", "/api/archivo/borrar", b) || s_c->estado != 200) {
-            mal(d, n, "borrar: %s", que_paso());
+        if (!pedir(NO_T("POST"), "/api/archivo/borrar", b) || s_c->estado != 200) {
+            mal(d, n, TXT(BORRAR_3), que_paso());
             break;
         }
         ok = true;
-        snprintf(d, n, "%u bytes en %u trozos (el mayor, %u bytes; ninguna letra partida); en la lista con su nombre; "
-                       "al cerrar no queda nada",
+        snprintf(d, n, TXT(BYTES_EN_TROZOS_EL_MAYOR_BYTES),
                  (unsigned)(u - ini), (unsigned)trozos, (unsigned)mayor);
     } while (false);
     ui_transferir_prueba_cerrar_ver();
@@ -1067,22 +1064,21 @@ static bool t_apagar(char *d, size_t n)
     bool apagado = ui_transferir_prueba_apagar(a, sizeof(a));
     parar_cliente();
     if (!apagado) return mal(d, n, "%s", a);
-    if (s_cli_viva) return mal(d, n, "el navegador de prueba no termina");
-    if (cripto_wifi_encendido()) return mal(d, n, "¡la radio sigue encendida!");
-    if (cripto_drbg_armado()) return mal(d, n, "¡el generador sigue armado!");
-    if (net_ocupado()) return mal(d, n, "el Wi-Fi sigue reservado");
-    if (web_srv_estado() != SRV_APAGADO) return mal(d, n, "el servidor no está apagado");
+    if (s_cli_viva) return mal(d, n, TXT(EL_NAVEGADOR_DE_PRUEBA_NO));
+    if (cripto_wifi_encendido()) return mal(d, n, TXT(LA_RADIO_SIGUE_ENCENDIDA));
+    if (cripto_drbg_armado()) return mal(d, n, TXT(EL_GENERADOR_SIGUE_ARMADO_2));
+    if (net_ocupado()) return mal(d, n, TXT(EL_WI_FI_SIGUE_RESERVADO));
+    if (web_srv_estado() != SRV_APAGADO) return mal(d, n, TXT(EL_SERVIDOR_NO_ESTA_APAGADO));
     if (!mbedtls_como_al_arrancar(d, n)) return false;
     uint32_t antes = web_srv_interna_antes(), minimo = web_srv_interna_min();
     uint32_t ahora = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     if (minimo < 10000)
-        return mal(d, n, "RAM interna libre: %u antes, solo %u como mínimo con Transferir encendido", (unsigned)antes,
+        return mal(d, n, TXT(RAM_INTERNA_LIBRE_ANTES_SOLO), (unsigned)antes,
                    (unsigned)minimo);
     uint32_t pc = web_srv_pila_control_min(), ph = web_srv_pila_httpd_min();
-    if (pc && pc < PILA_MIN) return mal(d, n, "a la tarea que enciende y apaga solo le sobraron %u bytes de pila", (unsigned)pc);
-    if (ph && ph < PILA_MIN) return mal(d, n, "a la que atiende al navegador solo le sobraron %u bytes de pila", (unsigned)ph);
-    snprintf(d, n, "radio, generador y servidor apagados; mbedTLS como antes. RAM interna libre: %u antes, %u como "
-                   "mínimo encendido, %u ahora",
+    if (pc && pc < PILA_MIN) return mal(d, n, TXT(A_LA_TAREA_QUE_ENCIENDE_Y_APAGA), (unsigned)pc);
+    if (ph && ph < PILA_MIN) return mal(d, n, TXT(A_LA_QUE_ATIENDE_AL_NAVEGADOR_2), (unsigned)ph);
+    snprintf(d, n, TXT(RADIO_GENERADOR_Y_SERVIDOR),
              (unsigned)antes, (unsigned)minimo, (unsigned)ahora);
     return true;
 }
@@ -1091,45 +1087,45 @@ static bool t_devolver(char *d, size_t n)
 {
     ui_transferir_prueba_limpiar();
     cripto_borrar(s_clave1, sizeof(s_clave1));
-    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, "¡ha cambiado tu contador de la NVS!");
+    if (auth_contadores().fallos != s_fallos_reales) return mal(d, n, TXT(HA_CAMBIADO_TU_CONTADOR_DE_LA));
     return ui_bd_prueba_devolver(d, n);
 }
 
 // Las de en medio solo si Transferir sigue encendido para la prueba (si se cortó, no se toca nada).
 template <bool (*prueba)(char *, size_t)> static bool encendido(char *d, size_t n)
 {
-    if (!ui_transferir_activo() || !s_cli_viva) return mal(d, n, "Transferir no está encendido para la prueba");
-    if (s_roto) return mal(d, n, "el navegador de prueba se quedó esperando una respuesta antes");
+    if (!ui_transferir_activo() || !s_cli_viva) return mal(d, n, TXT(TRANSFERIR_NO_ESTA_ENCENDIDO));
+    if (s_roto) return mal(d, n, TXT(EL_NAVEGADOR_DE_PRUEBA_SE_QUEDO));
     return prueba(d, n);
 }
 
 const Prueba PRUEBAS_WEB_EQUIPO[] = {
-    {"Certificado: P-256 para 192.168.4.1", PR_LENTA, t_cert},
-    {"Generador aleatorio con la radio encendida", 0, t_drbg},
-    {"Apartar tus datos y preparar la prueba", PR_CRITICA, t_preparar},
-    {"Encender Transferir (Wi-Fi propio y HTTPS)", PR_CRITICA, t_encender},
-    {"La página, por HTTPS y sin caché", 0, encendido<t_pagina>},
-    {"Sin entrar: nada (401)", 0, encendido<t_sin_sesion>},
-    {"Contraseña web mal: cuenta y hace esperar", 0, encendido<t_mal>},
-    {"Código QR: entra una sola vez", 0, encendido<t_qr>},
-    {"Contraseña web bien", 0, encendido<t_clave>},
-    {"Notas desde el navegador", 0, encendido<t_notas>},
-    {"Contraseñas desde el navegador", 0, encendido<t_claves>},
-    {"Archivos: subir, bajar y borrar", 0, encendido<t_archivos>},
-    {"Importar un CSV de Google (falso)", 0, encendido<t_csv>},
-    {"Demasiado grande: 413", 0, encendido<t_grande>},
-    {"Reinicio simulado: todo sigue ahí", 0, encendido<t_recargar>},
-    {"Salir y sesión caducada", 0, encendido<t_salir>},
-    {"Límite de fallos: se para", 0, encendido<t_limite>},
-    {"Otra vez: misma huella, contraseña nueva", 0, t_otra_vez},
-    {"Bloquear el T-Deck cierra la sesión web", 0, encendido<t_bloquear>},
-    {"Pila de las tareas de Transferir (https)", 0, t_pila_https},
-    {"Configuración: http o https, guardado cifrado", 0, t_modo},
-    {"Encender por http (lo de por defecto)", PR_CRITICA, t_http_encender},
-    {"La página por http", 0, encendido<t_http_pagina>},
-    {"Entrar por http (código QR y contraseña)", 0, encendido<t_http_entrar>},
-    {"Archivos guardados: lista y lector del T-Deck", 0, encendido<t_http_lector>},
-    {"Apagar: no queda nada encendido", PR_SIEMPRE, t_apagar},
-    {"Devolver tus datos y borrar la prueba", PR_SIEMPRE, t_devolver},
+    {TX_CERTIFICADO_P_256_PARA_192_168_4, PR_LENTA, t_cert},
+    {TX_GENERADOR_ALEATORIO_CON_LA_RADIO, 0, t_drbg},
+    {TX_APARTAR_TUS_DATOS_Y_PREPARAR_LA, PR_CRITICA, t_preparar},
+    {TX_ENCENDER_TRANSFERIR_WI_FI_PROPIO, PR_CRITICA, t_encender},
+    {TX_LA_PAGINA_POR_HTTPS_Y_SIN_CACHE, 0, encendido<t_pagina>},
+    {TX_SIN_ENTRAR_NADA_401, 0, encendido<t_sin_sesion>},
+    {TX_CONTRASENA_WEB_MAL_CUENTA_Y_HACE, 0, encendido<t_mal>},
+    {TX_CODIGO_QR_ENTRA_UNA_SOLA_VEZ, 0, encendido<t_qr>},
+    {TX_CONTRASENA_WEB_BIEN, 0, encendido<t_clave>},
+    {TX_NOTAS_DESDE_EL_NAVEGADOR, 0, encendido<t_notas>},
+    {TX_CONTRASENAS_DESDE_EL_NAVEGADOR, 0, encendido<t_claves>},
+    {TX_ARCHIVOS_SUBIR_BAJAR_Y_BORRAR, 0, encendido<t_archivos>},
+    {TX_IMPORTAR_UN_CSV_DE_GOOGLE_FALSO, 0, encendido<t_csv>},
+    {TX_DEMASIADO_GRANDE_413, 0, encendido<t_grande>},
+    {TX_REINICIO_SIMULADO_TODO_SIGUE_AHI, 0, encendido<t_recargar>},
+    {TX_SALIR_Y_SESION_CADUCADA, 0, encendido<t_salir>},
+    {TX_LIMITE_DE_FALLOS_SE_PARA, 0, encendido<t_limite>},
+    {TX_OTRA_VEZ_MISMA_HUELLA_CONTRASENA, 0, t_otra_vez},
+    {TX_BLOQUEAR_EL_T_DECK_CIERRA_LA, 0, encendido<t_bloquear>},
+    {TX_PILA_DE_LAS_TAREAS_DE_TRANSFERIR, 0, t_pila_https},
+    {TX_CONFIGURACION_HTTP_O_HTTPS, 0, t_modo},
+    {TX_ENCENDER_POR_HTTP_LO_DE_POR, PR_CRITICA, t_http_encender},
+    {TX_LA_PAGINA_POR_HTTP, 0, encendido<t_http_pagina>},
+    {TX_ENTRAR_POR_HTTP_CODIGO_QR_Y, 0, encendido<t_http_entrar>},
+    {TX_ARCHIVOS_GUARDADOS_LISTA_Y, 0, encendido<t_http_lector>},
+    {TX_APAGAR_NO_QUEDA_NADA_ENCENDIDO, PR_SIEMPRE, t_apagar},
+    {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, t_devolver},
 };
 const size_t N_PRUEBAS_WEB_EQUIPO = sizeof(PRUEBAS_WEB_EQUIPO) / sizeof(PRUEBAS_WEB_EQUIPO[0]);

@@ -20,6 +20,7 @@
 #include "freertos/task.h"
 #include "crypto.h"
 #include "errores.h"
+#include "textos.h"
 
 static SemaphoreHandle_t s_cerrojo = nullptr;   // TRNG <-> ADC <-> Wi-Fi
 static volatile bool s_wifi = false;            // cambia solo con el cerrojo tomado
@@ -43,7 +44,7 @@ bool trng_llenar(void *buf, size_t n)
     if (!buf) return false;
     if (!s_cerrojo) {
         memset(buf, 0, n);
-        err_apuntar(ERR_OTRO, "trng_llenar: sin iniciar", 0);
+        err_apuntar(ERR_OTRO, TX_TRNG_LLENAR_SIN_INICIAR, 0);
         return false;
     }
     bool esperar = s_tarea && xTaskGetCurrentTaskHandle() == s_tarea;
@@ -54,7 +55,7 @@ bool trng_llenar(void *buf, size_t n)
         xSemaphoreGive(s_cerrojo);
         if (!esperar || millis() - t0 > ESPERA_WIFI_MS) {
             memset(buf, 0, n);
-            err_apuntar(ERR_OTRO, "trng_llenar: con el Wi-Fi encendido no se usa", esperar ? 1 : 0);
+            err_apuntar(ERR_OTRO, TX_TRNG_LLENAR_CON_EL_WI_FI, esperar ? 1 : 0);
             return false;
         }
         vTaskDelay(pdMS_TO_TICKS(50));
@@ -76,7 +77,7 @@ bool trng_llenar(void *buf, size_t n)
         xSemaphoreGive(s_cerrojo);
         if (r != 0) {
             cripto_borrar(buf, n);
-            err_apuntar(ERR_MBEDTLS, "trng_llenar: CTR_DRBG", r);
+            err_apuntar(ERR_MBEDTLS, TX_TRNG_LLENAR_CTR_DRBG, r);
             return false;
         }
     } else {
@@ -93,7 +94,7 @@ bool trng_llenar(void *buf, size_t n)
         for (size_t i = 4; i + 4 <= n && !distinta; i += 4) distinta = memcmp(b, b + i, 4) != 0;
         if (!distinta) {
             cripto_borrar(buf, n);
-            err_apuntar(ERR_OTRO, "trng_llenar: salida atascada (se descarta)", 0);
+            err_apuntar(ERR_OTRO, TX_TRNG_LLENAR_SALIDA_ATASCADA_SE, 0);
             return false;
         }
     }
@@ -128,7 +129,7 @@ bool cripto_drbg_armar()
     }
     if (s_wifi) {   // la semilla tiene que salir del TRNG con la radio apagada
         xSemaphoreGive(s_cerrojo);
-        err_apuntar(ERR_OTRO, "cripto_drbg_armar: el Wi-Fi ya estaba encendido", 0);
+        err_apuntar(ERR_OTRO, TX_CRIPTO_DRBG_ARMAR_EL_WI_FI_YA, 0);
         return false;
     }
     static const char PERS[] = "boveda-transferir";
@@ -141,7 +142,7 @@ bool cripto_drbg_armar()
         s_drbg_armado = true;
     } else {
         mbedtls_ctr_drbg_free(&s_drbg);
-        err_apuntar(ERR_MBEDTLS, "cripto_drbg_armar: semilla", r);
+        err_apuntar(ERR_MBEDTLS, TX_CRIPTO_DRBG_ARMAR_SEMILLA, r);
     }
     xSemaphoreGive(s_cerrojo);
     return r == 0;

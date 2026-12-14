@@ -66,6 +66,11 @@ enum PantallaId : uint8_t {
     // Escribir por USB como un teclado (V3 = 0.7.12): Configuración → Teclado USB y sus pruebas
     // (ui_usb.cpp); cambiar la contraseña de una web y las contraseñas antiguas (ui_bd.cpp).
     P_AJ_USB, P_DIAG_USB, P_CAMBIO, P_HISTORIAL,
+    // El idioma (V4): las dos pantallas del primer arranque (ui_auth.cpp; se ven SIN haber entrado:
+    // pantalla_publica()) y Configuración → Idioma (ui.cpp).
+    P_IDIOMA_INICIAL, P_TECLADO_INICIAL, P_AJ_IDIOMA,
+    // Diagnóstico: pruebas de los dos idiomas (V4, autoprueba_idioma.cpp).
+    P_DIAG_IDIOMA,
     P_N
 };
 
@@ -126,6 +131,8 @@ void poner_en_campo(lv_obj_t *ta, const char *txt);
 // Campo (hecho con crear_campo) de solo lectura (V3: la contraseña pendiente y las antiguas): se ve con el ojo,
 // pero ninguna tecla lo cambia; sin el icono del teclado en pantalla; W/S pasan de largo y Retroceso es Atrás.
 void campo_solo_lectura(lv_obj_t *ta);
+// Lo mismo que el ojo (sin ojo también): a la vista, en varias líneas; oculta, en una línea con puntos.
+void campo_ver_contrasena(lv_obj_t *ta, bool ver);
 
 // --- Teclado en pantalla (ui_teclado_pantalla.cpp) ----------
 // El de LVGL (lv_keyboard) con los colores del tema, en la mitad de abajo de la pantalla; sustituye al botón «Ñ á».
@@ -133,12 +140,14 @@ void campo_solo_lectura(lv_obj_t *ta);
 #define TP_ARRIBA (240 - TP_ALTO)  // dónde empieza el teclado
 // Marcas en los objetos (LVGL deja 4 libres para el programa):
 #define FLAG_CAMPO      LV_OBJ_FLAG_USER_1   // campo hecho con crear_campo (la prueba lo comprueba)
-#define FLAG_CONTRASENA LV_OBJ_FLAG_USER_2   // campo de contraseña: el teclado va sin «burbuja»
+// (FLAG_CONTRASENA = LV_OBJ_FLAG_USER_2, en entrada.h: campo de contraseña)
 #define FLAG_ICONO_TP   LV_OBJ_FLAG_USER_3   // el icono de teclado de un campo
 // (FLAG_SOLO_LEER = LV_OBJ_FLAG_USER_4, en entrada.h: campo de solo lectura, ver campo_solo_lectura)
 enum CapaTp : uint8_t { TP_MIN, TP_MAY, TP_SIM, TP_ENE, TP_CAPAS };   // minúsculas, mayúsculas, 1#, «ñá»
 void tp_crear();                                            // una vez, en la capa de encima
+void tp_idioma();                                           // al cambiar de idioma: la tecla Bloq Mayús
 void tp_preparar_campo(lv_obj_t *fila, lv_obj_t *ta, bool contrasena);   // desde crear_campo
+void tp_ver_campo(lv_obj_t *ta, bool ver);   // contraseña a la vista (varias líneas) u oculta (una línea)
 void tp_abrir(lv_obj_t *ta);                                // (el icono; también sigue al foco)
 void tp_cerrar();                                           // lo escrito se queda
 bool tp_abierto();

@@ -35,10 +35,11 @@ enum ResCar : uint8_t {
     CAR_NO,       // no se puede escribir con esta distribución, o es un control (Intro, Tab…): no se escribe
 };
 
-// Textos fijos de Configuración → «Teclado USB» → «Escribir un texto de prueba» (nunca datos de la bóveda). Sin
-// signos dudosos: salen exactos en Windows, en Linux y en Android (pruebas/prueba_teclado_usb.sh lo comprueba).
-extern const char TU_TEXTO_PRUEBA_ES[];
-extern const char TU_TEXTO_PRUEBA_US[];
+// Texto fijo de Configuración → «Teclado USB» → «Escribir un texto de prueba» (nunca datos de la bóveda), para la
+// distribución 'd' y en el idioma elegido: «Prueba de la Bóveda: ñ Ñ á…» · «Bóveda test: ñ Ñ á…» (con la de
+// inglés EE. UU., solo ASCII: «Boveda»). Sin signos dudosos: salen exactos en Windows, en Linux y en Android
+// (pruebas/prueba_teclado_usb.sh lo comprueba en los dos idiomas).
+const char *tu_texto_prueba(DistUsb d);
 
 // Teclas de un carácter (código Unicode) con la distribución 'd': 1 o 2 (tecla muerta + espacio, o + letra).
 // 'sig' = el carácter que va detrás (0 = el final; '\t' = el Tab entre usuario y contraseña): decide la «~» en
@@ -86,27 +87,34 @@ enum EstadoEsc : uint8_t {
 };
 #define TU_CUENTA_MS 3000   // la cuenta atrás: 3 s
 
+// (Los campos van ordenados por tamaño: así el ritmo natural y el generador caben en los mismos 32 bytes de
+// antes en el T-Deck, y la RAM interna no crece.)
 struct EscritorUsb {
     EstadoEsc estado = ESC_PARADO;
-    PlanUsb plan;
-    uint16_t i = 0;              // siguiente tecla del plan
     VelUsb vel = VEL_NORMAL;
+    bool bloq_quitado = false;   // se quitó el Bloq Mayús del ordenador: al acabar se vuelve a poner
+    bool natural = false;        // ritmo natural: la pausa entre teclas cambia al azar (ver tu_empezar)
+    uint16_t i = 0;              // siguiente tecla del plan
+    uint16_t escritas = 0;       // teclas ya pulsadas (para decir si se escribió algo antes de parar)
     uint32_t t0 = 0;             // empezó la cuenta atrás / se pulsó Bloq Mayús
     uint32_t t_sig = 0;          // cuándo toca la siguiente tecla
-    bool bloq_quitado = false;   // se quitó el Bloq Mayús del ordenador: al acabar se vuelve a poner
-    uint16_t escritas = 0;       // teclas ya pulsadas (para decir si se escribió algo antes de parar)
+    uint32_t azar = 0;           // el generador del ritmo natural (xorshift32; no es un secreto)
+    PlanUsb plan;
 };
 inline bool tu_activo(const EscritorUsb &e) { return e.estado >= ESC_CUENTA && e.estado <= ESC_BLOQ_PONER; }
 
 // Empieza la cuenta atrás con el plan (se queda con él: 'p' queda vacío). false (y lo borra) si tiene
-// caracteres imposibles, está vacío o ya se estaba escribiendo.
-bool tu_empezar(EscritorUsb &e, PlanUsb &p, VelUsb v, uint32_t ahora);
+// caracteres imposibles, está vacío o ya se estaba escribiendo. Con 'natural' (ritmo natural), la pausa entre
+// una tecla y la siguiente va al azar de tu_pausa_entre() al doble, como cuando escribe una persona; el
+// generador se siembra aquí con el TRNG (o, si no responde, con el reloj).
+bool tu_empezar(EscritorUsb &e, PlanUsb &p, VelUsb v, bool natural, uint32_t ahora);
 // Un paso: llamar a menudo (en cada vuelta del bucle). Devuelve el estado.
 EstadoEsc tu_paso(EscritorUsb &e, const SalidaUsb &s, uint32_t ahora);
 // Parar ya: suelta todas las teclas, vuelve a poner el Bloq Mayús si se quitó y borra el plan.
 void tu_cancelar(EscritorUsb &e, const SalidaUsb &s, EstadoEsc motivo = ESC_CANCELADO);
 // Segundos que quedan de la cuenta atrás (3, 2, 1; 0 si ya no está en la cuenta).
 uint8_t tu_segundos(const EscritorUsb &e, uint32_t ahora);
-// Pausas (ms): entre pulsar y soltar una tecla, y entre una tecla y la siguiente.
+// Pausas (ms): entre pulsar y soltar una tecla, y entre una tecla y la siguiente (sin ritmo natural; con él, de
+// esta al doble).
 uint32_t tu_pausa_tecla(VelUsb v);
 uint32_t tu_pausa_entre(VelUsb v);

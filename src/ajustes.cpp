@@ -2,17 +2,24 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "ajustes.h"
+#include "textos.h"
 
 static const char *NS = "boveda";               // namespace propio en la NVS compartida
-static const char *TZ_MADRID = "CET-1CEST,M3.5.0,M10.5.0/3";
+static const char *TZ_MADRID = NO_T("CET-1CEST,M3.5.0,M10.5.0/3");
 static const uint8_t ACC_VERSION = 1;
 
 static ModoBola s_bola = BOLA_RATON;
-static char s_tz[48] = "CET-1CEST,M3.5.0,M10.5.0/3";
+static char s_tz[48] = NO_T("CET-1CEST,M3.5.0,M10.5.0/3");
 static uint8_t s_origen_hora = 0;   // GPS
 static uint8_t s_micro = 0;         // micrófonos 1-2
 static uint16_t s_zum[2] = {0, 0};  // sin tonos que quitar
 static uint8_t s_usb = 0;           // teclado USB: español, velocidad normal
+static AjusteIdioma s_idioma = AJ_IDIOMA_SIN_ELEGIR;   // sin clave: español, y se pregunta si no hay bóveda
+
+static AjusteIdioma idioma_valido(uint8_t v)
+{
+    return (v == AJ_IDIOMA_ES || v == AJ_IDIOMA_EN) ? (AjusteIdioma)v : AJ_IDIOMA_SIN_ELEGIR;
+}
 
 // Por defecto: todo activado, salvo ignorar repeticiones
 // (puede comerse letras dobles como "ll" o "rr" si se activa sin necesitarlo).
@@ -47,7 +54,8 @@ void ajustes_cargar()
         uint16_t z[2];
         if (p.getBytesLength("zum") == sizeof(z) && p.getBytes("zum", z, sizeof(z)) == sizeof(z))
             for (int i = 0; i < 2; i++) s_zum[i] = z[i] <= 8000 ? z[i] : 0;
-        s_usb = p.getUChar("usb", 0) & 3;
+        s_usb = p.getUChar("usb", 0) & 7;
+        s_idioma = idioma_valido(p.getUChar("idioma", AJ_IDIOMA_SIN_ELEGIR));
         ConfigAcc c;
         if (p.getBytesLength("acc") == sizeof(c) && p.getBytes("acc", &c, sizeof(c)) == sizeof(c)
             && c.version == ACC_VERSION) {
@@ -145,15 +153,40 @@ bool ajustes_set_zumbido(const uint16_t hz[2])
 
 uint8_t ajustes_usb_dist() { return s_usb & 1; }
 uint8_t ajustes_usb_vel() { return (s_usb >> 1) & 1; }
+bool ajustes_usb_natural() { return !(s_usb & 4); }
 
-bool ajustes_set_usb(uint8_t dist, uint8_t vel)
+bool ajustes_set_usb(uint8_t dist, uint8_t vel, bool natural)
 {
-    uint8_t v = (uint8_t)((dist ? 1 : 0) | (vel ? 2 : 0));
+    uint8_t v = (uint8_t)((dist ? 1 : 0) | (vel ? 2 : 0) | (natural ? 0 : 4));
     if (v == s_usb) return true;
     Preferences p;
     if (!p.begin(NS, false)) return false;
     bool ok = p.putUChar("usb", v) == 1;
     p.end();
     if (ok) s_usb = v;
+    return ok;
+}
+
+void ajustes_cargar_idioma()
+{
+    Preferences p;
+    if (p.begin(NS, true)) {   // solo lectura (si no existe aún, falla: sin elegir)
+        s_idioma = idioma_valido(p.getUChar("idioma", AJ_IDIOMA_SIN_ELEGIR));
+        p.end();
+    }
+}
+
+AjusteIdioma ajustes_idioma() { return s_idioma; }
+
+bool ajustes_set_idioma(AjusteIdioma idioma)
+{
+    idioma = idioma_valido(idioma);
+    if (idioma == AJ_IDIOMA_SIN_ELEGIR) return false;
+    if (idioma == s_idioma) return true;
+    Preferences p;
+    if (!p.begin(NS, false)) return false;
+    bool ok = p.putUChar("idioma", idioma) == 1;
+    p.end();
+    if (ok) s_idioma = idioma;
     return ok;
 }

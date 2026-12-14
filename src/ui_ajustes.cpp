@@ -26,17 +26,16 @@
 #include "entrada.h"
 #include "errores.h"
 #include "gps.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "net.h"
 #include "registro.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 
 LV_FONT_DECLARE(font_tiempo_40);
-
-#define ICO_SOL     "\xEF\x86\x85"   // f185
-#define ICO_SOLNUBE "\xEF\x9B\x84"   // f6c4
-#define ICO_LLUVIA  "\xEF\x9C\xBD"   // f73d
 
 static const uint32_t MIN_MS = 60000u;
 static const uint32_t TIEMPO_VIEJO_MS = 30 * MIN_MS;    // refrescar si tiene más de 30 min
@@ -230,7 +229,7 @@ static void con_coma(double v, int dec, char *out, size_t n)
 {
     snprintf(out, n, "%.*f", dec, v);
     for (char *p = out; *p; p++)
-        if (*p == '.') *p = ',';
+        if (*p == '.') *p = idioma_coma_decimal();
 }
 
 // =====================================================================================================
@@ -387,13 +386,13 @@ static void guardado_op(bool ok)
     void (*tras)() = s_op_tras;
     s_op_tras = nullptr;
     if (!ok) {   // (ui_bd ya lo deshizo: deshacer_op)
-        mensaje(s_op_info, C_ROJO, "No se pudo guardar en la microSD: no ha cambiado nada. Revisa la tarjeta.");
+        mensaje(s_op_info, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD));
         if (tras) tras();
         return;
     }
     OpAj op = s_op;
     olvidar_op();
-    const char *t = op == OA_RED_BORRA ? "Borrada." : "Guardado (cifrado en la microSD).";
+    const char *t = op == OA_RED_BORRA ? TXT(BORRADA) : TXT(GUARDADO_CIFRADO_EN_LA_MICROSD);
     if (op != OA_AJUSTE) s_rd_descartar = true;   // el editor ya no tiene cambios pendientes
     if (tras) tras();
     if (d != P_N && pantalla_actual() == s_op_desde) {
@@ -408,7 +407,7 @@ static void guardado_op(bool ok)
 static BaseDatos *preparar_op(lv_obj_t *info)
 {
     if (s_guardando || ui_bd_ocupada()) {
-        mensaje(info, C_AMBAR, "Guardando lo anterior… Un momento.");
+        mensaje(info, C_AMBAR, TXT(GUARDANDO_LO_ANTERIOR_UN_MOMENTO));
         return nullptr;
     }
     BaseDatos *bd = ui_bd_datos();
@@ -427,13 +426,13 @@ static bool lanzar_guardado(lv_obj_t *info, PantallaId despues, void (*tras)())
     s_op_tras = tras;
     if (!ui_bd_guardar_util(deshacer_op, guardado_op)) {
         deshacer_op();
-        mensaje(info, C_ROJO, "No hay memoria para guardar o la bóveda está ocupada: no ha cambiado nada.");
+        mensaje(info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_O_LA));
         return false;
     }
     s_guardando = true;
     s_op_despues = despues;
     s_op_desde = pantalla_actual();
-    mensaje(info, C_TEXTO2, "Guardando…");
+    mensaje(info, C_TEXTO2, TXT(GUARDANDO_2));
     return true;
 }
 
@@ -465,7 +464,7 @@ struct DatoTiempo {
     int64_t hora;      // hora Unix de cuando llegó (0 si no había hora)
 };
 static DatoTiempo s_tiempo;
-static char s_tiempo_motivo[64] = "Sin datos";   // si no hay dato: por qué (sale en la pantalla principal)
+static char s_tiempo_motivo[64] = "";   // si no hay dato: por qué (sale en la pantalla principal; "" = «Sin datos»)
 static bool s_hubo_intento = false, s_ult_ok = false;
 static uint32_t s_t_intento = 0;
 static char s_net_msg[200] = "";   // lo que pasó la última vez (para las pantallas de Configuración)
@@ -480,20 +479,20 @@ static bool posicion_tiempo(double *lat, double *lon, char *por_que, size_t n)
 {
     BaseDatos *bd = ui_bd_datos();
     if (!bd) {
-        snprintf(por_que, n, "La bóveda no está abierta");
+        snprintf(por_que, n, TXT(LA_BOVEDA_NO_ESTA_ABIERTA));
         return false;
     }
     double la = 0, lo = 0;
     if (bd->tiempo_lugar) {
         int i = bd->indice_lugar(bd->tiempo_lugar);
         if (i < 0) {
-            snprintf(por_que, n, "El lugar elegido ya no existe");
+            snprintf(por_que, n, TXT(EL_LUGAR_ELEGIDO_YA_NO_EXISTE));
             return false;
         }
         la = bd->lugares[i].lat_e7 / 1e7;
         lo = bd->lugares[i].lon_e7 / 1e7;
     } else if (!gps_ultima_posicion(&la, &lo)) {
-        snprintf(por_que, n, "Sin posición del GPS");
+        snprintf(por_que, n, TXT(SIN_POSICION_DEL_GPS));
         return false;
     }
     *lat = net_decimas(la) / 10.0;
@@ -512,17 +511,17 @@ static bool hay_redes()
 static bool lanzar(Quien q, NetOp op, bool con_ntp, bool con_tiempo, char *por_que, size_t n)
 {
     if (net_ocupado() || s_quien != Q_NADIE) {
-        snprintf(por_que, n, "El Wi-Fi ya está trabajando: espera unos segundos.");
+        snprintf(por_que, n, TXT(EL_WI_FI_YA_ESTA_TRABAJANDO));
         return false;
     }
     BaseDatos *bd = ui_bd_datos();
     if (op == NETOP_CONECTAR && (!bd || bd->redes.empty())) {
-        snprintf(por_que, n, "No hay redes guardadas (Configuración → Wi-Fi).");
+        snprintf(por_que, n, TXT(NO_HAY_REDES_GUARDADAS));
         return false;
     }
     PeticionNet *p = (PeticionNet *)mem_reservar(sizeof(PeticionNet));
     if (!p) {
-        snprintf(por_que, n, "Sin memoria para el Wi-Fi.");
+        snprintf(por_que, n, TXT(SIN_MEMORIA_PARA_EL_WI_FI));
         return false;
     }
     memset(p, 0, sizeof(*p));
@@ -543,7 +542,7 @@ static bool lanzar(Quien q, NetOp op, bool con_ntp, bool con_tiempo, char *por_q
     bool ok = net_lanzar(*p);
     mem_liberar(p);   // (se borra al soltarlo: lleva las contraseñas)
     if (!ok) {
-        snprintf(por_que, n, "No se pudo encender el Wi-Fi (¿memoria?).");
+        snprintf(por_que, n, TXT(NO_SE_PUDO_ENCENDER_EL_WI_FI_2));
         return false;
     }
     s_net_num = net_numero();
@@ -569,19 +568,19 @@ static void aplicar(const ResultadoNet &r, Quien q)
     s_net_color = C_VERDE;
     if (r.op == NETOP_BUSCAR) {
         if (!r.encendido) {
-            snprintf(s_net_msg, sizeof(s_net_msg), "%s", r.msg[0] ? r.msg : "No se pudo encender el Wi-Fi.");
+            snprintf(s_net_msg, sizeof(s_net_msg), "%s", r.msg[0] ? r.msg : TXT(NO_SE_PUDO_ENCENDER_EL_WI_FI));
             s_net_color = C_ROJO;
         } else {
-            snprintf(s_net_msg, sizeof(s_net_msg), "%u redes encontradas (el Wi-Fi ya está apagado).", r.n_vistas);
+            snprintf(s_net_msg, sizeof(s_net_msg), TXT(REDES_ENCONTRADAS_EL_WI_FI_YA), r.n_vistas);
         }
         return;
     }
     BaseDatos *bd = ui_bd_datos();
     if (!r.conectada) {
-        snprintf(s_net_msg, sizeof(s_net_msg), "%s", r.msg[0] ? r.msg : "No se pudo conectar.");
+        snprintf(s_net_msg, sizeof(s_net_msg), "%s", r.msg[0] ? r.msg : TXT(NO_SE_PUDO_CONECTAR));
         s_net_color = C_AMBAR;
         snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "%s",
-                 r.red < 0 ? (bd && bd->redes.empty() ? "Sin redes guardadas" : "Sin red guardada cerca") : "Sin conexión");
+                 r.red < 0 ? (bd && bd->redes.empty() ? TXT(SIN_REDES_GUARDADAS) : TXT(SIN_RED_GUARDADA_CERCA)) : TXT(SIN_CONEXION));
         s_ult_ok = false;
         return;
     }
@@ -592,14 +591,14 @@ static void aplicar(const ResultadoNet &r, Quien q)
         for (const RedWifi &x : bd->redes)
             if (k++ == r.red) saneado(x.ssid.c(), nombre, sizeof(nombre));
     }
-    snprintf(t, sizeof(t), "Conectado a «%s» (señal %s).", nombre, net_senal(r.rssi));
+    snprintf(t, sizeof(t), TXT(CONECTADO_A_SENAL), nombre, net_senal(r.rssi));
     anadir(s_net_msg, sizeof(s_net_msg), t);
     if (r.ntp_ok) {
         int64_t ahora_ms = r.ntp_unix_ms + (int64_t)(millis() - r.ntp_millis);
-        if (hora_origen() == HORA_NTP && hora_poner_ntp(ahora_ms)) anadir(s_net_msg, sizeof(s_net_msg), "Hora puesta por Internet.");
-        else anadir(s_net_msg, sizeof(s_net_msg), "Hora de Internet: bien.");
+        if (hora_origen() == HORA_NTP && hora_poner_ntp(ahora_ms)) anadir(s_net_msg, sizeof(s_net_msg), TXT(HORA_PUESTA_POR_INTERNET));
+        else anadir(s_net_msg, sizeof(s_net_msg), TXT(HORA_DE_INTERNET_BIEN));
     } else if (q == Q_HORA || hora_origen() == HORA_NTP) {
-        snprintf(t, sizeof(t), "Hora de Internet: %s.", ntp_texto(r.ntp_res));
+        snprintf(t, sizeof(t), TXT(HORA_DE_INTERNET), ntp_texto(r.ntp_res));
         anadir(s_net_msg, sizeof(s_net_msg), t);
         s_net_color = C_AMBAR;
     }
@@ -611,14 +610,14 @@ static void aplicar(const ResultadoNet &r, Quien q)
         s_tiempo.hora = hora_valida() ? (int64_t)time(nullptr) : 0;
         char c[16];
         con_coma(r.temp, 1, c, sizeof(c));
-        snprintf(t, sizeof(t), "Tiempo: %s °C, %s.", c, net_texto_wmo(r.codigo));
+        snprintf(t, sizeof(t), TXT(TIEMPO_C), c, net_texto_wmo(r.codigo));
         anadir(s_net_msg, sizeof(s_net_msg), t);
     } else if (r.msg[0]) {
         anadir(s_net_msg, sizeof(s_net_msg), r.msg);
         s_net_color = C_AMBAR;
-        snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "Sin respuesta del tiempo");
+        snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), TXT(SIN_RESPUESTA_DEL_TIEMPO));
     }
-    anadir(s_net_msg, sizeof(s_net_msg), "Wi-Fi apagado.");
+    anadir(s_net_msg, sizeof(s_net_msg), TXT(WI_FI_APAGADO));
     s_ult_ok = r.tiempo_ok || r.ntp_ok;
 }
 
@@ -630,10 +629,10 @@ static bool s_inicio_pendiente = false;   // se vio el menú con la bóveda aún
 static void permiso_si()
 {
     char m[96];
-    if (!lanzar(Q_AUTO, NETOP_CONECTAR, s_preg_ntp, s_preg_tiempo, m, sizeof(m))) snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "Wi-Fi ocupado");
+    if (!lanzar(Q_AUTO, NETOP_CONECTAR, s_preg_ntp, s_preg_tiempo, m, sizeof(m))) snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), TXT(WI_FI_OCUPADO));
 }
 
-static void permiso_no() { snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "%s", s_tiempo.hay ? "" : "Sin datos"); }
+static void permiso_no() { snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "%s", s_tiempo.hay ? "" : TXT(SIN_DATOS)); }
 
 void ui_ajustes_inicio_visto()
 {
@@ -645,7 +644,7 @@ void ui_ajustes_inicio_visto()
         return;
     }
     if (bd->redes.empty()) {
-        if (!s_tiempo.hay) snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "Sin redes Wi-Fi guardadas");
+        if (!s_tiempo.hay) snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), TXT(SIN_REDES_WI_FI_GUARDADAS));
         return;
     }
     uint32_t ahora = millis();
@@ -664,10 +663,10 @@ void ui_ajustes_inicio_visto()
     s_preg_ntp = ntp;
     s_preg_tiempo = con_tiempo;
     if (bd->wifi_preguntar) {
-        const char *q = !con_tiempo ? "¿Encender el Wi-Fi un momento para poner la hora por Internet?"
-                        : ntp      ? "¿Encender el Wi-Fi un momento para actualizar el tiempo y la hora?"
-                                   : "¿Encender el Wi-Fi un momento para actualizar el tiempo?";
-        dlg_abrir(D_INICIO, q, LV_SYMBOL_WIFI "  Sí, conectar", permiso_si, LV_SYMBOL_CLOSE "  Ahora no", permiso_no, nullptr,
+        const char *q = !con_tiempo ? TXT(ENCENDER_EL_WI_FI_UN_MOMENTO)
+                        : ntp      ? TXT(ENCENDER_EL_WI_FI_UN_MOMENTO_2)
+                                   : TXT(ENCENDER_EL_WI_FI_UN_MOMENTO_3);
+        dlg_abrir(D_INICIO, q, TXT(SI_CONECTAR), permiso_si, TXT(AHORA_NO), permiso_no, nullptr,
                   nullptr);
         return;
     }
@@ -685,7 +684,7 @@ void ui_ajustes_tiempo(TiempoInicio *t)
         t->ico = net_icono_wmo(s_tiempo.codigo);
         t->grados = (int)lroundf(s_tiempo.temp);
         if (trabajando) {
-            snprintf(t->linea, sizeof(t->linea), "Actualizando…");
+            snprintf(t->linea, sizeof(t->linea), TXT(ACTUALIZANDO));
         } else if (s_tiempo.hora) {
             char h[12];
             hora_local_txt(s_tiempo.hora, h, sizeof(h));
@@ -694,16 +693,16 @@ void ui_ajustes_tiempo(TiempoInicio *t)
             snprintf(t->linea, sizeof(t->linea), "%s", net_texto_wmo(s_tiempo.codigo));
         }
     } else {
-        snprintf(t->linea, sizeof(t->linea), "%s", trabajando ? "Actualizando…" : s_tiempo_motivo[0] ? s_tiempo_motivo : "Sin datos");
+        snprintf(t->linea, sizeof(t->linea), "%s", trabajando ? TXT(ACTUALIZANDO) : s_tiempo_motivo[0] ? s_tiempo_motivo : TXT(SIN_DATOS));
     }
 }
 
 const char *ui_ajustes_sin_hora()
 {
     switch (hora_origen()) {
-    case HORA_NTP: return "Esperando la hora de Internet…";
-    case HORA_MANUAL: return "Pon la hora en Configuración";
-    default: return "Esperando la hora del GPS…";
+    case HORA_NTP: return TXT(ESPERANDO_LA_HORA_DE_INTERNET);
+    case HORA_MANUAL: return TXT(PON_LA_HORA_EN_CONFIGURACION);
+    default: return TXT(ESPERANDO_LA_HORA_DEL_GPS);
     }
 }
 
@@ -717,7 +716,7 @@ static void abrir_red(uint32_t id, const char *ssid_nuevo, PantallaId volver);
 static void texto_preguntar()
 {
     BaseDatos *bd = ui_bd_datos();
-    lv_label_set_text(s_wf_preg_tit, bd && bd->wifi_preguntar ? "Conectarse: preguntando antes" : "Conectarse: solo (sin preguntar)");
+    lv_label_set_text(s_wf_preg_tit, bd && bd->wifi_preguntar ? TXT(CONECTARSE_PREGUNTANDO_ANTES) : TXT(CONECTARSE_SOLO_SIN_PREGUNTAR));
 }
 
 static void red_fila_cb(lv_event_t *e) { abrir_red((uint32_t)(uintptr_t)lv_event_get_user_data(e), nullptr, P_AJ_WIFI); }
@@ -727,17 +726,17 @@ static void rehacer_wifi()
     lv_obj_clean(s_wf_lista);
     BaseDatos *bd = ui_bd_datos();
     char t[80];
-    snprintf(t, sizeof(t), "Redes guardadas (%u de %u)", bd ? (unsigned)bd->redes.size() : 0u, (unsigned)BD_MAX_REDES);
+    snprintf(t, sizeof(t), TXT(REDES_GUARDADAS_DE), bd ? (unsigned)bd->redes.size() : 0u, (unsigned)BD_MAX_REDES);
     lv_label_set_text(s_wf_titulo_lista, t);
     if (bd) {
         for (const RedWifi &r : bd->redes) {
             char n[NET_SSID_MAX * 2 + 1];
             saneado(r.ssid.c(), n, sizeof(n));
-            fila(s_wf_lista, nullptr, LV_SYMBOL_WIFI, C_TURQUESA, n, r.clave.vacio() ? "Abierta (sin contraseña)" : "Con contraseña",
+            fila(s_wf_lista, nullptr, LV_SYMBOL_WIFI, C_TURQUESA, n, r.clave.vacio() ? TXT(ABIERTA_SIN_CONTRASENA) : TXT(CON_CONTRASENA),
                  red_fila_cb, (void *)(uintptr_t)r.id);
         }
     }
-    if (!bd || bd->redes.empty()) parrafo(s_wf_lista, T_PEQ, C_TEXTO2, bd ? "Ninguna todavía: busca las redes cercanas o añade una a mano." : ui_bd_por_que_no());
+    if (!bd || bd->redes.empty()) parrafo(s_wf_lista, T_PEQ, C_TEXTO2, bd ? TXT(NINGUNA_TODAVIA_BUSCA_LAS_REDES) : ui_bd_por_que_no());
     texto_preguntar();
     lv_obj_t *despues[1] = {s_wf_probar};
     grupo_en_orden(pantalla(P_AJ_WIFI).grp, s_wf_fijos, 3, s_wf_lista, despues, 1, s_wf_atras);
@@ -766,7 +765,7 @@ static void wf_probar_cb(lv_event_t *)
     char m[96];
     bool ntp = true;   // (también para ver que hay Internet, aunque el origen de la hora no sea NTP)
     if (lanzar(Q_PROBAR, NETOP_CONECTAR, ntp, true, m, sizeof(m)))
-        mensaje(s_wf_estado, C_TEXTO2, "Probando: el Wi-Fi se enciende unos segundos…");
+        mensaje(s_wf_estado, C_TEXTO2, TXT(PROBANDO_EL_WI_FI_SE_ENCIENDE));
     else mensaje(s_wf_estado, C_AMBAR, m);
 }
 
@@ -779,23 +778,21 @@ static void al_mostrar_wifi()
 static void crear_wifi()
 {
     Pantalla &p = nueva_pantalla(P_AJ_WIFI, P_AJUSTES);
-    s_wf_atras = cabecera(p, LV_SYMBOL_WIFI, "Wi-Fi", C_TURQUESA);
+    s_wf_atras = cabecera(p, LV_SYMBOL_WIFI, NO_T("Wi-Fi"), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El Wi-Fi está apagado. Se enciende solo un momento para el tiempo, la hora por Internet o buscar "
-            "redes, y se apaga al terminar. Solo se conecta a las redes de esta lista (guardadas cifradas en la "
-            "bóveda, con su contraseña).");
+            TXT(EL_WI_FI_ESTA_APAGADO_SE));
     lv_obj_t *k = columna(c);
-    s_wf_fijos[0] = fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, "Buscar redes cercanas", "Para añadir una", wf_buscar_cb, nullptr);
-    s_wf_fijos[1] = fila(k, p.grp, LV_SYMBOL_PLUS, C_TURQUESA, "Añadir una red a mano", "Si no aparece al buscar (red oculta)",
+    s_wf_fijos[0] = fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, TXT(BUSCAR_REDES_CERCANAS), TXT(PARA_ANADIR_UNA), wf_buscar_cb, nullptr);
+    s_wf_fijos[1] = fila(k, p.grp, LV_SYMBOL_PLUS, C_TURQUESA, TXT(ANADIR_UNA_RED_A_MANO), TXT(SI_NO_APARECE_AL_BUSCAR_RED),
                          wf_anadir_cb, nullptr);
-    s_wf_fijos[2] = fila(k, p.grp, LV_SYMBOL_BELL, C_AMBAR, "", "Toca para cambiarlo", wf_preguntar_cb, nullptr, &s_wf_preg_tit);
+    s_wf_fijos[2] = fila(k, p.grp, LV_SYMBOL_BELL, C_AMBAR, "", TXT(TOCA_PARA_CAMBIARLO), wf_preguntar_cb, nullptr, &s_wf_preg_tit);
     s_wf_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     s_wf_titulo_lista = seccion(c, "");
     s_wf_lista = columna(c);
     lv_obj_t *k2 = columna(c);
-    s_wf_probar = fila(k2, p.grp, LV_SYMBOL_LOOP, C_VERDE, "Probar la conexión",
-                       "Se conecta a la red guardada con más señal, pide la hora y el tiempo, y apaga", wf_probar_cb, nullptr);
+    s_wf_probar = fila(k2, p.grp, LV_SYMBOL_LOOP, C_VERDE, TXT(PROBAR_LA_CONEXION),
+                       TXT(SE_CONECTA_A_LA_RED_GUARDADA_CON), wf_probar_cb, nullptr);
     lv_group_add_obj(p.grp, s_wf_atras);
     p.al_mostrar = al_mostrar_wifi;
 }
@@ -823,8 +820,8 @@ static void refrescar_buscar()
         char n[NET_SSID_MAX * 2 + 1], sub[96];
         saneado(s_bu_vistas[i].ssid, n, sizeof(n));
         bool guardada = bd && bd->indice_red_ssid(s_bu_vistas[i].ssid) >= 0;
-        snprintf(sub, sizeof(sub), "Señal %s · %s%s", net_senal(s_bu_vistas[i].rssi),
-                 s_bu_vistas[i].abierta ? "abierta" : "con contraseña", guardada ? " · ya guardada" : "");
+        snprintf(sub, sizeof(sub), TXT(SENAL), net_senal(s_bu_vistas[i].rssi),
+                 s_bu_vistas[i].abierta ? TXT(ABIERTA) : TXT(CON_CONTRASENA_2), guardada ? TXT(YA_GUARDADA) : "");
         fila(s_bu_lista, nullptr, LV_SYMBOL_WIFI, guardada ? C_VERDE : C_TURQUESA, n, sub, bu_fila_cb, (void *)(uintptr_t)i);
     }
     lv_obj_t *antes[1] = {s_bu_otra};
@@ -835,7 +832,7 @@ static void empezar_busqueda()
 {
     char m[96];
     if (lanzar(Q_BUSCAR, NETOP_BUSCAR, false, false, m, sizeof(m))) {
-        mensaje(s_bu_estado, C_TEXTO2, "Buscando redes… (el Wi-Fi se enciende unos segundos)");
+        mensaje(s_bu_estado, C_TEXTO2, TXT(BUSCANDO_REDES_EL_WI_FI_SE));
         ver(s_bu_gira, true);
         activo(s_bu_otra, false);
     } else {
@@ -860,13 +857,13 @@ static void al_mostrar_buscar()
 static void crear_buscar()
 {
     Pantalla &p = nueva_pantalla(P_AJ_BUSCAR, P_AJ_WIFI);
-    s_bu_atras = cabecera(p, LV_SYMBOL_WIFI, "Redes cercanas", C_TURQUESA);
+    s_bu_atras = cabecera(p, LV_SYMBOL_WIFI, TXT(REDES_CERCANAS), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *f = fila_botones(c);
-    s_bu_otra = boton(f, p.grp, LV_SYMBOL_REFRESH "  Buscar otra vez", bu_otra_cb);
+    s_bu_otra = boton(f, p.grp, TXT(BUSCAR_OTRA_VEZ), bu_otra_cb);
     s_bu_gira = ruedecita(f);
     s_bu_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
-    parrafo(c, T_PEQ, C_TEXTO2, "Toca una red para guardarla (te pedirá su contraseña).");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(TOCA_UNA_RED_PARA_GUARDARLA_TE));
     s_bu_lista = columna(c);
     lv_group_add_obj(p.grp, s_bu_atras);
     p.al_mostrar = al_mostrar_buscar;
@@ -895,7 +892,7 @@ static void abrir_red(uint32_t id, const char *ssid_nuevo, PantallaId volver)
     poner_en_campo(s_rd_clave, k);
     s_rd_orig[0].poner(txt(s_rd_ssid), BD_MAX_SSID);
     s_rd_orig[1].poner(txt(s_rd_clave), BD_MAX_CLAVE_WIFI);
-    lv_label_set_text(s_rd_cab, i >= 0 ? "Red guardada" : "Red nueva");
+    lv_label_set_text(s_rd_cab, i >= 0 ? TXT(RED_GUARDADA) : TXT(RED_NUEVA));
     ver(s_rd_borrar, i >= 0);
     s_rd_descartar = false;
     pintar(s_rd_info, C_TEXTO2, "");
@@ -921,11 +918,11 @@ static bool rd_guardar(PantallaId despues)
     int idx = s_rd_id ? bd->indice_red(s_rd_id) : -1;
     int dup = bd->indice_red_ssid(ss);
     if (dup >= 0 && dup != idx) {
-        mensaje(s_rd_info, C_ROJO, "Ya hay una red guardada con ese nombre.");
+        mensaje(s_rd_info, C_ROJO, TXT(YA_HAY_UNA_RED_GUARDADA_CON_ESE));
         return false;
     }
     if (idx < 0 && bd->redes.size() >= BD_MAX_REDES) {
-        mensaje(s_rd_info, C_ROJO, "Ya hay 20 redes guardadas: borra alguna antes.");
+        mensaje(s_rd_info, C_ROJO, TXT(YA_HAY_20_REDES_GUARDADAS_BORRA));
         return false;
     }
     RedWifi x;
@@ -933,7 +930,7 @@ static bool rd_guardar(PantallaId despues)
     x.mod = ui_bd_ahora();
     if (!x.ssid.poner(ss, BD_MAX_SSID) || !x.clave.poner(k, BD_MAX_CLAVE_WIFI)) {
         bd->siguiente = s_op_sig;
-        mensaje(s_rd_info, C_ROJO, "Sin memoria: no se ha guardado.");
+        mensaje(s_rd_info, C_ROJO, TXT(SIN_MEMORIA_NO_SE_HA_GUARDADO));
         return false;
     }
     if (idx >= 0) {
@@ -965,8 +962,8 @@ static void rd_borrar_si()
 
 static void rd_borrar_cb(lv_event_t *)
 {
-    dlg_abrir(D_RED, "¿Borrar esta red? El T-Deck ya no se conectará a ella.", LV_SYMBOL_TRASH "  Borrar", rd_borrar_si,
-              LV_SYMBOL_CLOSE "  No", nullptr, nullptr, nullptr);
+    dlg_abrir(D_RED, TXT(BORRAR_ESTA_RED_EL_T_DECK_YA_NO), TXT(BORRAR_4), rd_borrar_si,
+              NO_T(LV_SYMBOL_CLOSE "  No"), nullptr, nullptr, nullptr);
 }
 
 static void rd_dlg_guardar() { rd_guardar(s_rd_destino); }
@@ -984,8 +981,8 @@ static bool rd_puede_salir(PantallaId destino)
         return false;
     }
     s_rd_destino = destino;
-    dlg_abrir(D_RED, "¿Guardar o descartar cambios?", LV_SYMBOL_SAVE "  Guardar", rd_dlg_guardar, LV_SYMBOL_CLOSE "  Descartar",
-              rd_dlg_descartar, LV_SYMBOL_EDIT "  Seguir editando", nullptr);
+    dlg_abrir(D_RED, TXT(GUARDAR_O_DESCARTAR_CAMBIOS), TXT(GUARDAR), rd_dlg_guardar, TXT(DESCARTAR_2),
+              rd_dlg_descartar, TXT(SEGUIR_EDITANDO), nullptr);
     return false;
 }
 
@@ -1001,16 +998,16 @@ static void al_ocultar_red()
 static void crear_red()
 {
     Pantalla &p = nueva_pantalla(P_AJ_RED, P_AJ_WIFI);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WIFI, "Red nueva", C_TURQUESA, &s_rd_cab);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WIFI, TXT(RED_NUEVA), C_TURQUESA, &s_rd_cab);
     lv_obj_t *c = cuerpo(p, true);
-    parrafo(c, T_NORMAL, C_TURQUESA, "Nombre de la red (SSID)");
-    s_rd_ssid = crear_campo(c, p.grp, false, "Nombre exacto (mayúsculas incluidas)", NET_SSID_MAX);
-    parrafo(c, T_NORMAL, C_TURQUESA, "Contraseña del Wi-Fi");
-    s_rd_clave = crear_campo(c, p.grp, true, "Vacía si la red es abierta", NET_CLAVE_MAX);
-    parrafo(c, T_PEQ, C_TEXTO2, "Se guarda cifrada en la bóveda (nunca en la NVS). Sin ñ ni tildes: el Wi-Fi no las admite.");
+    parrafo(c, T_NORMAL, C_TURQUESA, TXT(NOMBRE_DE_LA_RED_SSID));
+    s_rd_ssid = crear_campo(c, p.grp, false, TXT(NOMBRE_EXACTO_MAYUSCULAS), NET_SSID_MAX);
+    parrafo(c, T_NORMAL, C_TURQUESA, TXT(CONTRASENA_DEL_WI_FI));
+    s_rd_clave = crear_campo(c, p.grp, true, TXT(VACIA_SI_LA_RED_ES_ABIERTA), NET_CLAVE_MAX);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(SE_GUARDA_CIFRADA_EN_LA_BOVEDA));
     lv_obj_t *f = fila_botones(c);
-    s_rd_guardar = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar", rd_guardar_cb);
-    s_rd_borrar = boton(f, p.grp, LV_SYMBOL_TRASH "  Borrar", rd_borrar_cb);
+    s_rd_guardar = boton(f, p.grp, TXT(GUARDAR), rd_guardar_cb);
+    s_rd_borrar = boton(f, p.grp, TXT(BORRAR_4), rd_borrar_cb);
     s_rd_info = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
     dlg_crear(D_RED, p, P_AJ_RED);
@@ -1026,9 +1023,9 @@ static lv_obj_t *s_ho_ahora, *s_ho_origen_tit, *s_ho_origen_sub, *s_ho_zona_sub,
 static const char *ayuda_origen(OrigenHora o)
 {
     switch (o) {
-    case HORA_NTP: return "Por Internet (NTP), con una red guardada. Vale para los códigos de verificación.";
-    case HORA_MANUAL: return "La pones tú. Se pierde al apagar y no vale para los códigos de verificación.";
-    default: return "La da el GPS al ver los satélites. Vale para los códigos de verificación.";
+    case HORA_NTP: return TXT(POR_INTERNET_NTP_CON_UNA_RED);
+    case HORA_MANUAL: return TXT(LA_PONES_TU_SE_PIERDE_AL_APAGAR);
+    default: return TXT(LA_DA_EL_GPS_AL_VER_LOS);
     }
 }
 
@@ -1036,16 +1033,15 @@ static void refrescar_hora()
 {
     char t[160];
     if (hora_valida()) {
-        static const char *DIAS[] = {"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"};
-        static const char *MESES[] = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-                                      "septiembre", "octubre", "noviembre", "diciembre"};
         time_t a = time(nullptr);
         struct tm lt;
         localtime_r(&a, &lt);
-        snprintf(t, sizeof(t), "%02d:%02d:%02d · %s %d de %s de %d\nPuesta por %s", lt.tm_hour, lt.tm_min, lt.tm_sec,
-                 DIAS[lt.tm_wday], lt.tm_mday, MESES[lt.tm_mon], lt.tm_year + 1900, hora_texto_fuente(hora_fuente()));
+        char f[64];
+        idioma_fecha(f, sizeof(f), FECHA_SEMANA_ANYO_SIN_COMA, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_wday);
+        snprintf(t, sizeof(t), TXT(PUESTA_POR), lt.tm_hour, lt.tm_min, lt.tm_sec, f,
+                 hora_texto_fuente(hora_fuente()));
     } else {
-        snprintf(t, sizeof(t), "Sin hora todavía. %s", ui_ajustes_sin_hora());
+        snprintf(t, sizeof(t), TXT(SIN_HORA_TODAVIA), ui_ajustes_sin_hora());
     }
     if (strcmp(lv_label_get_text(s_ho_ahora), t) != 0) lv_label_set_text(s_ho_ahora, t);
 }
@@ -1054,11 +1050,11 @@ static void refrescar_hora_opciones()
 {
     OrigenHora o = hora_origen();
     char t[64];
-    snprintf(t, sizeof(t), "Origen: %s", hora_texto_origen(o));
+    snprintf(t, sizeof(t), TXT(ORIGEN), hora_texto_origen(o));
     lv_label_set_text(s_ho_origen_tit, t);
     poner_sub(s_ho_origen_sub, ayuda_origen(o));
     int z = zona_indice(ajustes_zona_horaria());
-    poner_sub(s_ho_zona_sub, z >= 0 ? ZONAS[z].nombre : "Otra");
+    poner_sub(s_ho_zona_sub, z >= 0 ? texto_de(ZONAS[z].nombre) : TXT(OTRA));
     ver(s_ho_ntp, o == HORA_NTP);
     ver(s_ho_manual, o == HORA_MANUAL);
     refrescar_hora();
@@ -1068,7 +1064,7 @@ static void ho_origen_cb(lv_event_t *)
 {
     OrigenHora o = (OrigenHora)((hora_origen() + 1) % HORA_N);
     if (!ajustes_set_origen_hora((uint8_t)o)) {
-        mensaje(s_ho_estado, C_ROJO, "No se pudo guardar el ajuste (NVS).");
+        mensaje(s_ho_estado, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_AJUSTE_NVS));
         return;
     }
     hora_set_origen(o);
@@ -1083,7 +1079,7 @@ static void ho_ntp_cb(lv_event_t *)
 {
     char m[96];
     if (lanzar(Q_HORA, NETOP_CONECTAR, true, false, m, sizeof(m)))
-        mensaje(s_ho_estado, C_TEXTO2, "Pidiendo la hora por Internet: el Wi-Fi se enciende unos segundos…");
+        mensaje(s_ho_estado, C_TEXTO2, TXT(PIDIENDO_LA_HORA_POR_INTERNET_EL));
     else mensaje(s_ho_estado, C_AMBAR, m);
 }
 
@@ -1096,20 +1092,19 @@ static void al_mostrar_hora()
 static void crear_hora()
 {
     Pantalla &p = nueva_pantalla(P_AJ_HORA, P_AJUSTES);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_BELL, "Hora y zona horaria", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_BELL, TXT(HORA_Y_ZONA_HORARIA), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     s_ho_ahora = parrafo(c, T_NORMAL, C_TEXTO, "");
     lv_obj_t *k = columna(c);
     fila(k, p.grp, LV_SYMBOL_GPS, C_AMBAR, "", "", ho_origen_cb, nullptr, &s_ho_origen_tit, &s_ho_origen_sub);
-    fila(k, p.grp, LV_SYMBOL_HOME, C_AMBAR, "Zona horaria", "", ho_zona_cb, nullptr, nullptr, &s_ho_zona_sub);
-    s_ho_ntp = fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, "Poner la hora por Internet ahora", "Con una red guardada cercana",
+    fila(k, p.grp, LV_SYMBOL_HOME, C_AMBAR, TXT(ZONA_HORARIA), "", ho_zona_cb, nullptr, nullptr, &s_ho_zona_sub);
+    s_ho_ntp = fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, TXT(PONER_LA_HORA_POR_INTERNET_AHORA), TXT(CON_UNA_RED_GUARDADA_CERCANA),
                     ho_ntp_cb, nullptr);
-    s_ho_manual = fila(k, p.grp, LV_SYMBOL_EDIT, C_TURQUESA, "Poner la hora a mano", "Día, mes, año, hora y minutos",
+    s_ho_manual = fila(k, p.grp, LV_SYMBOL_EDIT, C_TURQUESA, TXT(PONER_LA_HORA_A_MANO), TXT(DIA_MES_ANO_HORA_Y_MINUTOS),
                        ho_manual_cb, nullptr);
     s_ho_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Toca «Origen» para cambiarlo. Solo el origen elegido pone el reloj en hora. El T-Deck no tiene pila "
-            "para el reloj: al apagarlo, la hora se pierde.");
+            TXT(TOCA_ORIGEN_PARA_CAMBIARLO_SOLO));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_hora;
 }
@@ -1122,10 +1117,10 @@ static void zo_cb(lv_event_t *e)
     int i = (int)(uintptr_t)lv_event_get_user_data(e);
     if (i < 0 || (size_t)i >= N_ZONAS) return;
     if (!ajustes_set_zona_horaria(ZONAS[i].posix)) {
-        mensaje(s_ho_estado, C_ROJO, "No se pudo guardar la zona (NVS).");
+        mensaje(s_ho_estado, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_LA_ZONA_NVS));
     } else {
         hora_set_zona(ZONAS[i].posix);
-        pintar(s_ho_estado, C_VERDE, "Zona horaria cambiada.");
+        pintar(s_ho_estado, C_VERDE, TXT(ZONA_HORARIA_CAMBIADA));
     }
     mostrar(P_AJ_HORA);
 }
@@ -1143,12 +1138,12 @@ static void al_mostrar_zona()
 static void crear_zona()
 {
     Pantalla &p = nueva_pantalla(P_AJ_ZONA, P_AJ_HORA);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_HOME, "Zona horaria", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_HOME, TXT(ZONA_HORARIA), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *k = columna(c);
     for (size_t i = 0; i < N_ZONAS && i < 16; i++)
-        s_zo_fila[i] = fila(k, p.grp, "", C_VERDE, ZONAS[i].nombre, nullptr, zo_cb, (void *)(uintptr_t)i);
-    parrafo(c, T_PEQ, C_TEXTO2, "El cambio de hora de verano e invierno se hace solo.");
+        s_zo_fila[i] = fila(k, p.grp, "", C_VERDE, texto_de(ZONAS[i].nombre), nullptr, zo_cb, (void *)(uintptr_t)i);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(EL_CAMBIO_DE_HORA_DE_VERANO_E));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_zona;
 }
@@ -1199,14 +1194,14 @@ static void fe_guardar_cb(lv_event_t *)
 {
     int64_t u = 0;
     if (!hora_local_a_utc(s_fe[FE_ANIO], s_fe[FE_MES], s_fe[FE_DIA], s_fe[FE_HORA], s_fe[FE_MIN], &u)) {
-        mensaje(s_fe_info, C_ROJO, "Esa fecha u hora no existe.");
+        mensaje(s_fe_info, C_ROJO, TXT(ESA_FECHA_U_HORA_NO_EXISTE));
         return;
     }
     if (!hora_poner_manual(u)) {
-        mensaje(s_fe_info, C_ROJO, "El origen de la hora ya no es «Manual».");
+        mensaje(s_fe_info, C_ROJO, TXT(EL_ORIGEN_DE_LA_HORA_YA_NO_ES));
         return;
     }
-    pintar(s_ho_estado, C_VERDE, "Hora puesta a mano.");
+    pintar(s_ho_estado, C_VERDE, TXT(HORA_PUESTA_A_MANO_2));
     mostrar(P_AJ_HORA);
 }
 
@@ -1235,9 +1230,9 @@ static void al_mostrar_fecha()
 static void crear_fecha()
 {
     Pantalla &p = nueva_pantalla(P_AJ_FECHA, P_AJ_HORA);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EDIT, "Hora a mano", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EDIT, TXT(HORA_A_MANO), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
-    static const char *NOMBRE[FE_N] = {"Día", "Mes", "Año", "Hora", "Minutos"};
+    const char *NOMBRE[FE_N] = {TXT(DIA), TXT(MES), TXT(ANO), TXT(HORA), TXT(MINUTOS)};
     for (int i = 0; i < FE_N; i++) {
         lv_obj_t *f = fila_botones(c);
         lv_obj_set_flex_flow(f, LV_FLEX_FLOW_ROW);
@@ -1258,9 +1253,9 @@ static void crear_fecha()
         lv_obj_add_event_cb(mas, fe_cb, LV_EVENT_PRESSED, (void *)(uintptr_t)(i * 2 + 1));
     }
     lv_obj_t *f = fila_botones(c);
-    boton(f, p.grp, LV_SYMBOL_OK "  Poner esta hora", fe_guardar_cb);
+    boton(f, p.grp, TXT(PONER_ESTA_HORA), fe_guardar_cb);
     s_fe_info = parrafo(c, T_NORMAL, C_TEXTO2, "");
-    parrafo(c, T_PEQ, C_TEXTO2, "Hora de la zona elegida. Se pierde al apagar y no vale para los códigos de verificación.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(HORA_DE_LA_ZONA_ELEGIDA_SE));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_fecha;
 }
@@ -1279,26 +1274,27 @@ static void refrescar_tiempo()
         uint32_t min = (millis() - s_tiempo.t_ms) / MIN_MS;
         if (s_tiempo.hora) hora_local_txt(s_tiempo.hora, h, sizeof(h));
         if (s_tiempo.hora)
-            snprintf(t, sizeof(t), "%s °C · %s\nActualizado a las %s (hace %lu min)", c, net_texto_wmo(s_tiempo.codigo), h,
+            snprintf(t, sizeof(t), TXT(C_ACTUALIZADO_A_LAS_HACE_MIN), c, net_texto_wmo(s_tiempo.codigo), h,
                      (unsigned long)min);
-        else snprintf(t, sizeof(t), "%s °C · %s\nActualizado hace %lu min", c, net_texto_wmo(s_tiempo.codigo), (unsigned long)min);
+        else snprintf(t, sizeof(t), TXT(C_ACTUALIZADO_HACE_MIN), c, net_texto_wmo(s_tiempo.codigo), (unsigned long)min);
         IconoTiempo i = net_icono_wmo(s_tiempo.codigo);
         lv_label_set_text(s_ti_ico, i == TIEMPO_SOL ? ICO_SOL : i == TIEMPO_LLUVIA ? ICO_LLUVIA : ICO_SOLNUBE);
         lv_obj_set_style_text_color(s_ti_ico, i == TIEMPO_SOL ? C_AMBAR : i == TIEMPO_LLUVIA ? C_TURQUESA : C_TEXTO, 0);
     } else {
-        snprintf(t, sizeof(t), "Sin datos todavía (%s).", s_tiempo_motivo[0] ? s_tiempo_motivo : "sin actualizar");
+        snprintf(t, sizeof(t), TXT(SIN_DATOS_TODAVIA), s_tiempo_motivo[0] ? s_tiempo_motivo : TXT(SIN_ACTUALIZAR));
         lv_label_set_text(s_ti_ico, ICO_SOLNUBE);
         lv_obj_set_style_text_color(s_ti_ico, C_TEXTO2, 0);
     }
     if (strcmp(lv_label_get_text(s_ti_dato), t) != 0) lv_label_set_text(s_ti_dato, t);
     BaseDatos *bd = ui_bd_datos();
-    char l[96] = "Posición del GPS (redondeada a ~10 km)";
+    char l[96];
+    snprintf(l, sizeof(l), "%s", TXT(POSICION_DEL_GPS_REDONDEADA_A_10));
     if (bd && bd->tiempo_lugar) {
         int i = bd->indice_lugar(bd->tiempo_lugar);
         if (i >= 0) {
             char n[BD_MAX_NOMBRE_UT * 4 + 1];
             saneado(bd->lugares[i].nombre.c(), n, sizeof(n));
-            snprintf(l, sizeof(l), "%s (lugar guardado)", n);
+            snprintf(l, sizeof(l), TXT(LUGAR_GUARDADO), n);
         }
     }
     if (strcmp(lv_label_get_text(s_ti_lugar_sub), l) != 0) poner_sub(s_ti_lugar_sub, l);
@@ -1312,12 +1308,12 @@ static void ti_actualizar_cb(lv_event_t *)
     double la, lo;
     if (!posicion_tiempo(&la, &lo, m, sizeof(m))) {
         char t[160];
-        snprintf(t, sizeof(t), "%s: elige un lugar guardado o espera a que el GPS vea los satélites.", m);
+        snprintf(t, sizeof(t), TXT(ELIGE_UN_LUGAR_GUARDADO_O_ESPERA), m);
         mensaje(s_ti_estado, C_AMBAR, t);
         return;
     }
     if (lanzar(Q_TIEMPO, NETOP_CONECTAR, hora_origen() == HORA_NTP, true, m, sizeof(m)))
-        mensaje(s_ti_estado, C_TEXTO2, "Actualizando: el Wi-Fi se enciende unos segundos…");
+        mensaje(s_ti_estado, C_TEXTO2, TXT(ACTUALIZANDO_EL_WI_FI_SE));
     else mensaje(s_ti_estado, C_AMBAR, m);
 }
 
@@ -1330,7 +1326,7 @@ static void al_mostrar_tiempo()
 static void crear_tiempo()
 {
     Pantalla &p = nueva_pantalla(P_AJ_TIEMPO, P_AJUSTES);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_IMAGE, "Tiempo", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_IMAGE, TXT(TIEMPO), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *f = fila_botones(c);
     lv_obj_set_flex_flow(f, LV_FLEX_FLOW_ROW);
@@ -1343,13 +1339,11 @@ static void crear_tiempo()
     lv_obj_set_style_text_font(s_ti_dato, fuente(T_NORMAL), 0);
     lv_label_set_text(s_ti_dato, "");
     lv_obj_t *k = columna(c);
-    fila(k, p.grp, LV_SYMBOL_GPS, C_AMBAR, "Dónde", "", ti_lugar_cb, nullptr, nullptr, &s_ti_lugar_sub);
-    fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, "Actualizar ahora", "Con una red guardada cercana", ti_actualizar_cb, nullptr);
+    fila(k, p.grp, LV_SYMBOL_GPS, C_AMBAR, TXT(DONDE), "", ti_lugar_cb, nullptr, nullptr, &s_ti_lugar_sub);
+    fila(k, p.grp, LV_SYMBOL_REFRESH, C_TURQUESA, TXT(ACTUALIZAR_AHORA), TXT(CON_UNA_RED_GUARDADA_CERCANA), ti_actualizar_cb, nullptr);
     s_ti_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Datos de Open-Meteo (sin cuenta ni clave), por HTTPS comprobando su certificado. Solo se envían las "
-            "coordenadas redondeadas a 1 decimal (unos 10 km). Al ver el menú principal se actualiza solo si el dato "
-            "tiene más de 30 min y hay una red guardada cerca.");
+            TXT(DATOS_DE_OPEN_METEO_SIN_CUENTA));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_tiempo;
 }
@@ -1376,24 +1370,24 @@ static void al_mostrar_tiempo_lugar()
     lv_obj_clean(s_tl_lista);
     BaseDatos *bd = ui_bd_datos();
     uint32_t actual = bd ? bd->tiempo_lugar : 0;
-    fila(s_tl_lista, nullptr, actual == 0 ? LV_SYMBOL_OK : LV_SYMBOL_GPS, C_VERDE, "Posición del GPS", "Donde estés (redondeada a ~10 km)",
+    fila(s_tl_lista, nullptr, actual == 0 ? LV_SYMBOL_OK : LV_SYMBOL_GPS, C_VERDE, TXT(POSICION_DEL_GPS), TXT(DONDE_ESTES_REDONDEADA_A_10_KM),
          tl_cb, (void *)(uintptr_t)0);
     if (bd) {
         for (const Lugar &x : bd->lugares) {
             char n[BD_MAX_NOMBRE_UT * 4 + 1];
             saneado(x.nombre.c(), n, sizeof(n));
-            fila(s_tl_lista, nullptr, actual == x.id ? LV_SYMBOL_OK : "", C_VERDE, n[0] ? n : "(sin nombre)", nullptr, tl_cb,
+            fila(s_tl_lista, nullptr, actual == x.id ? LV_SYMBOL_OK : "", C_VERDE, n[0] ? n : TXT(SIN_NOMBRE), nullptr, tl_cb,
                  (void *)(uintptr_t)x.id);
         }
     }
-    pintar(s_tl_info, C_TEXTO2, bd && !bd->lugares.empty() ? "" : "Puedes guardar lugares en Utilidades → GPS y lugares.");
+    pintar(s_tl_info, C_TEXTO2, bd && !bd->lugares.empty() ? "" : TXT(PUEDES_GUARDAR_LUGARES_EN));
     grupo_en_orden(pantalla(P_AJ_TIEMPO_LUGAR).grp, nullptr, 0, s_tl_lista, nullptr, 0, s_tl_atras);
 }
 
 static void crear_tiempo_lugar()
 {
     Pantalla &p = nueva_pantalla(P_AJ_TIEMPO_LUGAR, P_AJ_TIEMPO);
-    s_tl_atras = cabecera(p, LV_SYMBOL_GPS, "Tiempo de dónde", C_AMBAR);
+    s_tl_atras = cabecera(p, LV_SYMBOL_GPS, TXT(TIEMPO_DE_DONDE), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     s_tl_lista = columna(c);
     s_tl_info = parrafo(c, T_PEQ, C_TEXTO2, "");
@@ -1436,13 +1430,13 @@ static void texto_opciones_seg()
 {
     const AuthConfig &c = auth_config();
     char t[96];
-    snprintf(t, sizeof(t), "Fallos antes de la pregunta final: %u", c.limite_fallos);
+    snprintf(t, sizeof(t), TXT(FALLOS_ANTES_DE_LA_PREGUNTA), c.limite_fallos);
     lv_label_set_text(s_se_tit[0], t);
-    snprintf(t, sizeof(t), "Respuestas que se pueden fallar en ella: %u", c.intentos_pregunta);
+    snprintf(t, sizeof(t), TXT(RESPUESTAS_QUE_SE_PUEDEN_FALLAR), c.intentos_pregunta);
     lv_label_set_text(s_se_tit[1], t);
-    snprintf(t, sizeof(t), "Espera máxima entre intentos: %u min", c.retraso_max_s / 60);
+    snprintf(t, sizeof(t), TXT(ESPERA_MAXIMA_ENTRE_INTENTOS_MIN), c.retraso_max_s / 60);
     lv_label_set_text(s_se_tit[2], t);
-    snprintf(t, sizeof(t), "Bloqueo automático: %u min sin usarla", c.bloqueo_s / 60);
+    snprintf(t, sizeof(t), TXT(BLOQUEO_AUTOMATICO_MIN_SIN), c.bloqueo_s / 60);
     lv_label_set_text(s_se_tit[3], t);
 }
 
@@ -1464,7 +1458,7 @@ static void se_opcion_cb(lv_event_t *e)
     case 3: c.bloqueo_s = siguiente_opc(AUTH_OPC_BLOQUEO, AUTH_N_OPC_BLOQUEO, c.bloqueo_s); break;
     default: return;
     }
-    if (!auth_set_config(c)) mensaje(s_se_info, C_ROJO, "No se pudo guardar el ajuste (NVS): no ha cambiado.");
+    if (!auth_set_config(c)) mensaje(s_se_info, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_AJUSTE_NVS_2));
     else pintar(s_se_info, C_TEXTO2, "");
     texto_opciones_seg();
 }
@@ -1497,33 +1491,32 @@ static void al_mostrar_seguridad()
 static void crear_seguridad()
 {
     Pantalla &p = nueva_pantalla(P_AJ_SEGURIDAD, P_AJUSTES);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EYE_CLOSE, "Seguridad", C_ROJO);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EYE_CLOSE, TXT(SEGURIDAD), C_ROJO);
     lv_obj_t *c = cuerpo(p, false);
-    parrafo(c, T_PEQ, C_TEXTO2, "Toca una opción para cambiarla (se guarda al momento).");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(TOCA_UNA_OPCION_PARA_CAMBIARLA));
     lv_obj_t *k = columna(c);
-    static const char *SUB[4] = {
-        "Después, una pregunta de seguridad; si se falla, la bóveda se borra",
-        "En esa pregunta final",
-        "Tras cada fallo hay que esperar más (1 s, 2 s, 5 s…), hasta este máximo",
-        "Sin tocar nada, se cierra y vuelve a pedir la contraseña",
+    const char *SUB[4] = {
+        TXT(DESPUES_UNA_PREGUNTA_DE),
+        TXT(EN_ESA_PREGUNTA_FINAL),
+        TXT(TRAS_CADA_FALLO_HAY_QUE_ESPERAR),
+        TXT(SIN_TOCAR_NADA_SE_CIERRA_Y),
     };
     for (int i = 0; i < 4; i++)
         fila(k, p.grp, i == 3 ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_WARNING, C_AMBAR, "", SUB[i], se_opcion_cb,
              (void *)(uintptr_t)i, &s_se_tit[i]);
     s_se_info = parrafo(c, T_NORMAL, C_TEXTO2, "");
-    seccion(c, "Cambios que piden tu contraseña");
+    seccion(c, TXT(CAMBIOS_QUE_PIDEN_TU_CONTRASENA));
     lv_obj_t *k2 = columna(c);
-    fila(k2, p.grp, LV_SYMBOL_EDIT, C_TURQUESA, "Cambiar la contraseña maestra", "Y el código de coacción (o quitarlo)", se_accion_cb,
+    fila(k2, p.grp, LV_SYMBOL_EDIT, C_TURQUESA, TXT(CAMBIAR_LA_CONTRASENA_MAESTRA), TXT(Y_EL_CODIGO_DE_COACCION_O), se_accion_cb,
          (void *)(uintptr_t)AS_CONTRASENA);
-    fila(k2, p.grp, LV_SYMBOL_LIST, C_TURQUESA, "Preguntas de seguridad", "De 1 a 3, con sus respuestas", se_accion_cb,
+    fila(k2, p.grp, LV_SYMBOL_LIST, C_TURQUESA, TXT(PREGUNTAS_DE_SEGURIDAD), TXT(DE_1_A_3_CON_SUS_RESPUESTAS), se_accion_cb,
          (void *)(uintptr_t)AS_PREGUNTAS);
-    fila(k2, p.grp, LV_SYMBOL_WARNING, C_AMBAR, "Código de coacción", "Ponerlo, cambiarlo o quitarlo", se_accion_cb,
+    fila(k2, p.grp, LV_SYMBOL_WARNING, C_AMBAR, TXT(CODIGO_DE_COACCION), TXT(PONERLO_CAMBIARLO_O_QUITARLO), se_accion_cb,
          (void *)(uintptr_t)AS_COACCION);
-    fila(k2, p.grp, LV_SYMBOL_REFRESH, C_VIOLETA, "Código de recuperación nuevo", "El de papel; el anterior deja de valer",
+    fila(k2, p.grp, LV_SYMBOL_REFRESH, C_VIOLETA, TXT(CODIGO_DE_RECUPERACION_NUEVO), TXT(EL_DE_PAPEL_EL_ANTERIOR_DEJA_DE),
          se_accion_cb, (void *)(uintptr_t)AS_CODIGO);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Antes de estos cambios se vuelve a pedir la contraseña actual: cuenta como intento (si se falla muchas "
-            "veces, la bóveda se bloquea y sale la pregunta de seguridad).");
+            TXT(ANTES_DE_ESTOS_CAMBIOS_SE_VUELVE));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_seguridad;
 }
@@ -1532,11 +1525,11 @@ static void crear_seguridad()
 static const char *nombre_accion(AccionSeg a)
 {
     switch (a) {
-    case AS_CONTRASENA: return "cambiar la contraseña";
-    case AS_PREGUNTAS: return "cambiar las preguntas";
-    case AS_COACCION: return "cambiar el código de coacción";
-    case AS_CODIGO: return "crear un código de recuperación nuevo";
-    default: return "seguir";
+    case AS_CONTRASENA: return TXT(CAMBIAR_LA_CONTRASENA_2);
+    case AS_PREGUNTAS: return TXT(CAMBIAR_LAS_PREGUNTAS);
+    case AS_COACCION: return TXT(CAMBIAR_EL_CODIGO_DE_COACCION);
+    case AS_CODIGO: return TXT(CREAR_UN_CODIGO_DE_RECUPERACION);
+    default: return TXT(SEGUIR);
     }
 }
 
@@ -1549,7 +1542,7 @@ static void co_ocupado(bool si)
 static void duracion_txt(uint32_t ms, char *b, size_t n)
 {
     uint32_t s = (ms + 999) / 1000;
-    if (s >= 60) snprintf(b, n, "%lu min %02lu s", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    if (s >= 60) snprintf(b, n, NO_T("%lu min %02lu s"), (unsigned long)(s / 60), (unsigned long)(s % 60));
     else snprintf(b, n, "%lu s", (unsigned long)s);
 }
 
@@ -1559,29 +1552,29 @@ static void co_enviar()
     if ((int32_t)(s_espera_hasta - millis()) > 0) return;
     const char *t = txt(s_co_campo);
     if (!t[0]) {
-        mensaje(s_co_estado, C_AMBAR, "Escribe tu contraseña actual.");
+        mensaje(s_co_estado, C_AMBAR, TXT(ESCRIBE_TU_CONTRASENA_ACTUAL));
         return;
     }
     if (strlen(t) >= AUTH_TXT_MAX) {
-        mensaje(s_co_estado, C_ROJO, "Demasiado larga.");
+        mensaje(s_co_estado, C_ROJO, TXT(DEMASIADO_LARGA));
         return;
     }
     if (!s_tc) s_tc = (TrabajoComprobar *)mem_reservar(sizeof(TrabajoComprobar));
     if (!s_tc) {
-        mensaje(s_co_estado, C_ROJO, "Sin memoria.");
+        mensaje(s_co_estado, C_ROJO, TXT(SIN_MEMORIA_2));
         return;
     }
     // 5.2: el intento se cuenta y se guarda en la NVS ANTES de comprobarlo.
     if (!auth_contar_intento()) {
-        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (Configuración)", err_ultimo());
-        mensaje(s_co_estado, C_ROJO, "No se pudo guardar el contador de intentos (NVS): no se comprueba nada.");
+        registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_5), err_ultimo());
+        mensaje(s_co_estado, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_3));
         return;
     }
     snprintf(s_tc->entrada, sizeof(s_tc->entrada), "%s", t);
     s_tc->ok = false;
     borrar_campo(s_co_campo);
     co_ocupado(true);
-    pintar(s_co_estado, C_TEXTO2, "Comprobando…");
+    pintar(s_co_estado, C_TEXTO2, TXT(COMPROBANDO));
     s_ps_pedido = PS_COMPROBAR;
 }
 
@@ -1613,12 +1606,12 @@ static void comprobado(bool ok)
     }
     if (auth_limite_superado()) {
         // 5.4: se cierra la sesión y, al bloquearse, sale la pregunta de seguridad.
-        ui_auth_bloquear("Demasiados fallos: contesta la pregunta de seguridad.");
+        ui_auth_bloquear(TXT(DEMASIADOS_FALLOS_CONTESTA_LA));
         return;
     }
     s_espera_hasta = millis() + auth_retraso_ms(auth_contadores().fallos);
     char t[128];
-    snprintf(t, sizeof(t), "Contraseña incorrecta (fallos: %u de %u).", (unsigned)auth_contadores().fallos,
+    snprintf(t, sizeof(t), TXT(CONTRASENA_INCORRECTA_FALLOS_DE), (unsigned)auth_contadores().fallos,
              (unsigned)auth_config().limite_fallos);
     mensaje(s_co_estado, C_ROJO, t);
     lv_group_focus_obj(s_co_campo);
@@ -1627,7 +1620,7 @@ static void comprobado(bool ok)
 static void al_mostrar_comprobar()
 {
     char t[128];
-    snprintf(t, sizeof(t), "Para %s, escribe tu contraseña maestra actual.", nombre_accion(s_accion));
+    snprintf(t, sizeof(t), TXT(PARA_ESCRIBE_TU_CONTRASENA), nombre_accion(s_accion));
     lv_label_set_text(s_co_tit, t);
     if (s_ps_marcha == PS_NADA && s_ps_pedido == PS_NADA) {
         co_ocupado(false);
@@ -1641,16 +1634,16 @@ static void al_ocultar_comprobar() { borrar_campo(s_co_campo); }
 static void crear_comprobar()
 {
     Pantalla &p = nueva_pantalla(P_AJ_COMPROBAR, P_AJ_SEGURIDAD);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EYE_CLOSE, "Tu contraseña", C_ROJO);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EYE_CLOSE, TXT(TU_CONTRASENA), C_ROJO);
     lv_obj_t *c = cuerpo(p, true);
     s_co_tit = parrafo(c, T_NORMAL, C_TEXTO, "");
-    s_co_campo = crear_campo(c, p.grp, true, "Contraseña actual", AUTH_MAX_CONTRASENA);
+    s_co_campo = crear_campo(c, p.grp, true, TXT(CONTRASENA_ACTUAL), AUTH_MAX_CONTRASENA);
     lv_obj_add_event_cb(s_co_campo, co_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_t *f = fila_botones(c);
-    s_co_btn = boton(f, p.grp, LV_SYMBOL_RIGHT "  Continuar", co_btn_cb);
+    s_co_btn = boton(f, p.grp, TXT(CONTINUAR), co_btn_cb);
     s_co_gira = ruedecita(f);
     s_co_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
-    parrafo(c, T_PEQ, C_TEXTO2, "Cuenta como un intento, igual que al entrar. Tarda unos segundos a propósito.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(CUENTA_COMO_UN_INTENTO_IGUAL_QUE));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_comprobar;
     p.al_ocultar = al_ocultar_comprobar;
@@ -1662,13 +1655,13 @@ static lv_obj_t *s_ac_estado_actual = nullptr, *s_ac_btn_actual = nullptr, *s_ac
 static TrabajoActualizar *nuevo_actualizar(lv_obj_t *estado)
 {
     if (!s_permiso || !auth_dek()) {
-        mensaje(estado, C_ROJO, "Vuelve a Seguridad y empieza otra vez (hay que escribir antes la contraseña actual).");
+        mensaje(estado, C_ROJO, TXT(VUELVE_A_SEGURIDAD_Y_EMPIEZA));
         return nullptr;
     }
     if (s_ps_pedido != PS_NADA || s_ps_marcha != PS_NADA) return nullptr;
     if (!s_ta) s_ta = (TrabajoActualizar *)mem_reservar(sizeof(TrabajoActualizar));
     if (!s_ta) {
-        mensaje(estado, C_ROJO, "Sin memoria.");
+        mensaje(estado, C_ROJO, TXT(SIN_MEMORIA_2));
         return nullptr;
     }
     auth_actualizar_borrar(s_ta);
@@ -1695,9 +1688,9 @@ static void actualizado()
     bool es_clave = s_ta && s_ta->coaccion_es_clave;
     if (s_ta) auth_actualizar_borrar(s_ta);
     if (ok) {
-        static const char *HECHO[] = {"", "Contraseña cambiada. La próxima vez, entra con la nueva.",
-                                      "Preguntas de seguridad guardadas.", "Código de coacción guardado.",
-                                      "Código de recuperación nuevo guardado: el anterior ya no vale."};
+        const char *HECHO[] = {"", TXT(CONTRASENA_CAMBIADA_LA_PROXIMA),
+                                      TXT(PREGUNTAS_DE_SEGURIDAD_GUARDADAS), TXT(CODIGO_DE_COACCION_GUARDADO),
+                                      TXT(CODIGO_DE_RECUPERACION_NUEVO_2)};
         if (s_accion == AS_PREGUNTAS) auth_reiniciar_contadores();   // la pregunta del control se volverá a elegir
         snprintf(s_seg_msg, sizeof(s_seg_msg), "%s", HECHO[s_accion <= AS_CODIGO ? s_accion : 0]);
         s_seg_color = C_VERDE;
@@ -1708,19 +1701,19 @@ static void actualizado()
         return;
     }
     if (es_clave) {
-        mensaje(s_ac_estado_actual, C_ROJO, "Ese código de coacción abre la bóveda: es tu contraseña. Pon otro distinto.");
+        mensaje(s_ac_estado_actual, C_ROJO, TXT(ESE_CODIGO_DE_COACCION_ABRE_LA));
         return;
     }
-    registro_error_grave("No se pudo guardar la cabecera de claves (Configuración, Seguridad)", s_ps_err);
-    mensaje(s_ac_estado_actual, C_ROJO, "No se pudo guardar en la microSD. Revisa la tarjeta y vuelve a intentarlo.");
+    registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_LA_CABECERA), s_ps_err);
+    mensaje(s_ac_estado_actual, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_6));
 }
 
 static const char *error_clave(ErrorClave e)
 {
     switch (e) {
-    case CLAVE_CORTA: return "tiene que tener al menos 12 caracteres.";
-    case CLAVE_LARGA: return "es demasiado larga (64 caracteres como mucho).";
-    case CLAVE_NO_COINCIDEN: return "las dos no coinciden: vuelve a escribirlas.";
+    case CLAVE_CORTA: return TXT(TIENE_QUE_TENER_AL_MENOS_12_2);
+    case CLAVE_LARGA: return TXT(ES_DEMASIADO_LARGA_64_CARACTERES_2);
+    case CLAVE_NO_COINCIDEN: return TXT(LAS_DOS_NO_COINCIDEN_VUELVE_A_2);
     default: return "";
     }
 }
@@ -1734,7 +1727,7 @@ static void cn_enviar()
     char t[160];
     ErrorClave e = auth_validar_nueva(a, b);
     if (e != CLAVE_VALIDA) {
-        snprintf(t, sizeof(t), "Contraseña nueva: %s", error_clave(e));
+        snprintf(t, sizeof(t), TXT(CONTRASENA_NUEVA_2), error_clave(e));
         mensaje(s_cn_estado, C_ROJO, t);
         return;
     }
@@ -1742,12 +1735,12 @@ static void cn_enviar()
     if (hay) {
         e = auth_validar_nueva(c, d);
         if (e != CLAVE_VALIDA) {
-            snprintf(t, sizeof(t), "Código de coacción: %s", error_clave(e));
+            snprintf(t, sizeof(t), TXT(CODIGO_DE_COACCION_2), error_clave(e));
             mensaje(s_cn_estado, C_ROJO, t);
             return;
         }
         if (strcmp(a, c) == 0) {
-            mensaje(s_cn_estado, C_ROJO, "El código de coacción no puede ser la contraseña.");
+            mensaje(s_cn_estado, C_ROJO, TXT(EL_CODIGO_DE_COACCION_NO_PUEDE_2));
             return;
         }
     }
@@ -1758,7 +1751,7 @@ static void cn_enviar()
     snprintf(u->contrasena, sizeof(u->contrasena), "%s", a);
     snprintf(u->coaccion, sizeof(u->coaccion), "%s", hay ? c : "");
     for (lv_obj_t *x : s_cn_campo) borrar_campo(x);
-    lanzar_actualizar(s_cn_estado, s_cn_btn, s_cn_gira, "Guardando la contraseña nueva… (unos segundos)");
+    lanzar_actualizar(s_cn_estado, s_cn_btn, s_cn_gira, TXT(GUARDANDO_LA_CONTRASENA_NUEVA_2));
 }
 
 static void cn_btn_cb(lv_event_t *) { cn_enviar(); }
@@ -1788,19 +1781,18 @@ static void al_ocultar_cn()
 static void crear_contrasena()
 {
     Pantalla &p = nueva_pantalla(P_AJ_CONTRASENA, P_AJ_SEGURIDAD);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EDIT, "Contraseña nueva", C_TURQUESA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_EDIT, TXT(CONTRASENA_NUEVA), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
-    parrafo(c, T_PEQ, C_TEXTO2, "Mínimo 12 caracteres; lo más fácil de recordar: 4 o 5 palabras al azar. Tus datos no se tocan.");
-    s_cn_campo[0] = crear_campo(c, p.grp, true, "Contraseña nueva", AUTH_MAX_CONTRASENA);
-    s_cn_campo[1] = crear_campo(c, p.grp, true, "Repítela", AUTH_MAX_CONTRASENA);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(MINIMO_12_CARACTERES_LO_MAS_2));
+    s_cn_campo[0] = crear_campo(c, p.grp, true, TXT(CONTRASENA_NUEVA), AUTH_MAX_CONTRASENA);
+    s_cn_campo[1] = crear_campo(c, p.grp, true, TXT(REPITELA), AUTH_MAX_CONTRASENA);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Código de coacción: al cambiar la contraseña hay que volver a ponerlo (puede ser el mismo). Déjalo en "
-            "blanco para no tener ninguno.");
-    s_cn_campo[2] = crear_campo(c, p.grp, true, "Código de coacción (opcional)", AUTH_MAX_CONTRASENA);
-    s_cn_campo[3] = crear_campo(c, p.grp, true, "Repítelo", AUTH_MAX_CONTRASENA);
+            TXT(CODIGO_DE_COACCION_AL_CAMBIAR_LA_2));
+    s_cn_campo[2] = crear_campo(c, p.grp, true, TXT(CODIGO_DE_COACCION_OPCIONAL), AUTH_MAX_CONTRASENA);
+    s_cn_campo[3] = crear_campo(c, p.grp, true, TXT(REPITELO), AUTH_MAX_CONTRASENA);
     for (lv_obj_t *x : s_cn_campo) lv_obj_add_event_cb(x, cn_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_t *f = fila_botones(c);
-    s_cn_btn = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar", cn_btn_cb);
+    s_cn_btn = boton(f, p.grp, TXT(GUARDAR), cn_btn_cb);
     s_cn_gira = ruedecita(f);
     s_cn_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
@@ -1814,7 +1806,7 @@ static bool s_pr_minusculas = false;
 
 static void pr_texto_min()
 {
-    texto_boton(s_pr_min, s_pr_minusculas ? "Mayúsculas: dan igual" : "Mayúsculas: cuentan");
+    texto_boton(s_pr_min, s_pr_minusculas ? TXT(MAYUSCULAS_DAN_IGUAL) : TXT(MAYUSCULAS_CUENTAN));
 }
 
 static void pr_min_cb(lv_event_t *)
@@ -1843,16 +1835,16 @@ static void pr_enviar()
         bool hay_q = !solo_espacios(q), hay_r = !solo_espacios(r);
         const char *falta = nullptr;
         if (!hay_q && !hay_r) {
-            if (i == 0) falta = "La pregunta 1 es obligatoria (con su respuesta).";
+            if (i == 0) falta = TXT(LA_PREGUNTA_1_ES_OBLIGATORIA_CON);
             else continue;
         } else if (!hay_q || !hay_r) {
-            snprintf(t, sizeof(t), "Pregunta %u: falta %s.", i + 1, hay_q ? "la respuesta" : "la pregunta");
+            snprintf(t, sizeof(t), TXT(PREGUNTA_FALTA), i + 1, hay_q ? TXT(LA_RESPUESTA) : TXT(LA_PREGUNTA));
             falta = t;
         } else if (!auth_normalizar_respuesta(q, false, d.texto[d.num], CAB_TXT_PREGUNTA)) {
-            snprintf(t, sizeof(t), "La pregunta %u es demasiado larga.", i + 1);
+            snprintf(t, sizeof(t), TXT(LA_PREGUNTA_ES_DEMASIADO_LARGA), i + 1);
             falta = t;
         } else if (!auth_normalizar_respuesta(r, d.minusculas, d.respuesta[d.num], AUTH_RESP_MAX)) {
-            snprintf(t, sizeof(t), "La respuesta %u es demasiado larga.", i + 1);
+            snprintf(t, sizeof(t), TXT(LA_RESPUESTA_ES_DEMASIADO_LARGA), i + 1);
             falta = t;
         }
         if (falta) {
@@ -1864,7 +1856,7 @@ static void pr_enviar()
     }
     u->con_preguntas = true;
     for (int i = 1; i < 6; i += 2) borrar_campo(s_pr_campo[i]);   // las respuestas fuera de los campos
-    lanzar_actualizar(s_pr_estado, s_pr_btn, s_pr_gira, "Guardando las preguntas… (unos segundos por pregunta)");
+    lanzar_actualizar(s_pr_estado, s_pr_btn, s_pr_gira, TXT(GUARDANDO_LAS_PREGUNTAS_UNOS));
 }
 
 static void pr_btn_cb(lv_event_t *) { pr_enviar(); }
@@ -1904,23 +1896,22 @@ static void al_ocultar_pr()
 static void crear_preguntas()
 {
     Pantalla &p = nueva_pantalla(P_AJ_PREGUNTAS, P_AJ_SEGURIDAD);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_LIST, "Preguntas de seguridad", C_TURQUESA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_LIST, TXT(PREGUNTAS_DE_SEGURIDAD), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "No abren la bóveda: sirven para comprobar que eres tú si fallas muchas veces o si la microSD pasa a otro "
-            "T-Deck. Escribe otra vez las respuestas (no se guardan, solo su huella). La 1.ª es obligatoria. Las tildes cuentan.");
-    static const char *NUM[3] = {"Pregunta 1 (obligatoria)", "Pregunta 2 (opcional)", "Pregunta 3 (opcional)"};
+            TXT(NO_ABREN_LA_BOVEDA_SIRVEN_PARA_2));
+    const char *NUM[3] = {TXT(PREGUNTA_1_OBLIGATORIA), TXT(PREGUNTA_2_OPCIONAL), TXT(PREGUNTA_3_OPCIONAL)};
     for (int i = 0; i < 3; i++) {
         parrafo(c, T_NORMAL, C_TURQUESA, NUM[i]);
-        s_pr_campo[2 * i] = crear_campo(c, p.grp, false, "Pregunta", AUTH_MAX_PREGUNTA);
-        s_pr_campo[2 * i + 1] = crear_campo(c, p.grp, false, "Respuesta", AUTH_MAX_RESPUESTA);
+        s_pr_campo[2 * i] = crear_campo(c, p.grp, false, TXT(PREGUNTA), AUTH_MAX_PREGUNTA);
+        s_pr_campo[2 * i + 1] = crear_campo(c, p.grp, false, TXT(RESPUESTA), AUTH_MAX_RESPUESTA);
     }
     for (lv_obj_t *x : s_pr_campo) lv_obj_add_event_cb(x, pr_listo_cb, LV_EVENT_READY, nullptr);
-    parrafo(c, T_PEQ, C_TEXTO2, "En las respuestas, ¿«León» y «león» valen igual? Toca el botón para cambiarlo.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(EN_LAS_RESPUESTAS_LEON_Y_LEON));
     lv_obj_t *fm = fila_botones(c);
     s_pr_min = boton(fm, p.grp, "", pr_min_cb);
     lv_obj_t *f = fila_botones(c);
-    s_pr_btn = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar", pr_btn_cb);
+    s_pr_btn = boton(f, p.grp, TXT(GUARDAR), pr_btn_cb);
     s_pr_gira = ruedecita(f);
     s_pr_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
@@ -1938,7 +1929,7 @@ static void cc_enviar(bool quitar)
         ErrorClave e = auth_validar_nueva(a, b);
         if (e != CLAVE_VALIDA) {
             char t[160];
-            snprintf(t, sizeof(t), "Código de coacción: %s", error_clave(e));
+            snprintf(t, sizeof(t), TXT(CODIGO_DE_COACCION_2), error_clave(e));
             mensaje(s_cc_estado, C_ROJO, t);
             return;
         }
@@ -1948,7 +1939,7 @@ static void cc_enviar(bool quitar)
     u->con_coaccion = true;
     snprintf(u->coaccion, sizeof(u->coaccion), "%s", quitar ? "" : a);
     for (lv_obj_t *x : s_cc_campo) borrar_campo(x);
-    lanzar_actualizar(s_cc_estado, quitar ? s_cc_quitar : s_cc_btn, s_cc_gira, quitar ? "Quitando…" : "Guardando… (unos segundos)");
+    lanzar_actualizar(s_cc_estado, quitar ? s_cc_quitar : s_cc_btn, s_cc_gira, quitar ? TXT(QUITANDO) : TXT(GUARDANDO_UNOS_SEGUNDOS));
 }
 
 static void cc_btn_cb(lv_event_t *) { cc_enviar(false); }
@@ -1974,18 +1965,16 @@ static void al_ocultar_cc()
 static void crear_coaccion()
 {
     Pantalla &p = nueva_pantalla(P_AJ_COACCION, P_AJ_SEGURIDAD);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WARNING, "Código de coacción", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WARNING, TXT(CODIGO_DE_COACCION), C_AMBAR);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Si alguien te obliga a abrir la bóveda, escribe este código en lugar de tu contraseña: se borra todo sin "
-            "avisar y aparece una bóveda vacía. Mínimo 12 caracteres y distinto de la contraseña. Por seguridad, aquí "
-            "no se dice si ya tienes uno.");
-    s_cc_campo[0] = crear_campo(c, p.grp, true, "Código de coacción", AUTH_MAX_CONTRASENA);
-    s_cc_campo[1] = crear_campo(c, p.grp, true, "Repítelo", AUTH_MAX_CONTRASENA);
+            TXT(SI_ALGUIEN_TE_OBLIGA_A_ABRIR_LA));
+    s_cc_campo[0] = crear_campo(c, p.grp, true, TXT(CODIGO_DE_COACCION), AUTH_MAX_CONTRASENA);
+    s_cc_campo[1] = crear_campo(c, p.grp, true, TXT(REPITELO), AUTH_MAX_CONTRASENA);
     for (lv_obj_t *x : s_cc_campo) lv_obj_add_event_cb(x, cc_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_t *f = fila_botones(c);
-    s_cc_btn = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar", cc_btn_cb);
-    s_cc_quitar = boton(f, p.grp, LV_SYMBOL_TRASH "  Quitar el código", cc_quitar_cb);
+    s_cc_btn = boton(f, p.grp, TXT(GUARDAR), cc_btn_cb);
+    s_cc_quitar = boton(f, p.grp, TXT(QUITAR_EL_CODIGO), cc_quitar_cb);
     s_cc_gira = ruedecita(f);
     s_cc_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
@@ -2012,7 +2001,7 @@ static void al_mostrar_codigo()
 {
     if (!s_permiso) {
         lv_label_set_text(s_cg_lbl, "");
-        pintar(s_cg_info, C_ROJO, "Vuelve a Seguridad y empieza otra vez.");
+        pintar(s_cg_info, C_ROJO, TXT(VUELVE_A_SEGURIDAD_Y_EMPIEZA_2));
         activo(s_cg_btn, false);
         return;
     }
@@ -2020,8 +2009,8 @@ static void al_mostrar_codigo()
         cripto_borrar(s_codigo, sizeof(s_codigo));
         lv_label_set_text(s_cg_lbl, "");
         pintar(s_cg_info, C_ROJO,
-               cripto_wifi_encendido() ? "El Wi-Fi está encendido unos segundos: vuelve atrás e inténtalo enseguida."
-                                       : "No se pudo generar el código (generador aleatorio). Inténtalo otra vez.");
+               cripto_wifi_encendido() ? TXT(EL_WI_FI_ESTA_ENCENDIDO_UNOS)
+                                       : TXT(NO_SE_PUDO_GENERAR_EL_CODIGO));
         activo(s_cg_btn, false);
         return;
     }
@@ -2030,7 +2019,7 @@ static void al_mostrar_codigo()
     snprintf(t, sizeof(t), "%.11s\n%.11s\n%.5s", s_codigo, s_codigo + 12, s_codigo + 24);
     lv_label_set_text(s_cg_lbl, t);
     cripto_borrar(t, sizeof(t));
-    pintar(s_cg_info, C_AMBAR, "Apúntalo AHORA en papel. Hasta que lo compruebes y lo guardes, sigue valiendo el anterior.");
+    pintar(s_cg_info, C_AMBAR, TXT(APUNTALO_AHORA_EN_PAPEL_HASTA));
     activo(s_cg_btn, true);
     lv_group_focus_obj(s_cg_btn);
 }
@@ -2045,11 +2034,10 @@ static void cg_btn_cb(lv_event_t *)
 static void crear_codigo()
 {
     Pantalla &p = nueva_pantalla(P_AJ_CODIGO, P_AJ_SEGURIDAD);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_REFRESH, "Código de recuperación", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_REFRESH, TXT(CODIGO_DE_RECUPERACION), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Tu código de recuperación NUEVO. Es la única forma de entrar si olvidas la contraseña. No se volverá a "
-            "enseñar.");
+            TXT(TU_CODIGO_DE_RECUPERACION_NUEVO));
     s_cg_lbl = lv_label_create(c);
     lv_obj_set_style_text_font(s_cg_lbl, &font_es_22, 0);
     lv_obj_set_style_text_color(s_cg_lbl, C_TEXTO, 0);
@@ -2059,7 +2047,7 @@ static void crear_codigo()
     lv_label_set_text(s_cg_lbl, "");
     s_cg_info = parrafo(c, T_NORMAL, C_AMBAR, "");
     lv_obj_t *f = fila_botones(c);
-    s_cg_btn = boton(f, p.grp, LV_SYMBOL_OK "  Ya lo he apuntado", cg_btn_cb);
+    s_cg_btn = boton(f, p.grp, TXT(YA_LO_HE_APUNTADO), cg_btn_cb);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_codigo;
 }
@@ -2072,7 +2060,7 @@ static void ck_enviar()
     cripto_borrar(a, sizeof(a));
     cripto_borrar(b, sizeof(b));
     if (!igual) {
-        mensaje(s_ck_estado, C_ROJO, "No coincide. Vuelve atrás para verlo otra vez.");
+        mensaje(s_ck_estado, C_ROJO, TXT(NO_COINCIDE_VUELVE_ATRAS_PARA));
         return;
     }
     TrabajoActualizar *u = nuevo_actualizar(s_ck_estado);
@@ -2080,7 +2068,7 @@ static void ck_enviar()
     u->con_codigo = true;
     snprintf(u->codigo, sizeof(u->codigo), "%s", s_codigo);
     borrar_campo(s_ck_campo);
-    lanzar_actualizar(s_ck_estado, s_ck_btn, s_ck_gira, "Guardando el código nuevo… (unos segundos)");
+    lanzar_actualizar(s_ck_estado, s_ck_btn, s_ck_gira, TXT(GUARDANDO_EL_CODIGO_NUEVO_UNOS));
 }
 
 static void ck_btn_cb(lv_event_t *) { ck_enviar(); }
@@ -2092,14 +2080,14 @@ static void al_ocultar_ck() { borrar_campo(s_ck_campo); }
 static void crear_codigo_ok()
 {
     Pantalla &p = nueva_pantalla(P_AJ_CODIGO_OK, P_AJ_CODIGO);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_REFRESH, "Comprobar el código", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_REFRESH, TXT(COMPROBAR_EL_CODIGO), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Escribe el código que acabas de apuntar (sin guiones vale; mayúsculas o minúsculas, da igual). Atrás = verlo otra vez.");
-    s_ck_campo = crear_campo(c, p.grp, false, "Código de recuperación", AUTH_CODIGO_MAX);
+            TXT(ESCRIBE_EL_CODIGO_QUE_ACABAS_DE));
+    s_ck_campo = crear_campo(c, p.grp, false, TXT(CODIGO_DE_RECUPERACION), AUTH_CODIGO_MAX);
     lv_obj_add_event_cb(s_ck_campo, ck_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_t *f = fila_botones(c);
-    s_ck_btn = boton(f, p.grp, LV_SYMBOL_SAVE "  Comprobar y guardar", ck_btn_cb);
+    s_ck_btn = boton(f, p.grp, TXT(COMPROBAR_Y_GUARDAR), ck_btn_cb);
     s_ck_gira = ruedecita(f);
     s_ck_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
@@ -2145,7 +2133,7 @@ void ui_ajustes_cerrar()
     s_ps_pedido = PS_NADA;
     if (s_ps_marcha == PS_NADA) soltar_trabajos();
     s_tiempo = DatoTiempo();   // (dice dónde estabas, más o menos)
-    snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), "Sin datos");
+    snprintf(s_tiempo_motivo, sizeof(s_tiempo_motivo), TXT(SIN_DATOS));
     s_hubo_intento = false;
     s_net_msg[0] = 0;
     s_bu_n = 0;
@@ -2240,7 +2228,7 @@ void ui_ajustes_loop()
             if (quedan > 0) {
                 char d[24], t[96];
                 duracion_txt((uint32_t)quedan, d, sizeof(d));
-                snprintf(t, sizeof(t), "Espera %s para volver a intentarlo.", d);
+                snprintf(t, sizeof(t), TXT(ESPERA_PARA_VOLVER_A_INTENTARLO_2), d);
                 pintar(s_co_estado, C_AMBAR, t);
                 activo(s_co_btn, false);
             } else if (lv_obj_has_state(s_co_btn, LV_STATE_DISABLED)) {

@@ -7,6 +7,7 @@
 #include <time.h>
 #include "board.h"
 #include "gps.h"
+#include "textos.h"
 
 #define SerialGPS Serial1
 
@@ -46,7 +47,7 @@ void gps_iniciar()
 
 void hora_set_zona(const char *tz_posix)
 {
-    setenv("TZ", tz_posix, 1);
+    setenv(NO_T("TZ"), tz_posix, 1);
     tzset();
 }
 

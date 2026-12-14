@@ -3,10 +3,13 @@
 //  - las tablas de las dos distribuciones: qué se puede escribir, qué es dudoso, y que nunca sale Intro ni Tab;
 //  - el plan (el Tab solo entre los dos textos), la «~» en español, la cuenta atrás, el Bloq Mayús, cancelar,
 //    quitar el cable, la velocidad, y que lo ya escrito se borra de la RAM;
-//  - el generador «Fácil de recordar» y su lista de palabras (2048, todas en el diccionario de la Pi).
+//  - el ritmo natural (V4): cada pausa entre teclas, de la normal al doble, que cambian y que no va mucho más lento;
+//  - el generador «Fácil de recordar» y las listas de palabras: la española (2048, todas en el diccionario de la Pi)
+//    y la inglesa (la de BIP-0039 tal cual, comprobada con el SHA-256 del archivo y con el diccionario inglés).
 // Además deja en un archivo (el primer argumento) los informes USB de muchos textos: pruebas/oraculo_teclado_usb.py
 // los «teclea» en la distribución de verdad de la Pi (xkbcommon) y en modelos de Windows y de Android, y comprueba
 // qué sale en cada uno. Solo textos FALSOS. Uso: ./pruebas/prueba_teclado_usb.sh
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -17,12 +20,19 @@
 #include <sys/random.h>
 #include <vector>
 #include "../src/crypto.h"
+#include "../src/idioma.h"
 #include "../src/teclado_usb.h"
 #include "../src/utf8.h"
 #include "../src/utilidades.h"
 
+static bool g_trng_falla = false;   // para probar el ritmo natural cuando el TRNG no responde
+
 bool trng_llenar(void *buf, size_t n)
 {
+    if (g_trng_falla) {
+        memset(buf, 0, n);
+        return false;
+    }
     uint8_t *p = (uint8_t *)buf;
     size_t hecho = 0;
     while (hecho < n) {
@@ -48,6 +58,10 @@ void comprobar(bool ok, const char *nombre, const std::string &detalle = "")
     s_total++;
     if (!ok) s_fallos++;
     printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", nombre, detalle.empty() ? "" : " — ", detalle.c_str());
+}
+void comprobar(bool ok, const std::string &nombre, const std::string &detalle = "")
+{
+    comprobar(ok, nombre.c_str(), detalle);
 }
 
 std::string cod(uint32_t cp)
@@ -152,6 +166,7 @@ struct Ordenador {
     bool hace_caso_bloq = true;  // false: su luz no cambia aunque se pulse Bloq Mayús
     uint32_t t = 0;              // su reloj (ms)
     std::vector<TeclaUsb> inf;   // los informes que le han llegado
+    std::vector<uint32_t> t_inf; // y cuándo (su reloj)
     int fallar_en = -1;          // en el informe nº N deja de recogerlos (-1: nunca)
     int desconectar_tras = -1;   // tras N informes se quita el cable (-1: nunca)
     int envios_sin_cable = 0;    // intentos de enviar con el cable quitado
@@ -170,6 +185,7 @@ bool o_enviar(void *c, uint8_t mod, uint8_t tecla)
     if (tecla == HIDT_BLOQ && o.ultima != HIDT_BLOQ && o.hace_caso_bloq && o.led >= 0) o.led = (int8_t)(o.led ^ 1);
     o.ultima = tecla;
     o.inf.push_back({mod, tecla});
+    o.t_inf.push_back(o.t);
     o.t += 1;   // (cada informe tarda en salir)
     if (o.desconectar_tras >= 0 && (int)o.inf.size() >= o.desconectar_tras) o.conectado = false;
     return true;
@@ -182,12 +198,14 @@ SalidaUsb salida(Ordenador &o) { return SalidaUsb{&o, o_conectado, o_enviar, o_b
 
 // Escribe 'a' (y, con 'tab', Tab + 'b') en el ordenador de mentira hasta que acabe. 'antes' se llama en cada vuelta
 // (para cancelar o mirar a mitad). Devuelve el estado final (ESC_PARADO si no llega a empezar).
+static bool g_natural = false;   // escribir() empieza con el ritmo natural (solo en las pruebas del ritmo)
+
 template <typename F>
 EstadoEsc escribir(Ordenador &o, EscritorUsb &e, const char *a, const char *b, bool tab, DistUsb d, VelUsb v, F antes)
 {
     PlanUsb p;
     if (!tu_planear(p, a, b, tab, d)) return ESC_PARADO;
-    if (!tu_empezar(e, p, v, o.t)) return ESC_PARADO;
+    if (!tu_empezar(e, p, v, g_natural, o.t)) return ESC_PARADO;
     SalidaUsb s = salida(o);
     for (int vueltas = 0; tu_activo(e) && vueltas < 200000; vueltas++) {
         if (!antes(e, s)) break;
@@ -355,7 +373,7 @@ void plan()
     comprobar(i.imposibles == 1, "La ñ en inglés: el plan dice que no se puede");
     tu_planear(p, "Contraseña", nullptr, false, DIST_US);
     EscritorUsb e;
-    bool no_empieza = !tu_empezar(e, p, VEL_NORMAL, 0) && !p.teclas && e.estado == ESC_PARADO;
+    bool no_empieza = !tu_empezar(e, p, VEL_NORMAL, false, 0) && !p.teclas && e.estado == ESC_PARADO;
     comprobar(no_empieza, "Con algo imposible no empieza a escribir nada (y suelta el plan)");
     plan_de("a~b^c`d´e¨f", nullptr, false, DIST_ES, &i);
     comprobar(i.dudosos == 5 && !i.imposibles, "Los cinco dudosos se cuentan (para avisar antes)",
@@ -365,10 +383,18 @@ void plan()
     plan_de("Caballo.Puerta.Nube.Lento.Mar.27", nullptr, false, DIST_US, &i2);
     comprobar(!i.dudosos && !i.imposibles && !i2.dudosos && !i2.imposibles,
               "Una «Fácil de recordar» sale igual en español y en inglés (sin avisos)");
-    plan_de(TU_TEXTO_PRUEBA_ES, nullptr, false, DIST_ES, &i);
-    plan_de(TU_TEXTO_PRUEBA_US, nullptr, false, DIST_US, &i2);
-    comprobar(!i.dudosos && !i.imposibles && !i2.dudosos && !i2.imposibles,
-              "Los textos de «Escribir un texto de prueba» se escriben enteros y sin dudosos");
+    for (Idioma idi : {IDIOMA_ES, IDIOMA_EN}) {
+        idioma_poner(idi);
+        plan_de(tu_texto_prueba(DIST_ES), nullptr, false, DIST_ES, &i);
+        plan_de(tu_texto_prueba(DIST_US), nullptr, false, DIST_US, &i2);
+        comprobar(!i.dudosos && !i.imposibles && !i2.dudosos && !i2.imposibles,
+                  idi == IDIOMA_ES ? "Los textos de «Escribir un texto de prueba» se escriben enteros y sin dudosos (español)"
+                                   : "Los textos de «Escribir un texto de prueba» se escriben enteros y sin dudosos (inglés)");
+    }
+    idioma_poner(IDIOMA_ES);
+    comprobar(strcmp(tu_texto_prueba(DIST_ES), tu_texto_prueba(DIST_US)) != 0 &&
+                  strncmp(tu_texto_prueba(DIST_ES), "Prueba de la B\xC3\xB3veda: ", 22) == 0,
+              "El texto de prueba de cada distribución es el suyo");
 }
 
 // --- 3. La «~» en español ----------------------------------------------------------------------------------------
@@ -409,7 +435,7 @@ void escritor()
         EscritorUsb e;
         PlanUsb p;
         tu_planear(p, "abc", nullptr, false, DIST_ES);
-        tu_empezar(e, p, VEL_NORMAL, 1000);
+        tu_empezar(e, p, VEL_NORMAL, false, 1000);
         SalidaUsb s = salida(o);
         bool bien = tu_segundos(e, 1000) == 3 && tu_segundos(e, 1999) == 3 && tu_segundos(e, 2000) == 2 &&
                     tu_segundos(e, 3000) == 1 && tu_segundos(e, 3999) == 1;
@@ -550,8 +576,8 @@ void escritor()
         PlanUsb p1, p2;
         tu_planear(p1, "uno", nullptr, false, DIST_ES);
         tu_planear(p2, "dos", nullptr, false, DIST_ES);
-        tu_empezar(e, p1, VEL_NORMAL, 0);
-        bool no = !tu_empezar(e, p2, VEL_NORMAL, 0) && !p2.teclas && tu_activo(e);
+        tu_empezar(e, p1, VEL_NORMAL, false, 0);
+        bool no = !tu_empezar(e, p2, VEL_NORMAL, false, 0) && !p2.teclas && tu_activo(e);
         SalidaUsb s = salida(o);
         tu_cancelar(e, s);
         comprobar(no, "Mientras escribe (o cuenta) no empieza otra cosa");
@@ -576,10 +602,144 @@ void escritor()
     }
 }
 
-// --- 5. «Fácil de recordar» y su lista de palabras ---------------------------------------------------------------
+// --- 4b. Ritmo natural ----------------------------------------------------------------------------------------------
+struct Ritmo {
+    std::vector<uint32_t> pausas;   // de pulsar una tecla a pulsar la siguiente (ms del ordenador de mentira)
+    std::vector<TeclaUsb> teclas;   // lo pulsado
+    uint32_t total = 0;             // de la primera tecla a la última
+    bool hecho = false;
+};
+
+// Escribe 'letras' letras sin modificadores (a-z) con o sin ritmo natural, en tandas de 250 (cada escritura
+// admite TU_MAX_CAR caracteres como mucho), y junta las pausas de todas.
+static Ritmo ritmo_de(VelUsb v, bool natural, int letras)
+{
+    Ritmo r;
+    r.hecho = true;
+    for (int hechas = 0; hechas < letras && r.hecho; hechas += 250) {
+        std::string txt;
+        for (int i = hechas; i < letras && i < hechas + 250; i++) txt += (char)('a' + i % 26);
+        Ordenador o;
+        EscritorUsb e;
+        g_natural = natural;
+        r.hecho = escribir(o, e, txt.c_str(), nullptr, false, DIST_US, v) == ESC_HECHO;
+        g_natural = false;
+        std::vector<uint32_t> t;
+        for (size_t i = 0; i < o.inf.size(); i++)
+            if (o.inf[i].tecla) {
+                t.push_back(o.t_inf[i]);
+                r.teclas.push_back(o.inf[i]);
+            }
+        for (size_t i = 1; i < t.size(); i++) r.pausas.push_back(t[i] - t[i - 1]);
+        if (t.size() > 1) r.total += t.back() - t.front();
+    }
+    return r;
+}
+
+void ritmo()
+{
+    printf("Ritmo natural (la pausa entre teclas cambia al azar)\n");
+    for (VelUsb v : {VEL_NORMAL, VEL_LENTA}) {
+        std::string nv = v == VEL_LENTA ? " (lenta)" : " (normal)";
+        uint32_t b = tu_pausa_entre(v);
+        Ritmo sin = ritmo_de(v, false, 1000), con = ritmo_de(v, true, 1000);
+        bool iguales_sin = sin.hecho && sin.pausas.size() == 996;   // (4 tandas de 250: 4 x 249)
+        for (uint32_t p : sin.pausas) iguales_sin = iguales_sin && p == sin.pausas[0];
+        comprobar(iguales_sin, "Sin ritmo natural" + nv + ": todas las pausas iguales",
+                  sin.pausas.empty() ? "no escribió" : std::to_string(sin.pausas[0]) + " ms de tecla a tecla");
+        if (!iguales_sin || !con.hecho || con.pausas.size() != sin.pausas.size()) {
+            comprobar(false, "Con ritmo natural" + nv + ": escribe", "no terminó");
+            continue;
+        }
+        // De tecla a tecla, sin ritmo: lo que tarda en pulsarse y soltarse + b. Con ritmo: + de b a 2b.
+        uint32_t g0 = sin.pausas[0];
+        uint32_t mn = UINT32_MAX, mx = 0;
+        double suma = 0;
+        std::set<uint32_t> distintas;
+        for (uint32_t g : con.pausas) {
+            uint32_t p = g + b - g0;   // la pausa entre teclas
+            mn = std::min(mn, p);
+            mx = std::max(mx, p);
+            suma += p;
+            distintas.insert(p);
+        }
+        double media = suma / con.pausas.size();
+        char d[160];
+        snprintf(d, sizeof(d), "de %u a %u ms (sin ritmo, %u); media %.1f ms; %zu distintas", mn, mx, b, media,
+                 distintas.size());
+        comprobar(mn >= b && mx <= 2 * b, "Con ritmo natural" + nv + ": cada pausa, de la normal al doble", d);
+        comprobar(media >= 1.4 * b && media <= 1.6 * b, "Con ritmo natural" + nv + ": de media, la mitad más", d);
+        if (v == VEL_NORMAL)
+            comprobar(distintas.size() == b + 1, "Con ritmo natural (normal): salen todas las pausas posibles", d);
+        comprobar(con.teclas.size() == sin.teclas.size() &&
+                      std::equal(con.teclas.begin(), con.teclas.end(), sin.teclas.begin(),
+                                 [](const TeclaUsb &x, const TeclaUsb &y) { return x.mod == y.mod && x.tecla == y.tecla; }),
+                  "Con ritmo natural" + nv + ": escribe exactamente lo mismo");
+        double r = (double)con.total / sin.total;
+        snprintf(d, sizeof(d), "%.2f veces lo que tarda sin ritmo", r);
+        comprobar(r <= 1.5, "Con ritmo natural" + nv + ": no va mucho más lento", d);
+    }
+    // Cada escritura, con pausas nuevas (el generador se siembra con el TRNG al empezar).
+    Ritmo a = ritmo_de(VEL_NORMAL, true, 60), a2 = ritmo_de(VEL_NORMAL, true, 60);
+    comprobar(a.hecho && a2.hecho && a.pausas != a2.pausas, "Dos escrituras seguidas no repiten las mismas pausas");
+    // Si el TRNG no responde, el generador se siembra con el reloj: las pausas siguen cambiando.
+    g_trng_falla = true;
+    Ritmo f = ritmo_de(VEL_NORMAL, true, 200);
+    g_trng_falla = false;
+    std::set<uint32_t> df(f.pausas.begin(), f.pausas.end());
+    uint32_t g0 = tu_pausa_tecla(VEL_NORMAL) + 2 + tu_pausa_entre(VEL_NORMAL);
+    bool dentro = !f.pausas.empty();
+    for (uint32_t g : f.pausas) dentro = dentro && g >= g0 && g <= g0 + tu_pausa_entre(VEL_NORMAL);
+    comprobar(f.hecho && df.size() >= 8 && dentro, "Sin TRNG, el ritmo natural sigue cambiando (sembrado con el reloj)",
+              std::to_string(df.size()) + " pausas distintas");
+}
+
+// --- 5. «Fácil de recordar» y las listas de palabras ------------------------------------------------------------
+// Genera 3000 en el idioma de ahora y comprueba la forma, que todas las palabras son de la lista de ese idioma y
+// que se escriben igual con los dos teclados.
+static void facil_generadas(const char *const *lista, uint16_t np, const char *ejemplo)
+{
+    int mal_forma = 0, mal_teclas = 0, de_otra = 0;
+    bool cero_delante = false;
+    std::set<std::string> vistas, de_lista(lista, lista + np);
+    for (int k = 0; k < 3000; k++) {
+        char c[80];
+        if (!gen_facil(c, sizeof(c))) {
+            mal_forma++;
+            continue;
+        }
+        vistas.insert(c);
+        size_t n = strlen(c);
+        if (n >= 3 && c[n - 2] == '0') cero_delante = true;
+        int puntos_ = 0;
+        for (const char *q = c; *q; q++) puntos_ += *q == '.';
+        if (!gen_facil_valida(c) || puntos_ != 5 || n < 5 * 4 + 2 || n > 5 * 10 + 2) mal_forma++;
+        // Cada palabra (en minúsculas) tiene que estar en la lista del idioma de ahora.
+        std::string s = c;
+        size_t p = 0;
+        for (int i = 0; i < 5; i++) {
+            size_t q = s.find('.', p);
+            if (q == std::string::npos) break;
+            std::string w = s.substr(p, q - p);
+            for (char &x : w) x = (char)tolower((unsigned char)x);
+            if (!de_lista.count(w)) de_otra++;
+            p = q + 1;
+        }
+        PlanUsb i1, i2;
+        plan_de(c, nullptr, false, DIST_ES, &i1);
+        plan_de(c, nullptr, false, DIST_US, &i2);
+        if (i1.dudosos || i1.imposibles || i2.dudosos || i2.imposibles) mal_teclas++;
+    }
+    comprobar(!mal_forma && vistas.size() == 3000, std::string("3000 generadas: todas como ") + ejemplo + " y distintas");
+    comprobar(!de_otra, "Todas las palabras son de la lista de este idioma",
+              de_otra ? std::to_string(de_otra) + " palabras de fuera" : "");
+    comprobar(!mal_teclas, "Todas se escriben igual con teclado español o inglés, sin avisos");
+    comprobar(cero_delante, "El número va de 00 a 99 (siempre 2 cifras)");
+}
+
 void facil()
 {
-    printf("«Fácil de recordar» y su lista de palabras\n");
+    printf("«Fácil de recordar» y las listas de palabras\n");
     std::set<std::string> lista;
     int malas = 0;
     std::string mala;
@@ -617,33 +777,72 @@ void facil()
     snprintf(d, sizeof(d), "%.1f bits", bits);
     comprobar(bits >= 60.0 && fabs(gen_bits_frase(GEN_FACIL_PALABRAS, true) - bits) < 1e-9,
               "5 palabras + 2 cifras: al menos 60 bits", d);
-    int mal_forma = 0, mal_teclas = 0;
-    bool cero_delante = false;
-    std::set<std::string> vistas;
-    for (int k = 0; k < 3000; k++) {
-        char c[80];
-        if (!gen_facil(c, sizeof(c))) {
-            mal_forma++;
-            continue;
-        }
-        vistas.insert(c);
-        size_t n = strlen(c);
-        if (n >= 3 && c[n - 2] == '0') cero_delante = true;
-        int puntos_ = 0;
-        for (const char *q = c; *q; q++) puntos_ += *q == '.';
-        if (!gen_facil_valida(c) || puntos_ != 5 || n < 5 * 4 + 2 || n > 5 * 10 + 2) mal_forma++;
-        PlanUsb i1, i2;
-        plan_de(c, nullptr, false, DIST_ES, &i1);
-        plan_de(c, nullptr, false, DIST_US, &i2);
-        if (i1.dudosos || i1.imposibles || i2.dudosos || i2.imposibles) mal_teclas++;
+    idioma_poner(IDIOMA_ES);
+    facil_generadas(PALABRAS_ES, N_PALABRAS_ES, "Caballo.Puerta.Nube.Lento.Mar.27");
+
+    // La lista inglesa: la de BIP-0039 (licencia MIT), tal cual.
+    std::set<std::string> en;
+    malas = 0;
+    bool orden = true;
+    for (uint16_t i = 0; i < N_PALABRAS_EN; i++) {
+        std::string w = PALABRAS_EN[i];
+        bool bien = w.size() >= 3 && w.size() <= 8;
+        for (char c : w) bien = bien && c >= 'a' && c <= 'z';
+        if (!bien && !malas++) mala = w;
+        if (i && strcmp(PALABRAS_EN[i - 1], PALABRAS_EN[i]) >= 0) orden = false;
+        en.insert(w);
     }
-    comprobar(!mal_forma && vistas.size() == 3000, "3000 generadas: todas como Caballo.Puerta.Nube.Lento.Mar.27 y distintas");
-    comprobar(!mal_teclas, "Todas se escriben igual con teclado español o inglés, sin avisos");
-    comprobar(cero_delante, "El número va de 00 a 99 (siempre 2 cifras)");
+    comprobar(N_PALABRAS_EN == 2048 && en.size() == 2048 && !malas && orden,
+              "Inglés: 2048 palabras distintas, de 3 a 8 letras, solo a-z, en orden",
+              malas ? "mala: " + mala : std::to_string(en.size()) + " distintas");
+    std::string archivo;   // la lista como el archivo english.txt de BIP-0039: una palabra por línea
+    for (uint16_t i = 0; i < N_PALABRAS_EN; i++) archivo += std::string(PALABRAS_EN[i]) + "\n";
+    uint8_t h[HASH_TAM];
+    char hx[2 * HASH_TAM + 1] = "";
+    if (sha256(archivo.data(), archivo.size(), h))
+        for (int i = 0; i < HASH_TAM; i++) snprintf(hx + 2 * i, 3, "%02x", h[i]);
+    comprobar(!strcmp(hx, "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"),
+              "Inglés: es la lista de BIP-0039 tal cual (SHA-256 del archivo)", hx);
+    std::set<std::string> dic_en;
+    FILE *fe = fopen("/usr/share/dict/american-english", "r");
+    if (!fe) {
+        comprobar(false, "Inglés: todas están en el diccionario de la Pi",
+                  "falta /usr/share/dict/american-english (está en el paquete wamerican)");
+    } else {
+        char l[256];
+        while (fgets(l, sizeof(l), fe)) {
+            l[strcspn(l, "\r\n")] = 0;
+            dic_en.insert(l);
+        }
+        fclose(fe);
+        // En el diccionario, los meses, «dutch», «latin» y «olympic» van con mayúscula; «satoshi» no está.
+        const std::set<std::string> aparte = {"april", "december", "dutch", "february", "latin", "october", "olympic"};
+        int faltan = 0;
+        std::string cual;
+        for (const std::string &w : en) {
+            std::string m = w;
+            m[0] = (char)toupper((unsigned char)m[0]);
+            bool esta = dic_en.count(w) || (aparte.count(w) && dic_en.count(m)) || w == "satoshi";
+            if (!esta && !faltan++) cual = w;
+        }
+        comprobar(!faltan, "Inglés: todas están en el diccionario de la Pi (wamerican), salvo «satoshi»",
+                  faltan ? std::to_string(faltan) + " no están (p. ej. «" + cual + "»)" : "");
+    }
+    idioma_poner(IDIOMA_EN);
+    double bits_en = GEN_FACIL_PALABRAS * log2((double)N_PALABRAS_EN) + log2(100.0);
+    snprintf(d, sizeof(d), "%.1f bits", bits_en);
+    comprobar(bits_en >= 60.0 && fabs(gen_bits_frase(GEN_FACIL_PALABRAS, true) - bits_en) < 1e-9,
+              "Inglés: 5 palabras + 2 cifras, al menos 60 bits", d);
+    facil_generadas(PALABRAS_EN, N_PALABRAS_EN, "Horse.Door.Cloud.Slow.Sea.27");
+    idioma_poner(IDIOMA_ES);
+
     comprobar(!gen_facil_valida("Caballo.Puerta.Nube.Lento.27") && !gen_facil_valida("caballo.Puerta.Nube.Lento.Mar.27") &&
                   !gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.2") && !gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.27.") &&
-                  !gen_facil_valida("Xqzwv.Puerta.Nube.Lento.Mar.27"),
-              "La comprobación rechaza las que no son así (4 palabras, minúscula, 1 cifra, punto final, palabra rara)");
+                  !gen_facil_valida("Xqzwv.Puerta.Nube.Lento.Mar.27") && !gen_facil_valida("Caballo.Door.Nube.Slow.Mar.27"),
+              "La comprobación rechaza las que no son así (4 palabras, minúscula, 1 cifra, punto final, palabra rara, "
+              "palabras de las dos listas mezcladas)");
+    comprobar(gen_facil_valida("Horse.Door.Cloud.Slow.Sea.27") && gen_facil_valida("Caballo.Puerta.Nube.Lento.Mar.27"),
+              "Da por buenas las de las dos listas (en cualquier idioma)");
 }
 
 // --- 6. Informes para el oráculo (Linux de verdad, modelos de Windows y Android) ---------------------------------
@@ -692,8 +891,12 @@ int informes(const char *ruta)
             caso(f, n, dist, -1, FIJOS[k], nullptr);
             caso(f, n, dist, 1, FIJOS[k], nullptr);   // con el Bloq Mayús del ordenador puesto
         }
-        caso(f, n, dist, -1, dist == DIST_US ? TU_TEXTO_PRUEBA_US : TU_TEXTO_PRUEBA_ES, nullptr);
-        caso(f, n, dist, 1, dist == DIST_US ? TU_TEXTO_PRUEBA_US : TU_TEXTO_PRUEBA_ES, nullptr);
+        for (Idioma idi : {IDIOMA_ES, IDIOMA_EN}) {   // el texto de prueba, en los dos idiomas
+            idioma_poner(idi);
+            caso(f, n, dist, -1, tu_texto_prueba(dist), nullptr);
+            caso(f, n, dist, 1, tu_texto_prueba(dist), nullptr);
+        }
+        idioma_poner(IDIOMA_ES);
         for (int k = 0; k < 400; k++) {   // textos al azar, con y sin Tab, con y sin Bloq Mayús
             std::string a, b;
             int la = 1 + (int)(azar() % 30), lb = (int)(azar() % 30);
@@ -719,6 +922,7 @@ int main(int argc, char **argv)
     plan();
     tilde();
     escritor();
+    ritmo();
     facil();
     if (argc > 1) {
         int n = informes(argv[1]);

@@ -8,6 +8,7 @@
 #include "esp_mac.h"
 #include "soc/rtc_cntl_reg.h"
 #include "crypto.h"
+#include "textos.h"
 #include "usb_hid_esp.h"
 #include "version.h"
 
@@ -46,8 +47,8 @@ void usb_hid_iniciar()
     if (s_iniciado) return;
     USB.VID(0x303A);                 // Espressif
     USB.PID(0x4004);                 // el de TinyUSB para «solo teclado/HID»
-    USB.productName("Boveda teclado");
-    USB.manufacturerName("Boveda");
+    USB.productName(NO_T("Boveda teclado"));
+    USB.manufacturerName(NO_T("Boveda"));
     USB.serialNumber("0001");        // fijo: nunca la MAC (lo de por defecto en el S3)
     USB.firmwareVersion(bcd_version());
     USB.usbClass(0);                 // la clase la dice la interfaz: teclado (HID)

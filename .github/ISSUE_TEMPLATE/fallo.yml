@@ -1,54 +1,73 @@
-name: Fallo
-description: Algo no funciona como debería en Bóveda.
-title: "[Fallo] "
+name: Bug · Fallo
+description: Something in Bóveda does not work as it should. · Algo no funciona como debería en Bóveda.
+title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Gracias por probar Bóveda y avisar.
+        Thank you for trying Bóveda and reporting this. · Gracias por probar Bóveda y avisar.
+
+        **Never paste passwords, notes, recovery codes, security answers or anything from your vault**, neither in
+        the text nor in screenshots. Test with made-up data.
 
         **No pegues nunca contraseñas, notas, códigos de recuperación, respuestas de seguridad ni nada de tu
         bóveda**, ni en el texto ni en capturas de pantalla. Prueba con datos inventados.
 
-        Si es un **fallo de seguridad**, no lo cuentes aquí: avísalo en privado (pestaña «Security» →
-        «Report a vulnerability»; mira [SECURITY.md](../blob/main/SECURITY.md)).
+        If it is a **security bug**, do not describe it here: report it privately ("Security" tab → "Report a
+        vulnerability"; see [SECURITY.md](../blob/main/SECURITY.md)).
+        Si es un **fallo de seguridad**, no lo cuentes aquí: avísalo en privado (pestaña «Security» → «Report a
+        vulnerability»; mira [SECURITY.md](../blob/main/SECURITY.md)).
   - type: input
     id: version
     attributes:
-      label: Versión y huella del firmware
-      description: Salen en Configuración → Diagnóstico (por ejemplo «v0.7.7 · huella 1a2b3c4d»).
+      label: Firmware version and fingerprint · Versión y huella del firmware
+      description: |
+        Shown in Settings → Diagnostics (for example "v0.7.13 · fingerprint 1a2b3c4d").
+        Salen en Configuración → Diagnóstico (por ejemplo «v0.7.13 · huella 1a2b3c4d»).
     validations:
       required: true
   - type: textarea
     id: que_pasa
     attributes:
-      label: Qué pasa
-      description: Qué hiciste, qué esperabas que pasara y qué pasó. Si se puede repetir, los pasos uno a uno.
+      label: What happens · Qué pasa
+      description: |
+        What you did, what you expected and what happened. If it can be repeated, the steps one by one.
+        Qué hiciste, qué esperabas que pasara y qué pasó. Si se puede repetir, los pasos uno a uno.
     validations:
       required: true
   - type: textarea
     id: informe
     attributes:
-      label: Informe de «Probarlo todo»
+      label: '"Test everything" report · Informe de «Probarlo todo»'
       description: |
+        On the T-Deck: Settings → Diagnostics → "Test everything" (it takes a few minutes). When it finishes it
+        saves `probarlo_todo_vX.Y.Z_NNN.txt` on the microSD card, in the folder of its version inside
+        `/boveda_diagnostico/` (for example `/boveda_diagnostico/v0.7.13/`): drag it here or paste its text. If the
+        T-Deck restarted because of a crash, also add the `fallo_vX.Y.Z_NNN.txt` from that folder. Those reports
+        only contain the test results, never your data; even so, open them and look at them before uploading.
+
         En el T-Deck: Configuración → Diagnóstico → «Probarlo todo» (son unos minutos). Al terminar deja en la
-        microSD el archivo `/boveda_diagnostico/probarlo_todo_NNN.txt`: arrástralo aquí o pega su texto.
-        Si el T-Deck se reinició por un fallo, añade también el `fallo_NNN.txt` de esa carpeta.
-        Esos informes solo llevan los resultados de las pruebas, nunca tus datos; aun así, ábrelos y míralos
-        antes de subirlos.
-      placeholder: Arrastra aquí probarlo_todo_NNN.txt
+        microSD el archivo `probarlo_todo_vX.Y.Z_NNN.txt`, en la carpeta de su versión dentro de
+        `/boveda_diagnostico/` (por ejemplo `/boveda_diagnostico/v0.7.13/`): arrástralo aquí o pega su texto. Si
+        el T-Deck se reinició por un fallo, añade también el `fallo_vX.Y.Z_NNN.txt` de esa carpeta. Esos informes
+        solo llevan los resultados de las pruebas, nunca tus datos; aun así, ábrelos y míralos antes de subirlos.
+      placeholder: Drag probarlo_todo_vX.Y.Z_NNN.txt here · Arrastra aquí probarlo_todo_vX.Y.Z_NNN.txt
     validations:
       required: true
   - type: input
     id: equipo
     attributes:
-      label: Equipo
-      description: Modelo (Bóveda solo se ha probado en el LilyGO T-Deck Plus) y versión de M5Launcher, si la sabes.
+      label: Device · Equipo
+      description: |
+        Model (Bóveda has only been tested on the LilyGO T-Deck Plus) and M5Launcher version, if you know it.
+        Modelo (Bóveda solo se ha probado en el LilyGO T-Deck Plus) y versión de M5Launcher, si la sabes.
   - type: checkboxes
     id: sin_datos
     attributes:
-      label: Antes de enviar
+      label: Before sending · Antes de enviar
       options:
-        - label: No he pegado contraseñas, notas, códigos ni respuestas de mi bóveda (tampoco en capturas).
+        - label: >-
+            I have not pasted passwords, notes, codes or answers from my vault (not in screenshots either). ·
+            No he pegado contraseñas, notas, códigos ni respuestas de mi bóveda (tampoco en capturas).
           required: true

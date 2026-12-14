@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <algorithm>
+#include "auth.h"
 #include "autoprueba.h"
 #include "basedatos.h"
 #include "board.h"
@@ -22,8 +23,11 @@
 #include "diag.h"
 #include "entrada.h"
 #include "gps.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "storage.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
@@ -32,18 +36,6 @@
 LV_FONT_DECLARE(font_es_22);
 LV_FONT_DECLARE(font_reloj_56);
 LV_FONT_DECLARE(font_iconos_26);
-
-#define ICO_CALC     "\xEF\x87\xAC"   // f1ec
-#define ICO_CAL      "\xEF\x81\xB3"   // f073
-#define ICO_MAPA     "\xEF\x8F\x85"   // f3c5
-#define ICO_VARITA   "\xEF\x83\x90"   // f0d0
-#define ICO_ESCUDO   "\xEF\x8F\xAD"   // f3ed
-#define ICO_CRONO    "\xEF\x8B\xB2"   // f2f2
-#define ICO_SOL      "\xEF\x86\x85"   // f185
-#define ICO_BATERIA  "\xEF\x89\x80"   // f240
-#define ICO_DADOS    "\xEF\x94\xA2"   // f522
-#define ICO_BOMBILLA "\xEF\x83\xAB"   // f0eb
-#define ICO_UTIL     "\xEF\x95\x92"   // f552
 
 // =====================================================================================================
 // Piezas comunes
@@ -200,15 +192,24 @@ static lv_obj_t *contenedor(lv_obj_t *c)
     return k;
 }
 
-// Número con coma decimal y 'dec' decimales.
+// Número con el separador decimal del idioma (coma en español, punto en inglés) y 'dec' decimales.
 static void con_coma(double v, int dec, char *out, size_t n)
 {
     snprintf(out, n, "%.*f", dec, v);
     for (char *s = out; *s; s++)
-        if (*s == '.') *s = ',';
+        if (*s == '.') *s = idioma_coma_decimal();
 }
 
-// Fecha de hoy (local) si la hora es válida; si no, la de compilación (para tener un mes que enseñar).
+// Un número de las pruebas (escrito con coma, como en español) con el separador decimal del idioma.
+static const char *con_sep(const char *s, char *b, size_t n)
+{
+    snprintf(b, n, "%s", s);
+    for (char *q = b; *q; q++)
+        if (*q == ',') *q = idioma_coma_decimal();
+    return b;
+}
+
+// Fecha de hoy (local) si la hora es válida; si no, la de esta versión (para tener un mes que enseñar).
 static bool hoy(int *y, int *m, int *d)
 {
     if (hora_valida()) {
@@ -220,19 +221,16 @@ static bool hoy(int *y, int *m, int *d)
         *d = lt.tm_mday;
         return true;
     }
-    static const char *MES = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    const char *f = __DATE__;   // "Dec  5 2026"
-    char ms[4] = {f[0], f[1], f[2], 0};
-    const char *p = strstr(MES, ms);
-    *m = p ? (int)(p - MES) / 3 + 1 : 1;
-    *d = atoi(f + 4);
-    *y = atoi(f + 7);
+    *y = BOVEDA_FECHA_A;
+    *m = BOVEDA_FECHA_M;
+    *d = BOVEDA_FECHA_D;
     return false;
 }
 
+// «sábado, 5 de diciembre de 2026» · «Saturday, December 5, 2026»
 static void texto_fecha_larga(int y, int m, int d, char *out, size_t n)
 {
-    snprintf(out, n, "%s, %d de %s de %d", cal_nombre_dia(cal_dia_semana(y, m, d)), d, cal_nombre_mes(m), y);
+    idioma_fecha(out, n, FECHA_SEMANA_ANYO, y, m, d, (cal_dia_semana(y, m, d) + 1) % 7);   // 0 = lunes → 0 = domingo
 }
 
 // Hora local "8:05" de un instante dado en minutos UTC desde la medianoche UTC de esa fecha.
@@ -431,7 +429,7 @@ static void guardado_ut(bool ok)
     editor_ocupado(false);
     lv_obj_t *info = info_editor();
     if (!ok) {
-        mensaje(info, C_ROJO, "No se pudo guardar en la microSD: no ha cambiado nada. Revisa la tarjeta y vuelve a intentarlo.");
+        mensaje(info, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_7));
         s_eu_despues = P_N;
         return;
     }
@@ -439,7 +437,7 @@ static void guardado_ut(bool ok)
     olvidar_ut();
     if (op == OU_BORRA) s_eu_descartar = true;   // ya no hay nada que editar
     else recordar_original();                    // lo guardado pasa a ser lo «original»
-    mensaje(info, C_VERDE, op == OU_BORRA ? "Borrado." : "Guardado (cifrado en la microSD).");
+    mensaje(info, C_VERDE, op == OU_BORRA ? TXT(BORRADO) : TXT(GUARDADO_CIFRADO_EN_LA_MICROSD));
     refrescar_tras_guardar();
     PantallaId d = s_eu_despues;
     s_eu_despues = P_N;
@@ -452,20 +450,20 @@ static bool lanzar_guardado(PantallaId despues)
     lv_obj_t *info = info_editor();
     if (!ui_bd_guardar_util(deshacer_ut, guardado_ut)) {
         deshacer_ut();
-        mensaje(info, C_ROJO, "No hay memoria para guardar o la bóveda está ocupada: no ha cambiado nada.");
+        mensaje(info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_O_LA));
         return false;
     }
     s_guardando = true;
     s_eu_despues = despues;
     editor_ocupado(true);
-    mensaje(info, C_TEXTO2, "Guardando…");
+    mensaje(info, C_TEXTO2, TXT(GUARDANDO_2));
     return true;
 }
 
 static bool preparar_cambio(lv_obj_t *info)
 {
     if (s_guardando || ui_bd_ocupada()) {
-        mensaje(info, C_AMBAR, "Guardando lo anterior… Un momento.");
+        mensaje(info, C_AMBAR, TXT(GUARDANDO_LO_ANTERIOR_UN_MOMENTO));
         return false;
     }
     if (!ui_bd_datos()) {
@@ -517,8 +515,8 @@ static bool puede_salir_editor(PantallaId destino)
         return false;
     }
     s_eu_destino = destino;
-    dlg_abrir(d, "¿Guardar o descartar cambios?", LV_SYMBOL_SAVE "  Guardar", dlg_guardar, LV_SYMBOL_CLOSE "  Descartar",
-              dlg_descartar, LV_SYMBOL_EDIT "  Seguir editando", nullptr);
+    dlg_abrir(d, TXT(GUARDAR_O_DESCARTAR_CAMBIOS), TXT(GUARDAR), dlg_guardar, TXT(DESCARTAR_2),
+              dlg_descartar, TXT(SEGUIR_EDITANDO), nullptr);
     return false;
 }
 
@@ -544,22 +542,25 @@ static void ir_cb(lv_event_t *e) { ir((PantallaId)(uintptr_t)lv_event_get_user_d
 static void crear_lista()
 {
     Pantalla &p = nueva_pantalla(P_UTILIDADES, P_INICIO);
-    lv_obj_t *atras = cabecera(p, ICO_UTIL, "Utilidades", C_VERDE);
+    lv_obj_t *atras = cabecera(p, ICO_UTIL, TXT(UTILIDADES), C_VERDE);
     lv_obj_t *c = cuerpo(p, false);
-    struct Item { const char *ico; uint32_t col; const char *titulo, *sub; PantallaId id; };
+    // Los textos, como IdTexto: la tabla va entera en la flash y, al cambiar de idioma, sale en el nuevo.
+    struct Item { const char *ico; uint32_t col; IdTexto titulo, sub; PantallaId id; };
     static const Item I[] = {
-        {ICO_CALC, 0x42A5F5, "Calculadora", "Normal y científica, con historial", P_UT_CALC},
-        {ICO_CAL, 0xEF5350, "Calendario", "Festivos de España y notas por día (cifradas)", P_UT_CAL},
-        {ICO_MAPA, 0x66BB6A, "GPS y lugares", "Posición, altitud, velocidad y lugares guardados", P_UT_GPS},
-        {ICO_VARITA, 0xB388FF, "Generador", "Contraseñas y frases al azar (TRNG)", P_UT_GEN},
-        {ICO_ESCUDO, 0x26C6DA, "Códigos de verificación", "Dos pasos (TOTP), con la hora del GPS", P_UT_TOTP},
-        {ICO_CRONO, 0xFFB300, "Cronómetro y temporizador", "Con aviso en pantalla y sonido", P_UT_CRONO},
-        {ICO_SOL, 0xFFCA28, "Salida y puesta de sol", "Según el GPS o un lugar guardado", P_UT_SOL},
-        {ICO_BATERIA, 0x90A4AE, "Estado y linterna", "Batería, microSD y linterna", P_UT_EQUIPO},
-        {ICO_DADOS, 0xF06292, "Dados y moneda", "Al azar de verdad (TRNG)", P_UT_AZAR},
-        {"\xEF\x84\xB0", 0xEF5350, "Grabadora de voz", "Graba y escucha; cifrada en la microSD", P_UT_GRAB},
+        {ICO_CALC, 0x42A5F5, TX_CALCULADORA, TX_NORMAL_Y_CIENTIFICA_CON, P_UT_CALC},
+        {ICO_CAL, 0xEF5350, TX_CALENDARIO, TX_FESTIVOS_DE_ESPANA_Y_NOTAS_POR, P_UT_CAL},
+        {ICO_MAPA, 0x66BB6A, TX_GPS_Y_LUGARES, TX_POSICION_ALTITUD_VELOCIDAD_Y, P_UT_GPS},
+        {ICO_VARITA, 0xB388FF, TX_GENERADOR, TX_CONTRASENAS_Y_FRASES_AL_AZAR, P_UT_GEN},
+        {ICO_ESCUDO, 0x26C6DA, TX_CODIGOS_DE_VERIFICACION, TX_DOS_PASOS_TOTP_CON_LA_HORA_DEL, P_UT_TOTP},
+        {ICO_CRONO, 0xFFB300, TX_CRONOMETRO_Y_TEMPORIZADOR, TX_CON_AVISO_EN_PANTALLA_Y_SONIDO, P_UT_CRONO},
+        {ICO_SOL, 0xFFCA28, TX_SALIDA_Y_PUESTA_DE_SOL, TX_SEGUN_EL_GPS_O_UN_LUGAR_GUARDADO, P_UT_SOL},
+        {ICO_BATERIA, 0x90A4AE, TX_ESTADO_Y_LINTERNA, TX_BATERIA_MICROSD_Y_LINTERNA, P_UT_EQUIPO},
+        {ICO_DADOS, 0xF06292, TX_DADOS_Y_MONEDA, TX_AL_AZAR_DE_VERDAD_TRNG, P_UT_AZAR},
+        {"\xEF\x84\xB0", 0xEF5350, TX_GRABADORA_DE_VOZ, TX_GRABA_Y_ESCUCHA_CIFRADA_EN_LA, P_UT_GRAB},
     };
-    for (const Item &it : I) fila(c, p.grp, it.ico, lv_color_hex(it.col), it.titulo, it.sub, ir_cb, (void *)(uintptr_t)it.id);
+    for (const Item &it : I)
+        fila(c, p.grp, it.ico, lv_color_hex(it.col), texto_de(it.titulo), texto_de(it.sub), ir_cb,
+             (void *)(uintptr_t)it.id);
     lv_group_add_obj(p.grp, atras);
 }
 
@@ -582,7 +583,8 @@ static bool s_ca_aviso_error = false;   // el aviso es de un fallo (se quita al 
 
 static bool s_apartado_ut = false;     // pruebas de las Utilidades en marcha (más abajo)
 
-static const char K_C[] = "C", K_DEL[] = "DEL", K_IGUAL[] = "=", K_SCI[] = "SCI", K_ANG[] = "ANG", K_ANS[] = "ANS";
+static const char K_C[] = "C", K_DEL[] = NO_T("DEL"), K_IGUAL[] = "=", K_SCI[] = NO_T("SCI"),
+                  K_ANG[] = NO_T("ANG"), K_ANS[] = NO_T("ANS");
 
 static void calc_aviso(lv_color_t col, const char *t, bool error = false)
 {
@@ -603,7 +605,7 @@ static void calc_pintar_hist()
         return;
     }
     if (bd->calc.empty()) {
-        parrafo(s_ca_hist, T_PEQ, C_TEXTO2, "(vacío: los resultados salen aquí y se guardan cifrados)");
+        parrafo(s_ca_hist, T_PEQ, C_TEXTO2, TXT(VACIO_LOS_RESULTADOS_SALEN_AQUI));
         return;
     }
     for (size_t i = bd->calc.size(); i-- > 0;) {   // la más nueva arriba
@@ -622,7 +624,7 @@ static void calc_guardado_cb(bool ok)
     }
     s_ca_sin_guardar = true;
     s_ca_fallo = true;
-    calc_aviso(C_ROJO, "No se pudo guardar el historial en la microSD. Se volverá a intentar en la próxima operación.",
+    calc_aviso(C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_HISTORIAL),
                true);
 }
 
@@ -634,7 +636,7 @@ static void calc_intentar_guardar()
     if (ui_bd_en_prueba() && !s_apartado_ut) return;   // en mitad de las pruebas de Notas: después
     if (!ui_bd_guardar_util(nullptr, calc_guardado_cb)) {   // (sin «deshacer»: lo hecho sigue en la pantalla)
         s_ca_fallo = true;
-        calc_aviso(C_ROJO, "No hay memoria para guardar el historial. Se volverá a intentar en la próxima operación.", true);
+        calc_aviso(C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_EL), true);
         return;
     }
     s_ca_guardando = true;
@@ -667,11 +669,11 @@ static bool calc_igual()
     snprintf(s_ca_ans, sizeof(s_ca_ans), "%s", res);
     BaseDatos *bd = ui_bd_datos();
     if (!bd) {
-        calc_aviso(C_AMBAR, "Esta operación no va al historial: la bóveda no está lista.");
+        calc_aviso(C_AMBAR, TXT(ESTA_OPERACION_NO_VA_AL));
     } else if (!bd->calc.empty() && !strcmp(bd->calc.back().expr.c(), e) && !strcmp(bd->calc.back().res.c(), res)) {
         // la misma operación otra vez (p. ej. Intro dos veces): no se repite
     } else if (!bd_anadir_calc(*bd, e, res)) {
-        calc_aviso(C_ROJO, "No hay memoria para el historial.", true);
+        calc_aviso(C_ROJO, TXT(NO_HAY_MEMORIA_PARA_EL_HISTORIAL), true);
     } else {
         calc_pedir_guardar();
     }
@@ -693,7 +695,7 @@ static void calc_ans()
 static void calc_cambiar_angulo()
 {
     s_ca_grados = !s_ca_grados;
-    texto_boton(s_ca_btn_ang, s_ca_grados ? "Grados" : "Radianes");
+    texto_boton(s_ca_btn_ang, s_ca_grados ? TXT(GRADOS) : TXT(RADIANES));
 }
 
 static void calc_tecla_cb(lv_event_t *ev)
@@ -709,7 +711,7 @@ static void calc_tecla_cb(lv_event_t *ev)
         s_ca_ver_sci = !s_ca_ver_sci;
         if (s_ca_ver_sci) lv_obj_clear_flag(s_ca_sci, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_ca_sci, LV_OBJ_FLAG_HIDDEN);
-        texto_boton(s_ca_btn_sci, s_ca_ver_sci ? "Científica " LV_SYMBOL_UP : "Científica " LV_SYMBOL_DOWN);
+        texto_boton(s_ca_btn_sci, s_ca_ver_sci ? TXT(CIENTIFICA) : TXT(CIENTIFICA_2));
     } else if (k == K_ANG) {
         calc_cambiar_angulo();
     } else if (k == K_ANS) {
@@ -729,13 +731,10 @@ static void calc_listo_cb(lv_event_t *e)
 // Las cifras y los signos se escriben con Sym, como siempre (un toque, o dos para dejarlo fijo). Sin
 // Sym, cada letra es una operación (con Mayús delante, su «otra» versión). Intro = «=» y Retroceso =
 // borrar, como en cualquier campo. Los botones de la pantalla no pasan por aquí: siguen igual.
-static const char AYUDA_ATAJOS[] =
-    "S +   R \xE2\x88\x92   M \xC3\x97   D \xC3\xB7   P %   E potencia\n"
-    "C borra todo · Intro = · Retroceso borra\n"
-    "Cifras y ( ) , con Sym (un toque, o dos para dejarlo fijo)\n"
-    "N sin · O cos · T tan (con Mayús delante: arco)\n"
-    "L log (Mayús: ln) · X exp · V \xE2\x88\x9A · Q x\xC2\xB2 · F n!\n"
-    "I \xCF\x80 · Mayús+E: e · A Ans · G grados/radianes";
+static const char *ayuda_atajos()
+{
+    return TXT(S_R_M_D_P_POTENCIA_C_BORRA_TODO);
+}
 
 // Letra que llega del teclado (LVGL recibe las no ASCII como sus bytes UTF-8 empaquetados: é = C3 A9
 // -> 0xA9C3). Las vocales con tilde y la ñ (de una pulsación larga sin querer) cuentan como su letra.
@@ -802,7 +801,7 @@ static void calc_borrar_si()
     }
     VectorSeguro<OperacionCalc>().swap(bd->calc);   // cada texto se borra de la RAM al soltarse
     calc_pintar_hist();
-    calc_aviso(C_VERDE, "Historial borrado.");
+    calc_aviso(C_VERDE, TXT(HISTORIAL_BORRADO));
     calc_pedir_guardar();
 }
 
@@ -815,11 +814,11 @@ static void calc_borrar_hist_cb(lv_event_t *e)
         return;
     }
     if (bd->calc.empty()) {
-        calc_aviso(C_TEXTO2, "El historial ya está vacío.");
+        calc_aviso(C_TEXTO2, TXT(EL_HISTORIAL_YA_ESTA_VACIO));
         return;
     }
-    dlg_abrir(D_CALC, "¿Borrar todo el historial de la calculadora? No se puede deshacer.", LV_SYMBOL_TRASH "  Borrar",
-              calc_borrar_si, "Cancelar", nullptr, nullptr, nullptr);
+    dlg_abrir(D_CALC, TXT(BORRAR_TODO_EL_HISTORIAL_DE_LA), TXT(BORRAR_4),
+              calc_borrar_si, TXT(CANCELAR_2), nullptr, nullptr, nullptr);
 }
 
 static bool calc_puede_salir(PantallaId destino)
@@ -861,20 +860,21 @@ static void filas_teclas(lv_obj_t *c, lv_group_t *g, const char *const *teclas, 
 static void crear_calc()
 {
     Pantalla &p = nueva_pantalla(P_UT_CALC, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_CALC, "Calculadora", lv_color_hex(0x42A5F5));
+    lv_obj_t *atras = cabecera(p, ICO_CALC, TXT(CALCULADORA), lv_color_hex(0x42A5F5));
     lv_obj_t *c = cuerpo(p, true);
-    s_ca_campo = crear_campo(c, p.grp, false, "Cifras con Sym; S + R \xE2\x88\x92 M \xC3\x97 D \xC3\xB7", BD_MAX_EXPR);
+    s_ca_campo = crear_campo(c, p.grp, false, TXT(CIFRAS_CON_SYM_S_R_M_D), BD_MAX_EXPR);
     lv_obj_add_event_cb(s_ca_campo, calc_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_add_event_cb(s_ca_campo, calc_tecla_fisica_cb, (lv_event_code_t)(LV_EVENT_KEY | LV_EVENT_PREPROCESS), nullptr);
     s_ca_res = grande(c, &font_es_22, C_TEXTO, "");
     lv_obj_set_style_text_align(s_ca_res, LV_TEXT_ALIGN_RIGHT, 0);
-    static const char *const T[] = {K_C, K_DEL, "(", ")", "7", "8", "9", "\xC3\xB7", "4", "5", "6", "\xC3\x97",
-                                    "1", "2", "3", "-", "0", ",", "%", "+"};
-    static const char *const E[] = {"C", LV_SYMBOL_BACKSPACE, "(", ")", "7", "8", "9", "\xC3\xB7", "4", "5", "6",
-                                    "\xC3\x97", "1", "2", "3", "\xE2\x88\x92", "0", ",", "%", "+"};
+    const char *tecla_sep = idioma_coma_decimal() == '.' ? "." : ",";   // la tecla de los decimales, la del idioma
+    const char *const T[] = {K_C, K_DEL, "(", ")", "7", "8", "9", "\xC3\xB7", "4", "5", "6", "\xC3\x97",
+                             "1", "2", "3", "-", "0", tecla_sep, "%", "+"};
+    const char *const E[] = {"C", LV_SYMBOL_BACKSPACE, "(", ")", "7", "8", "9", "\xC3\xB7", "4", "5", "6",
+                             "\xC3\x97", "1", "2", "3", "\xE2\x88\x92", "0", tecla_sep, "%", "+"};
     filas_teclas(c, p.grp, T, E, 20);
     lv_obj_t *f = fila_botones(c);
-    s_ca_btn_sci = boton(f, p.grp, s_ca_ver_sci ? "Científica " LV_SYMBOL_UP : "Científica " LV_SYMBOL_DOWN, calc_tecla_cb,
+    s_ca_btn_sci = boton(f, p.grp, s_ca_ver_sci ? TXT(CIENTIFICA) : TXT(CIENTIFICA_2), calc_tecla_cb,
                          (void *)K_SCI);
     lv_obj_t *ig = boton(f, p.grp, "=", calc_tecla_cb, (void *)K_IGUAL);
     lv_obj_set_style_bg_color(ig, lv_color_hex(0x00838F), 0);
@@ -882,20 +882,20 @@ static void crear_calc()
     static const char *const TS[] = {"sin(", "cos(", "tan(", "\xE2\x88\x9A", "asin(", "acos(", "atan(", "^",
                                      "log(", "ln(", "\xCF\x80", "e", "^2", "!", K_ANS, "exp("};
     static const char *const ES[] = {"sin", "cos", "tan", "\xE2\x88\x9A", "asin", "acos", "atan", "x^y",
-                                     "log", "ln", "\xCF\x80", "e", "x\xC2\xB2", "n!", "Ans", "exp"};
+                                     "log", "ln", "\xCF\x80", "e", "x\xC2\xB2", "n!", NO_T("Ans"), "exp"};
     filas_teclas(s_ca_sci, p.grp, TS, ES, 16);
     lv_obj_t *fa = fila_botones(s_ca_sci);
-    s_ca_btn_ang = boton(fa, p.grp, s_ca_grados ? "Grados" : "Radianes", calc_tecla_cb, (void *)K_ANG);
+    s_ca_btn_ang = boton(fa, p.grp, s_ca_grados ? TXT(GRADOS) : TXT(RADIANES), calc_tecla_cb, (void *)K_ANG);
     if (!s_ca_ver_sci) lv_obj_add_flag(s_ca_sci, LV_OBJ_FLAG_HIDDEN);
-    seccion(c, "Atajos del teclado");
-    parrafo(c, T_PEQ, C_TEXTO2, AYUDA_ATAJOS);
-    seccion(c, "Historial (cifrado en la bóveda)");
+    seccion(c, TXT(ATAJOS_DEL_TECLADO));
+    parrafo(c, T_PEQ, C_TEXTO2, ayuda_atajos());
+    seccion(c, TXT(HISTORIAL_CIFRADO_EN_LA_BOVEDA));
     s_ca_aviso = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_add_flag(s_ca_aviso, LV_OBJ_FLAG_HIDDEN);
     s_ca_hist = contenedor(c);
     calc_pintar_hist();
     lv_obj_t *fb = fila_botones(c);
-    boton(fb, p.grp, LV_SYMBOL_TRASH "  Borrar historial", calc_borrar_hist_cb, nullptr);
+    boton(fb, p.grp, TXT(BORRAR_HISTORIAL), calc_borrar_hist_cb, nullptr);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_calc;
     p.al_ocultar = al_ocultar_calc;
@@ -918,7 +918,7 @@ static void cal_pintar_info()
     texto_fecha_larga(s_cal_y, s_cal_m, s_cal_sel, f, sizeof(f));
     const char *fe = cal_festivo(s_cal_y, s_cal_m, s_cal_sel);
     size_t u = snprintf(t, sizeof(t), "%s", f);
-    if (fe && u < sizeof(t)) u += snprintf(t + u, sizeof(t) - u, "\nFiesta nacional: %s", fe);
+    if (fe && u < sizeof(t)) u += snprintf(t + u, sizeof(t) - u, TXT(FIESTA_NACIONAL), fe);
     BaseDatos *bd = ui_bd_datos();
     int i = bd ? bd->indice_dia(cal_fecha(s_cal_y, s_cal_m, s_cal_sel)) : -1;
     if (i >= 0 && u < sizeof(t)) {
@@ -931,11 +931,11 @@ static void cal_pintar_info()
         }
         while (k && ((uint8_t)prim[k] & 0xC0) == 0x80) k--;   // sin cortar una letra UTF-8
         prim[k] = 0;
-        u += snprintf(t + u, sizeof(t) - u, "\nNota: %s%s", prim, x[k] ? "…" : "");
+        u += snprintf(t + u, sizeof(t) - u, TXT(NOTA_2), prim, x[k] ? "…" : "");
     }
     if (!bd && u < sizeof(t)) snprintf(t + u, sizeof(t) - u, "\n%s", ui_bd_por_que_no());
     lv_label_set_text(s_cal_info, t);
-    texto_boton(s_cal_nota_btn, i >= 0 ? LV_SYMBOL_EDIT "  Ver o cambiar la nota" : LV_SYMBOL_EDIT "  Escribir una nota");
+    texto_boton(s_cal_nota_btn, i >= 0 ? TXT(VER_O_CAMBIAR_LA_NOTA) : TXT(ESCRIBIR_UNA_NOTA));
 }
 
 static void cal_mostrar_mes(int y, int m)
@@ -944,8 +944,8 @@ static void cal_mostrar_mes(int y, int m)
     s_cal_m = m;
     if (s_cal_sel > cal_dias_mes(y, m)) s_cal_sel = cal_dias_mes(y, m);
     char t[40];
-    snprintf(t, sizeof(t), "%s de %d", cal_nombre_mes(m), y);
-    t[0] = (char)(t[0] - 'a' + 'A');
+    idioma_fecha(t, sizeof(t), FECHA_MES_ANYO, y, m, 1);   // «diciembre de 2026» · «December 2026»
+    if (t[0] >= 'a' && t[0] <= 'z') t[0] = (char)(t[0] - 'a' + 'A');
     lv_label_set_text(s_cal_titulo, t);
     int ty = 0, tm = 0, td = 0;
     bool hay_hoy = hoy(&ty, &tm, &td);
@@ -1021,7 +1021,7 @@ static void al_mostrar_cal()
 static void crear_cal()
 {
     Pantalla &p = nueva_pantalla(P_UT_CAL, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_CAL, "Calendario", lv_color_hex(0xEF5350));
+    lv_obj_t *atras = cabecera(p, ICO_CAL, TXT(CALENDARIO), lv_color_hex(0xEF5350));
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *f = fila_botones(c);
     boton(f, p.grp, LV_SYMBOL_LEFT, cal_mover_cb, (void *)(intptr_t)-1, false);
@@ -1030,7 +1030,7 @@ static void crear_cal()
     lv_obj_set_style_text_font(s_cal_titulo, fuente(T_NORMAL), 0);
     lv_obj_set_style_text_align(s_cal_titulo, LV_TEXT_ALIGN_CENTER, 0);
     boton(f, p.grp, LV_SYMBOL_RIGHT, cal_mover_cb, (void *)(intptr_t)1, false);
-    boton(f, p.grp, "Hoy", cal_mover_cb, (void *)(intptr_t)0, false);
+    boton(f, p.grp, TXT(HOY), cal_mover_cb, (void *)(intptr_t)0, false);
     // Cabecera de los días y la rejilla (7 columnas; lunes primero, como en España)
     lv_obj_t *r = lv_obj_create(c);
     lv_obj_remove_style_all(r);
@@ -1040,14 +1040,13 @@ static void crear_cal()
     lv_obj_set_style_pad_column(r, 3, 0);
     lv_obj_set_style_pad_row(r, 3, 0);
     lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *const LETRA[7] = {"L", "M", "X", "J", "V", "S", "D"};
     for (int i = 0; i < 7; i++) {
         lv_obj_t *l = lv_label_create(r);
         lv_obj_set_width(l, 38);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_font(l, fuente(T_PEQ), 0);
         lv_obj_set_style_text_color(l, i == 6 ? C_ROJO : C_TEXTO2, 0);
-        lv_label_set_text(l, LETRA[i]);
+        lv_label_set_text(l, idioma_dia_letra(i));   // L M X J V S D · M T W T F S S
     }
     for (int k = 0; k < 42; k++) {
         lv_obj_t *b = boton_texto(r, p.grp, "", cal_dia_cb, (void *)(uintptr_t)k);
@@ -1059,8 +1058,8 @@ static void crear_cal()
     }
     s_cal_info = parrafo(c, T_NORMAL, C_TEXTO, "");
     lv_obj_t *fb = fila_botones(c);
-    s_cal_nota_btn = boton(fb, p.grp, LV_SYMBOL_EDIT "  Escribir una nota", cal_nota_cb, nullptr);
-    parrafo(c, T_PEQ, C_TEXTO2, "En rojo: domingos y fiestas nacionales. Raya ámbar: día con nota (cifrada).");
+    s_cal_nota_btn = boton(fb, p.grp, TXT(ESCRIBIR_UNA_NOTA), cal_nota_cb, nullptr);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(EN_ROJO_DOMINGOS_Y_FIESTAS));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_cal;
 }
@@ -1082,11 +1081,11 @@ static void abrir_dia(uint32_t fecha)
     poner_en_campo(s_dia_campo, i >= 0 ? bd->dias[i].texto.c() : "");
     s_orig[0].poner(i >= 0 ? bd->dias[i].texto.c() : "", BD_MAX_TEXTO_DIA);
     char t[80];
-    snprintf(t, sizeof(t), "%d de %s de %d", d, cal_nombre_mes(m), y);
+    idioma_fecha(t, sizeof(t), FECHA_LARGA_ANYO, y, m, d);   // «8 de diciembre de 2026» · «December 8, 2026»
     lv_label_set_text(s_dia_titulo, t);
     const char *fe = cal_festivo(y, m, d);
     char inf[120];
-    snprintf(inf, sizeof(inf), "%s%s", fe ? "Fiesta nacional: " : "", fe ? fe : "");
+    snprintf(inf, sizeof(inf), "%s%s", fe ? TXT(FIESTA_NACIONAL_2) : "", fe ? fe : "");
     mensaje(s_dia_info, C_TEXTO2, inf);
     if (i >= 0) lv_obj_clear_state(s_dia_borrar, LV_STATE_DISABLED);
     else lv_obj_add_state(s_dia_borrar, LV_STATE_DISABLED);
@@ -1113,7 +1112,7 @@ static bool guardar_dia(PantallaId despues)
     n.fecha = s_eu_id;
     n.mod = ui_bd_ahora();
     if (!n.texto.poner(x, BD_MAX_TEXTO_DIA)) {
-        mensaje(s_dia_info, C_ROJO, "No hay memoria: no ha cambiado nada.");
+        mensaje(s_dia_info, C_ROJO, TXT(NO_HAY_MEMORIA_NO_HA_CAMBIADO));
         bd->siguiente = s_ou_sig;
         return false;
     }
@@ -1140,19 +1139,19 @@ static void dia_borrar_si()
 static void dia_borrar_cb(lv_event_t *e)
 {
     (void)e;
-    dlg_abrir(D_DIA, "¿Borrar la nota de este día?", LV_SYMBOL_TRASH "  Borrar", dia_borrar_si, "Cancelar", nullptr, nullptr,
+    dlg_abrir(D_DIA, TXT(BORRAR_LA_NOTA_DE_ESTE_DIA), TXT(BORRAR_4), dia_borrar_si, TXT(CANCELAR_2), nullptr, nullptr,
               nullptr);
 }
 
 static void crear_dia()
 {
     Pantalla &p = nueva_pantalla(P_UT_DIA, P_UT_CAL);
-    lv_obj_t *atras = cabecera(p, ICO_CAL, "Nota del día", lv_color_hex(0xEF5350), &s_dia_titulo);
+    lv_obj_t *atras = cabecera(p, ICO_CAL, TXT(NOTA_DEL_DIA), lv_color_hex(0xEF5350), &s_dia_titulo);
     lv_obj_t *c = cuerpo(p, true);
-    s_dia_campo = crear_campo(c, p.grp, false, "Escribe la nota de este día", BD_MAX_TEXTO_DIA, 110);
+    s_dia_campo = crear_campo(c, p.grp, false, TXT(ESCRIBE_LA_NOTA_DE_ESTE_DIA), BD_MAX_TEXTO_DIA, 110);
     lv_obj_t *f = fila_botones(c);
-    s_dia_guardar = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar", dia_guardar_cb, nullptr);
-    s_dia_borrar = boton(f, p.grp, LV_SYMBOL_TRASH "  Borrar", dia_borrar_cb, nullptr);
+    s_dia_guardar = boton(f, p.grp, TXT(GUARDAR), dia_guardar_cb, nullptr);
+    s_dia_borrar = boton(f, p.grp, TXT(BORRAR_4), dia_borrar_cb, nullptr);
     s_dia_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
     p.puede_salir = puede_salir_editor;
@@ -1177,7 +1176,7 @@ static void texto_lugar(const Lugar &x, const PosicionGps &p, char *out, size_t 
         char dist[24];
         double r = geo_rumbo(p.lat, p.lon, la, lo);
         geo_texto_distancia(geo_distancia_m(p.lat, p.lon, la, lo), dist, sizeof(dist));
-        snprintf(out, n, "%s hacia el %s (%d°)", dist, geo_cardinal(r), (int)lround(r) % 360);
+        snprintf(out, n, TXT(HACIA_EL), dist, geo_cardinal(r), (int)lround(r) % 360);
     } else {
         geo_texto_coord(la, lo, out, n);
     }
@@ -1196,7 +1195,7 @@ static void gps_pintar_lista()
         return;
     }
     if (bd->lugares.empty()) {
-        parrafo(s_gps_lista, T_PEQ, C_TEXTO2, "Aún no hay lugares. «Guardar aquí» guarda donde estás (cifrado).");
+        parrafo(s_gps_lista, T_PEQ, C_TEXTO2, TXT(AUN_NO_HAY_LUGARES_GUARDAR_AQUI));
         return;
     }
     PosicionGps p;
@@ -1239,11 +1238,11 @@ static void gps_refrescar(bool lista_entera)
     gps_posicion(&p);
     char t[160];
     GpsEstado e = gps_estado();
-    const char *est = e == GPS_DETECTANDO ? "buscando el módulo…" : e == GPS_NO_ENCONTRADO ? "no se encuentra el módulo"
-                    : p.valida ? "con posición" : "sin posición (mejor al aire libre)";
+    const char *est = e == GPS_DETECTANDO ? TXT(BUSCANDO_EL_MODULO) : e == GPS_NO_ENCONTRADO ? TXT(NO_SE_ENCUENTRA_EL_MODULO)
+                    : p.valida ? TXT(CON_POSICION) : TXT(SIN_POSICION_MEJOR_AL_AIRE_LIBRE);
     char hd[16] = "";
     if (p.valida && p.hdop > 0) con_coma(p.hdop, 1, hd, sizeof(hd));
-    snprintf(t, sizeof(t), "GPS %s · %u satélites%s%s", est, gps_satelites(), hd[0] ? " · precisión " : "", hd);
+    snprintf(t, sizeof(t), TXT(GPS_SATELITES_2), est, gps_satelites(), hd[0] ? TXT(PRECISION) : "", hd);
     pintar(s_gps_estado, p.valida ? C_VERDE : C_AMBAR, t);
     if (p.valida) {
         geo_texto_coord(p.lat, p.lon, t, sizeof(t));
@@ -1251,13 +1250,13 @@ static void gps_refrescar(bool lista_entera)
         char alt[24] = "—", vel[24], rum[40] = "";
         if (p.hay_altitud) snprintf(alt, sizeof(alt), "%d m", (int)lround(p.altitud_m));
         con_coma(p.velocidad_kmh, 1, vel, sizeof(vel));
-        if (p.hay_rumbo) snprintf(rum, sizeof(rum), " · rumbo %d° (%s)", (int)lround(p.rumbo) % 360, geo_cardinal(p.rumbo));
-        snprintf(t, sizeof(t), "Altitud %s · velocidad %s km/h%s", alt, vel, rum);
+        if (p.hay_rumbo) snprintf(rum, sizeof(rum), TXT(RUMBO), (int)lround(p.rumbo) % 360, geo_cardinal(p.rumbo));
+        snprintf(t, sizeof(t), TXT(ALTITUD_VELOCIDAD_KM_H), alt, vel, rum);
         lv_label_set_text(s_gps_datos, t);
         lv_obj_clear_state(s_gps_aqui, LV_STATE_DISABLED);
     } else {
         lv_label_set_text(s_gps_coord, "—");
-        lv_label_set_text(s_gps_datos, "Sin posición todavía: tarda de 1 a 5 minutos al aire libre.");
+        lv_label_set_text(s_gps_datos, TXT(SIN_POSICION_TODAVIA_TARDA_DE_1));
         lv_obj_add_state(s_gps_aqui, LV_STATE_DISABLED);
     }
     if (lista_entera) {
@@ -1290,15 +1289,15 @@ static void gps_nuevo_cb(lv_event_t *e)
 static void crear_gps()
 {
     Pantalla &p = nueva_pantalla(P_UT_GPS, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_MAPA, "GPS y lugares", C_VERDE);
+    lv_obj_t *atras = cabecera(p, ICO_MAPA, TXT(GPS_Y_LUGARES), C_VERDE);
     lv_obj_t *c = cuerpo(p, false);
     s_gps_estado = parrafo(c, T_PEQ, C_AMBAR, "");
     s_gps_coord = grande(c, &font_es_22, C_TEXTO, "—");
     s_gps_datos = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_obj_t *f = fila_botones(c);
-    s_gps_aqui = boton(f, p.grp, LV_SYMBOL_SAVE "  Guardar aquí", gps_aqui_cb, nullptr);
-    boton(f, p.grp, LV_SYMBOL_PLUS "  Lugar nuevo", gps_nuevo_cb, nullptr);
-    seccion(c, "Lugares guardados (cifrados)");
+    s_gps_aqui = boton(f, p.grp, TXT(GUARDAR_AQUI), gps_aqui_cb, nullptr);
+    boton(f, p.grp, TXT(LUGAR_NUEVO), gps_nuevo_cb, nullptr);
+    seccion(c, TXT(LUGARES_GUARDADOS_CIFRADOS));
     s_gps_lista = contenedor(c);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_gps;
@@ -1330,8 +1329,8 @@ static void abrir_lugar(uint32_t id, bool aqui)
     s_orig[0].poner(txt(s_lu_nombre), BD_MAX_NOMBRE_UT);
     s_orig[1].poner(la, 24);
     s_orig[2].poner(lo, 24);
-    lv_label_set_text(s_lu_cab, i >= 0 ? "Lugar" : "Lugar nuevo");
-    mensaje(s_lu_info, C_TEXTO2, "Coordenadas en grados: «40,4168» y «-3,7038» (o «3,7038 O»).");
+    lv_label_set_text(s_lu_cab, i >= 0 ? TXT(LUGAR) : TXT(LUGAR_NUEVO_2));
+    mensaje(s_lu_info, C_TEXTO2, TXT(COORDENADAS_EN_GRADOS_40_4168_Y));
     if (i >= 0) lv_obj_clear_state(s_lu_borrar, LV_STATE_DISABLED);
     else lv_obj_add_state(s_lu_borrar, LV_STATE_DISABLED);
     if (aqui) {   // con la posición del GPS (lo «original» sigue vacío: hay cambios que guardar)
@@ -1342,7 +1341,7 @@ static void abrir_lugar(uint32_t id, bool aqui)
             texto_coord_campo(p.lon, lo, sizeof(lo));
             poner_en_campo(s_lu_lat, la);
             poner_en_campo(s_lu_lon, lo);
-            mensaje(s_lu_info, C_TEXTO2, "Con tu posición del GPS. Ponle un nombre y pulsa Guardar.");
+            mensaje(s_lu_info, C_TEXTO2, TXT(CON_TU_POSICION_DEL_GPS_PONLE_UN));
         }
     }
     ir(P_UT_LUGAR);
@@ -1354,7 +1353,7 @@ static void lugar_mi_posicion_cb(lv_event_t *e)
     PosicionGps p;
     gps_posicion(&p);
     if (!p.valida) {
-        mensaje(s_lu_info, C_AMBAR, "El GPS aún no tiene posición.");
+        mensaje(s_lu_info, C_AMBAR, TXT(EL_GPS_AUN_NO_TIENE_POSICION));
         return;
     }
     char la[24], lo[24];
@@ -1362,25 +1361,25 @@ static void lugar_mi_posicion_cb(lv_event_t *e)
     texto_coord_campo(p.lon, lo, sizeof(lo));
     poner_en_campo(s_lu_lat, la);
     poner_en_campo(s_lu_lon, lo);
-    mensaje(s_lu_info, C_TEXTO2, "Puesta tu posición del GPS.");
+    mensaje(s_lu_info, C_TEXTO2, TXT(PUESTA_TU_POSICION_DEL_GPS));
 }
 
 static bool guardar_lugar(PantallaId despues)
 {
     double la, lo;
     if (en_blanco(txt(s_lu_nombre))) {
-        mensaje(s_lu_info, C_AMBAR, "Falta el nombre del lugar.");
+        mensaje(s_lu_info, C_AMBAR, TXT(FALTA_EL_NOMBRE_DEL_LUGAR));
         return false;
     }
     if (!geo_leer(txt(s_lu_lat), true, &la) || !geo_leer(txt(s_lu_lon), false, &lo)) {
-        mensaje(s_lu_info, C_AMBAR, "Las coordenadas no valen: latitud de -90 a 90 y longitud de -180 a 180.");
+        mensaje(s_lu_info, C_AMBAR, TXT(LAS_COORDENADAS_NO_VALEN_LATITUD));
         return false;
     }
     if (!preparar_cambio(s_lu_info)) return false;
     BaseDatos *bd = ui_bd_datos();
     int i = s_eu_id ? bd->indice_lugar(s_eu_id) : -1;
     if (i < 0 && bd->lugares.size() >= BD_MAX_LUGARES) {
-        mensaje(s_lu_info, C_ROJO, "Ya hay 300 lugares: borra alguno antes.");
+        mensaje(s_lu_info, C_ROJO, TXT(YA_HAY_300_LUGARES_BORRA_ALGUNO));
         return false;
     }
     Lugar x;
@@ -1390,7 +1389,7 @@ static bool guardar_lugar(PantallaId despues)
     x.lon_e7 = (int32_t)lround(lo * 1e7);
     if (!x.nombre.poner(txt(s_lu_nombre), BD_MAX_NOMBRE_UT)) {
         bd->siguiente = s_ou_sig;
-        mensaje(s_lu_info, C_ROJO, "No hay memoria: no ha cambiado nada.");
+        mensaje(s_lu_info, C_ROJO, TXT(NO_HAY_MEMORIA_NO_HA_CAMBIADO));
         return false;
     }
     if (i < 0) s_eu_id = x.id;
@@ -1417,23 +1416,23 @@ static void lugar_borrar_si()
 static void lugar_borrar_cb(lv_event_t *e)
 {
     (void)e;
-    dlg_abrir(D_LUGAR, "¿Borrar este lugar?", LV_SYMBOL_TRASH "  Borrar", lugar_borrar_si, "Cancelar", nullptr, nullptr,
+    dlg_abrir(D_LUGAR, TXT(BORRAR_ESTE_LUGAR), TXT(BORRAR_4), lugar_borrar_si, TXT(CANCELAR_2), nullptr, nullptr,
               nullptr);
 }
 
 static void crear_lugar()
 {
     Pantalla &p = nueva_pantalla(P_UT_LUGAR, P_UT_GPS);
-    lv_obj_t *atras = cabecera(p, ICO_MAPA, "Lugar", C_VERDE, &s_lu_cab);
+    lv_obj_t *atras = cabecera(p, ICO_MAPA, TXT(LUGAR), C_VERDE, &s_lu_cab);
     lv_obj_t *c = cuerpo(p, true);
-    s_lu_nombre = crear_campo(c, p.grp, false, "Nombre (p. ej. Casa)", BD_MAX_NOMBRE_UT);
-    s_lu_lat = crear_campo(c, p.grp, false, "Latitud (40,4168)", 20);
-    s_lu_lon = crear_campo(c, p.grp, false, "Longitud (-3,7038)", 20);
+    s_lu_nombre = crear_campo(c, p.grp, false, TXT(NOMBRE_P_EJ_CASA), BD_MAX_NOMBRE_UT);
+    s_lu_lat = crear_campo(c, p.grp, false, TXT(LATITUD_40_4168), 20);
+    s_lu_lon = crear_campo(c, p.grp, false, TXT(LONGITUD_3_7038), 20);
     lv_obj_t *f = fila_botones(c);
-    boton(f, p.grp, LV_SYMBOL_GPS "  Usar mi posición", lugar_mi_posicion_cb, nullptr);
+    boton(f, p.grp, TXT(USAR_MI_POSICION), lugar_mi_posicion_cb, nullptr);
     lv_obj_t *f2 = fila_botones(c);
-    s_lu_guardar = boton(f2, p.grp, LV_SYMBOL_SAVE "  Guardar", lugar_guardar_cb, nullptr);
-    s_lu_borrar = boton(f2, p.grp, LV_SYMBOL_TRASH "  Borrar", lugar_borrar_cb, nullptr);
+    s_lu_guardar = boton(f2, p.grp, TXT(GUARDAR), lugar_guardar_cb, nullptr);
+    s_lu_borrar = boton(f2, p.grp, TXT(BORRAR_4), lugar_borrar_cb, nullptr);
     s_lu_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
     p.puede_salir = puede_salir_editor;
@@ -1468,7 +1467,7 @@ static PanelGen s_pg[3];               // 0 = Utilidades → Generador; SUG_EDIT
 static OpcionesGen s_gen_suelta;       // (si la bóveda no está lista; tras el login siempre lo está)
 static OpcionesGen s_gen_al_entrar;    // las de al entrar al Generador: si cambian, se guardan al salir
 static bool s_gen_al_gestor = false;   // «Guardar como contraseña nueva»: las opciones se guardan con la contraseña
-static const char GEN_INFO[] = "Del generador aleatorio de verdad (TRNG) del T-Deck.";
+static const char *gen_info() { return TXT(DEL_GENERADOR_ALEATORIO_DE); }
 
 static OpcionesGen &opg()
 {
@@ -1515,7 +1514,7 @@ static void gen_pintar_opciones(PanelGen &g)
     const OpcionesGen &o = opg();
     uint8_t modo = modo_de(g, o);
     char t[48];
-    snprintf(t, sizeof(t), "Largo: %d caracteres", o.largo);
+    snprintf(t, sizeof(t), TXT(LARGO_CARACTERES), o.largo);
     lv_label_set_text(g.largo_l, t);
     for (int i = 0; i < 3; i++) marcar(g.juego[i], (o.juegos >> i) & 1);
     for (int i = 0; i < 4; i++) marcar(g.sim[i], o.simbolos == i);
@@ -1526,9 +1525,9 @@ static void gen_pintar_opciones(PanelGen &g)
     ver(g.op_clave, modo == GEN_MODO_CLAVE);
     ver(g.op_facil, modo == GEN_MODO_FACIL);
     if (g.sugerir) return;
-    snprintf(t, sizeof(t), "Palabras: %d", o.palabras);
+    snprintf(t, sizeof(t), TXT(PALABRAS), o.palabras);
     lv_label_set_text(g.pal_l, t);
-    snprintf(t, sizeof(t), "Separador: %s", o.sep == ' ' ? "espacio" : o.sep == '-' ? "-" : o.sep == '.' ? "." : "_");
+    snprintf(t, sizeof(t), TXT(SEPARADOR), o.sep == ' ' ? TXT(ESPACIO_2) : o.sep == '-' ? "-" : o.sep == '.' ? "." : "_");
     texto_boton(g.sep_b, t);
     marcar(g.mayus, o.mayus);
     marcar(g.num, o.numero);
@@ -1540,7 +1539,7 @@ static void gen_pintar_opciones(PanelGen &g)
 // sembrado antes de encender la radio, 7.6.)
 static const char *sin_azar(const char *si_no)
 {
-    return cripto_wifi_encendido() ? "El Wi-Fi está encendido unos segundos (tiempo u hora): vuelve a intentarlo enseguida."
+    return cripto_wifi_encendido() ? TXT(EL_WI_FI_ESTA_ENCENDIDO_UNOS_2)
                                    : si_no;
 }
 
@@ -1560,14 +1559,14 @@ static bool gen_generar(PanelGen &g)
     if (!ok) {
         cripto_borrar(c, sizeof(c));
         borrar_campo(g.campo);
-        pintar(g.info, C_ROJO, sin_azar("No se pudo generar: el generador aleatorio (TRNG) no responde."));
+        pintar(g.info, C_ROJO, sin_azar(TXT(NO_SE_PUDO_GENERAR_EL_GENERADOR_2)));
         return false;
     }
     poner_en_campo(g.campo, c);   // campo de contraseña: oculta; el ojo la enseña
     cripto_borrar(c, sizeof(c));
     double bits = gen_bits_opciones(o);
     char t[160];
-    snprintf(t, sizeof(t), "Unos %d bits de azar: %s. Toca el ojo para verla.", (int)bits, gen_fuerza(bits));
+    snprintf(t, sizeof(t), TXT(UNOS_BITS_DE_AZAR_TOCA_EL_OJO), (int)bits, gen_fuerza(bits));
     pintar(g.info, bits >= 60 ? C_VERDE : bits >= 45 ? C_AMBAR : C_ROJO, t);
     return true;
 }
@@ -1650,18 +1649,92 @@ static void gen_sep_cb(lv_event_t *e)
     gen_cambio(panel_de(e));
 }
 
-static void gen_cb(lv_event_t *e) { gen_generar(panel_de(e)); }
+// --- Escribir por USB lo generado (V4) ----------------------------------------------------------------------
+// Como en las contraseñas guardadas (ui_usb.cpp: cuenta atrás, sin Intro, cualquier tecla cancela). Se puede
+// repetir (p. ej. para el campo de repetir la contraseña): siempre lo que hay en el campo. Si se escribió y no se
+// ha guardado, al salir del Generador (o al generar otra) se pregunta si guardarla, para no perderla.
+// Todo en la PSRAM (se reserva al crear la pantalla): aquí solo queda el puntero (sin RAM interna nueva).
+struct GenUsb {
+    DialogoUt dlg;            // «Guardar / Descartar / Seguir aquí»
+    lv_obj_t *btn;            // «Escribir por USB»
+    PantallaId destino;       // a dónde se iba al salir
+    bool escrita;             // se escribió por USB lo que hay en el campo y aún no se ha guardado
+    bool generar;             // la pregunta salió al pulsar «Generar» (no al salir)
+};
+static GenUsb *s_gu = nullptr;
+#define D_GEN (s_gu->dlg)
+#define s_gen_usb (s_gu->btn)
+#define s_gen_escrita (s_gu->escrita)
+#define s_gen_destino (s_gu->destino)
+#define s_gen_generar (s_gu->generar)
+
+static void gen_usb_fin(ResUsb r, const char *t)
+{
+    if (r == RU_HECHO && s_gu) s_gen_escrita = true;
+    pintar(s_pg[0].info, r == RU_HECHO ? C_VERDE : r == RU_CANCELADO ? C_AMBAR : C_ROJO, t);
+}
+
+static void gen_usb_cb(lv_event_t *e)
+{
+    (void)e;
+    PanelGen &g = s_pg[0];
+    if (!s_gu || ui_usb_activo()) return;
+    if (en_blanco(txt(g.campo))) {
+        pintar(g.info, C_AMBAR, TXT(PRIMERO_PULSA_GENERAR));
+        return;
+    }
+    ui_usb_escribir(txt(g.campo), nullptr, TXT(ESCRIBIR_POR_USB), gen_usb_fin);   // (se copia al empezar)
+}
+
+static void gen_guardar_cb(lv_event_t *e);
+static void gen_dlg_guardar() { gen_guardar_cb(nullptr); }
+static void gen_dlg_descartar()
+{
+    s_gen_escrita = false;
+    if (s_gen_generar) gen_generar(s_pg[0]);
+    else ir(s_gen_destino);
+}
+
+static void gen_preguntar(bool generar, PantallaId destino)
+{
+    s_gen_generar = generar;
+    s_gen_destino = destino;
+    dlg_abrir(D_GEN, TXT(LA_ESCRIBISTE_POR_USB_Y_NO_ESTA), TXT(GUARDAR), gen_dlg_guardar, TXT(DESCARTAR_2),
+              gen_dlg_descartar, TXT(SEGUIR_EN_EL_GENERADOR), nullptr);
+}
+
+static bool gen_puede_salir(PantallaId destino)
+{
+    if (!s_gu) return true;
+    if (D_GEN.abierto) {   // Atrás con la pregunta abierta = seguir en el Generador
+        dlg_cerrar(D_GEN);
+        return false;
+    }
+    if (!s_gen_escrita || !auth_sesion_abierta() || en_blanco(txt(s_pg[0].campo))) return true;
+    gen_preguntar(false, destino);
+    return false;
+}
+
+static void gen_cb(lv_event_t *e)
+{
+    PanelGen &g = panel_de(e);
+    if (&g == &s_pg[0] && s_gu && s_gen_escrita && !en_blanco(txt(g.campo))) return gen_preguntar(true, P_UT_GEN);
+    gen_generar(g);
+}
 
 static void gen_guardar_cb(lv_event_t *e)
 {
     (void)e;
     PanelGen &g = s_pg[0];
     if (en_blanco(txt(g.campo))) {
-        pintar(g.info, C_AMBAR, "Primero pulsa Generar.");
+        pintar(g.info, C_AMBAR, TXT(PRIMERO_PULSA_GENERAR));
         return;
     }
     s_gen_al_gestor = true;   // (las opciones se guardan con la contraseña)
+    bool escrita = s_gu && s_gen_escrita;
+    if (s_gu) s_gen_escrita = false;   // (va al editor de la contraseña nueva: ya no se pregunta al salir)
     if (!ui_bd_nueva_cuenta_con_clave(txt(g.campo), P_UT_GEN)) {
+        if (s_gu) s_gen_escrita = escrita;
         s_gen_al_gestor = false;
         pintar(g.info, C_ROJO, ui_bd_por_que_no());
     }
@@ -1686,45 +1759,43 @@ static void gen_opciones_crear(PanelGen &g, lv_obj_t *c, lv_group_t *grp)
     boton(fl, grp, "+1", gen_mas_cb, (void *)(intptr_t)1);
     boton(fl, grp, "+4", gen_mas_cb, (void *)(intptr_t)4);
     lv_obj_t *fj = fila_botones(g.op_clave);
-    static const char *const JUEGO[3] = {"ABC", "abc", "123"};
+    static const char *const JUEGO[3] = {NO_T("ABC"), "abc", "123"};
     for (int i = 0; i < 3; i++) {
         g.juego[i] = boton(fj, grp, JUEGO[i], gen_juego_cb, (void *)(uintptr_t)(1u << i));
         marcable(g.juego[i], false);
     }
-    parrafo(g.op_clave, T_NORMAL, C_TEXTO, "Símbolos:");
+    parrafo(g.op_clave, T_NORMAL, C_TEXTO, TXT(SIMBOLOS));
     lv_obj_t *fs = fila_botones(g.op_clave);
-    static const char *const SIM[4] = {"Ninguno", "- _", "Todos", "Los míos"};
+    const char *const SIM[4] = {TXT(NINGUNO), "- _", TXT(TODOS), TXT(LOS_MIOS)};
     for (int i = 0; i < 4; i++) {
         g.sim[i] = boton(fs, grp, SIM[i], gen_sim_cb, (void *)(uintptr_t)i);
         marcable(g.sim[i], false);
     }
-    g.mios = crear_campo(g.op_clave, grp, false, "Tus símbolos, p. ej. -_.!", GEN_MIOS_MAX);
+    g.mios = crear_campo(g.op_clave, grp, false, TXT(TUS_SIMBOLOS_P_EJ), GEN_MIOS_MAX);
     lv_obj_add_event_cb(g.mios, gen_mios_cb, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_add_event_cb(g.mios, gen_mios_listo_cb, LV_EVENT_READY, nullptr);
-    parrafo(g.op_clave, T_PEQ, C_TEXTO2, "«Todos»: ! # $ % & * + - = ? @ _ . :");
+    parrafo(g.op_clave, T_PEQ, C_TEXTO2, TXT(TODOS_2));
     lv_obj_t *fp = fila_botones(g.op_clave);
-    g.sin_par = boton(fp, grp, "Sin parecidos (0 O 1 l I)", gen_conmutar_cb, nullptr);
+    g.sin_par = boton(fp, grp, TXT(SIN_PARECIDOS_0_O_1_L_I), gen_conmutar_cb, nullptr);
     marcable(g.sin_par, false);
     // «Fácil de recordar» (V3): sin opciones; siempre igual.
     g.op_facil = contenedor(c);
     parrafo(g.op_facil, T_PEQ, C_TEXTO2,
-            "5 palabras en español sin tildes ni ñ, con la primera letra en mayúscula, separadas por puntos y con un "
-            "número de 2 cifras al final, como Caballo.Puerta.Nube.Lento.Mar.27. Unos 61 bits de azar. Solo letras, "
-            "cifras y puntos: sale igual con teclado español o inglés (también al escribirla por USB).");
+            TXT(N_5_PALABRAS_EN_ESPANOL_SIN_TILDES));
     if (g.sugerir) return;
     g.op_frase = contenedor(c);
     g.pal_l = parrafo(g.op_frase, T_NORMAL, C_TEXTO, "");
     lv_obj_t *fw = fila_botones(g.op_frase);
-    boton(fw, grp, "-1 palabra", gen_mas_cb, (void *)(intptr_t)-100);
-    boton(fw, grp, "+1 palabra", gen_mas_cb, (void *)(intptr_t)100);
+    boton(fw, grp, TXT(N_1_PALABRA), gen_mas_cb, (void *)(intptr_t)-100);
+    boton(fw, grp, TXT(N_1_PALABRA_2), gen_mas_cb, (void *)(intptr_t)100);
     lv_obj_t *fsep = fila_botones(g.op_frase);
     g.sep_b = boton(fsep, grp, "", gen_sep_cb, nullptr);
     lv_obj_t *fm = fila_botones(g.op_frase);
-    g.mayus = boton(fm, grp, "Mayúsculas", gen_conmutar_cb, nullptr);
+    g.mayus = boton(fm, grp, TXT(MAYUSCULAS_2), gen_conmutar_cb, nullptr);
     marcable(g.mayus, false);
-    g.num = boton(fm, grp, "Con número", gen_conmutar_cb, nullptr);
+    g.num = boton(fm, grp, TXT(CON_NUMERO), gen_conmutar_cb, nullptr);
     marcable(g.num, false);
-    parrafo(g.op_frase, T_PEQ, C_TEXTO2, "Palabras sin tildes ni ñ: se escriben en cualquier teclado.");
+    parrafo(g.op_frase, T_PEQ, C_TEXTO2, TXT(PALABRAS_SIN_TILDES_NI_N_SE));
 }
 
 static void al_mostrar_gen()
@@ -1736,8 +1807,12 @@ static void al_mostrar_gen()
 
 static void al_ocultar_gen()
 {
+    if (s_gu) {
+        s_gen_escrita = false;
+        if (D_GEN.abierto) dlg_cerrar(D_GEN);
+    }
     borrar_campo(s_pg[0].campo);   // lo generado, fuera de la pantalla y de la RAM
-    pintar(s_pg[0].info, C_TEXTO2, GEN_INFO);
+    pintar(s_pg[0].info, C_TEXTO2, gen_info());
     bool al_gestor = s_gen_al_gestor;
     s_gen_al_gestor = false;
     // Si cambiaron las opciones, se guardan (cifradas, en la bóveda). Con «Guardar como contraseña nueva» se guardan
@@ -1748,28 +1823,38 @@ static void al_ocultar_gen()
 static void crear_gen()
 {
     Pantalla &p = nueva_pantalla(P_UT_GEN, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_VARITA, "Generador", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, ICO_VARITA, TXT(GENERADOR), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, true);
     PanelGen &g = s_pg[0];
     g = PanelGen();
     lv_obj_t *f = fila_botones(c);
-    g.modo[GEN_MODO_CLAVE] = boton(f, p.grp, "Contraseña", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
-    g.modo[GEN_MODO_FRASE] = boton(f, p.grp, "Frase", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FRASE);
-    g.modo[GEN_MODO_FACIL] = boton(f, p.grp, "Fácil de recordar", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
+    g.modo[GEN_MODO_CLAVE] = boton(f, p.grp, TXT(CONTRASENA), gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
+    g.modo[GEN_MODO_FRASE] = boton(f, p.grp, TXT(FRASE), gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FRASE);
+    g.modo[GEN_MODO_FACIL] = boton(f, p.grp, TXT(FACIL_DE_RECORDAR), gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
     for (lv_obj_t *b : g.modo) marcable(b, false);
     gen_opciones_crear(g, c, p.grp);
     // Generar y el resultado
     lv_obj_t *fg = fila_botones(c);
-    lv_obj_t *bg = boton(fg, p.grp, LV_SYMBOL_REFRESH "  Generar", gen_cb, nullptr);
+    lv_obj_t *bg = boton(fg, p.grp, TXT(GENERAR), gen_cb, nullptr);
     lv_obj_set_style_bg_color(bg, lv_color_hex(0x00838F), 0);
-    g.campo = crear_campo(c, p.grp, true, "Pulsa Generar", GEN_SALIDA_MAX - 1);
-    g.info = parrafo(c, T_PEQ, C_TEXTO2, GEN_INFO);
+    g.campo = crear_campo(c, p.grp, true, TXT(PULSA_GENERAR), GEN_SALIDA_MAX - 1);
+    g.info = parrafo(c, T_PEQ, C_TEXTO2, gen_info());
     lv_obj_t *fb = fila_botones(c);
-    boton(fb, p.grp, LV_SYMBOL_SAVE "  Guardar como contraseña nueva", gen_guardar_cb, nullptr);
+    boton(fb, p.grp, TXT(GUARDAR_COMO_CONTRASENA_NUEVA), gen_guardar_cb, nullptr);
+    if (!s_gu) s_gu = (GenUsb *)heap_caps_calloc(1, sizeof(GenUsb), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (s_gu) {   // (sin PSRAM, el Generador sigue, sin este botón)
+        *s_gu = GenUsb();
+        s_gen_destino = P_UTILIDADES;
+        lv_obj_t *fu = fila_botones(c);
+        s_gen_usb = boton(fu, p.grp, TXT(ESCRIBIR_POR_USB), gen_usb_cb, nullptr);
+        ui_usb_boton(s_gen_usb);   // en gris sin ordenador, en color con él
+    }
     gen_pintar_opciones(g);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_gen;
     p.al_ocultar = al_ocultar_gen;
+    p.puede_salir = gen_puede_salir;
+    if (s_gu) dlg_crear(D_GEN, p, P_UT_GEN);
 }
 
 // --- «Sugerir» en el editor de contraseñas y «Otro tipo» en «Cambiar la contraseña» (ui_bd.cpp) ----------------
@@ -1783,14 +1868,14 @@ void ui_util_sugerir_crear(uint8_t cual, Pantalla &p, lv_obj_t *c, void (*usar)(
     g.sugerir = true;
     g.usar_cb = usar;
     g.campo = crear_campo(c, p.grp, true, "", GEN_SALIDA_MAX - 1);
-    g.info = parrafo(c, T_PEQ, C_TEXTO2, GEN_INFO);
+    g.info = parrafo(c, T_PEQ, C_TEXTO2, gen_info());
     lv_obj_t *fb = fila_botones(c);
-    lv_obj_t *otra = boton(fb, p.grp, LV_SYMBOL_REFRESH "  Otra", gen_cb, nullptr);
+    lv_obj_t *otra = boton(fb, p.grp, TXT(OTRA_2), gen_cb, nullptr);
     lv_obj_set_style_bg_color(otra, lv_color_hex(0x00838F), 0);
-    g.usar = boton(fb, p.grp, LV_SYMBOL_OK "  Usar esta", gen_usar_cb, nullptr);
+    g.usar = boton(fb, p.grp, TXT(USAR_ESTA), gen_usar_cb, nullptr);
     lv_obj_t *fm = fila_botones(c);   // contraseña o fácil de recordar (V3)
-    g.modo[GEN_MODO_CLAVE] = boton(fm, p.grp, "Contraseña", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
-    g.modo[GEN_MODO_FACIL] = boton(fm, p.grp, "Fácil de recordar", gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
+    g.modo[GEN_MODO_CLAVE] = boton(fm, p.grp, TXT(CONTRASENA), gen_modo_cb, (void *)(uintptr_t)GEN_MODO_CLAVE);
+    g.modo[GEN_MODO_FACIL] = boton(fm, p.grp, TXT(FACIL_DE_RECORDAR), gen_modo_cb, (void *)(uintptr_t)GEN_MODO_FACIL);
     marcable(g.modo[GEN_MODO_CLAVE], false);
     marcable(g.modo[GEN_MODO_FACIL], false);
     gen_opciones_crear(g, c, p.grp);
@@ -1813,7 +1898,7 @@ void ui_util_sugerir_cerrar(uint8_t cual)
     PanelGen *g = panel_sug(cual);
     if (!g || !g->campo) return;
     borrar_campo(g->campo);   // lo generado (si no se usó), fuera de la RAM
-    pintar(g->info, C_TEXTO2, GEN_INFO);
+    pintar(g->info, C_TEXTO2, gen_info());
 }
 
 // Para las pruebas de ui_bd (el editor y «Cambiar la contraseña»): lo que hay en el campo, «Usar esta» y los modos.
@@ -1832,7 +1917,6 @@ lv_obj_t *ui_util_sugerir_boton_modo(uint8_t cual, uint8_t modo)
     PanelGen *g = panel_sug(cual);
     return g && modo < 3 ? g->modo[modo] : nullptr;
 }
-
 
 // =====================================================================================================
 // 5. Códigos de verificación (TOTP)
@@ -1857,7 +1941,7 @@ static bool codigo_cuenta(const CuentaOtp &c, uint64_t t, char *out, size_t n)
               otp_totp(k, nk, t, c.periodo, c.digitos, (AlgOtp)c.alg, &v);
     cripto_borrar(k, sizeof(k));
     if (!ok) {
-        snprintf(out, n, "clave no válida");
+        snprintf(out, n, TXT(CLAVE_NO_VALIDA));
         return false;
     }
     char d[12];
@@ -1898,11 +1982,10 @@ static void totp_pintar()
     lv_obj_clean(s_to_lista);
     s_filas_otp.clear();
     if (hora_ok_totp()) {
-        pintar(s_to_aviso, C_TEXTO2, "Con la hora del GPS. Cada código vale unos segundos (los que salen entre paréntesis).");
+        pintar(s_to_aviso, C_TEXTO2, TXT(CON_LA_HORA_DEL_GPS_CADA_CODIGO));
     } else {
         pintar(s_to_aviso, C_AMBAR,
-               "Sin hora fiable no hay códigos: hace falta la hora del GPS (sal al aire libre). Con la hora "
-               "puesta a mano, nunca: con la hora mal, los códigos no sirven.");
+               TXT(SIN_HORA_FIABLE_NO_HAY_CODIGOS));
     }
     BaseDatos *bd = ui_bd_datos();
     if (!bd) {
@@ -1910,7 +1993,7 @@ static void totp_pintar()
         return;
     }
     if (bd->totp.empty())
-        parrafo(s_to_lista, T_PEQ, C_TEXTO2, "Aún no hay cuentas. Pulsa «Cuenta nueva» y escribe la clave que da la web.");
+        parrafo(s_to_lista, T_PEQ, C_TEXTO2, TXT(AUN_NO_HAY_CUENTAS_PULSA_CUENTA));
     Pantalla &pa = pantalla(P_UT_TOTP);
     for (const CuentaOtp &c : bd->totp) {
         FilaOtp fo;
@@ -1938,11 +2021,11 @@ static void totp_nueva_cb(lv_event_t *e)
 static void crear_totp()
 {
     Pantalla &p = nueva_pantalla(P_UT_TOTP, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_ESCUDO, "Códigos de verificación", C_TURQUESA);
+    lv_obj_t *atras = cabecera(p, ICO_ESCUDO, TXT(CODIGOS_DE_VERIFICACION), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, false);
     s_to_aviso = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_t *f = fila_botones(c);
-    boton(f, p.grp, LV_SYMBOL_PLUS "  Cuenta nueva", totp_nueva_cb, nullptr);
+    boton(f, p.grp, TXT(CUENTA_NUEVA), totp_nueva_cb, nullptr);
     s_to_lista = contenedor(c);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = totp_pintar;
@@ -1952,9 +2035,9 @@ static void crear_totp()
 static void cuenta_pintar_opciones()
 {
     char t[40];
-    snprintf(t, sizeof(t), "%u cifras", (unsigned)s_cu_d);
+    snprintf(t, sizeof(t), TXT(CIFRAS), (unsigned)s_cu_d);
     texto_boton(s_cu_dig, t);
-    snprintf(t, sizeof(t), "Cada %u s", (unsigned)s_cu_p);
+    snprintf(t, sizeof(t), TXT(CADA_S), (unsigned)s_cu_p);
     texto_boton(s_cu_per, t);
     texto_boton(s_cu_alg, otp_nombre_alg((AlgOtp)s_cu_a));
 }
@@ -1988,10 +2071,9 @@ static void abrir_cuenta_ut(uint32_t id)
     s_orig_op[1] = s_cu_p;
     s_orig_op[2] = s_cu_a;
     cuenta_pintar_opciones();
-    lv_label_set_text(s_cu_cab, i >= 0 ? "Cuenta" : "Cuenta nueva");
+    lv_label_set_text(s_cu_cab, i >= 0 ? TXT(CUENTA) : TXT(CUENTA_NUEVA_2));
     mensaje(s_cu_info, C_TEXTO2,
-            "La clave la da la web al activar la verificación en dos pasos (letras A-Z y cifras 2-7). "
-            "Casi siempre: 6 cifras, cada 30 s y SHA-1.");
+            TXT(LA_CLAVE_LA_DA_LA_WEB_AL_ACTIVAR));
     if (i >= 0) lv_obj_clear_state(s_cu_borrar, LV_STATE_DISABLED);
     else lv_obj_add_state(s_cu_borrar, LV_STATE_DISABLED);
     ir(P_UT_TOTP_ED);
@@ -2000,18 +2082,18 @@ static void abrir_cuenta_ut(uint32_t id)
 static bool guardar_cuenta(PantallaId despues)
 {
     if (en_blanco(txt(s_cu_nombre))) {
-        mensaje(s_cu_info, C_AMBAR, "Falta el nombre de la cuenta.");
+        mensaje(s_cu_info, C_AMBAR, TXT(FALTA_EL_NOMBRE_DE_LA_CUENTA));
         return false;
     }
     if (!otp_secreto_valido(txt(s_cu_secreto))) {
-        mensaje(s_cu_info, C_AMBAR, "La clave no vale: solo letras A-Z y cifras 2-7, y al menos 16.");
+        mensaje(s_cu_info, C_AMBAR, TXT(LA_CLAVE_NO_VALE_SOLO_LETRAS_A_Z));
         return false;
     }
     if (!preparar_cambio(s_cu_info)) return false;
     BaseDatos *bd = ui_bd_datos();
     int i = s_eu_id ? bd->indice_totp(s_eu_id) : -1;
     if (i < 0 && bd->totp.size() >= BD_MAX_TOTP) {
-        mensaje(s_cu_info, C_ROJO, "Ya hay 100 cuentas: borra alguna antes.");
+        mensaje(s_cu_info, C_ROJO, TXT(YA_HAY_100_CUENTAS_BORRA_ALGUNA));
         return false;
     }
     // La clave se guarda en mayúsculas, sin espacios ni guiones.
@@ -2032,7 +2114,7 @@ static bool guardar_cuenta(PantallaId despues)
     cripto_borrar(s, sizeof(s));
     if (!ok) {
         bd->siguiente = s_ou_sig;
-        mensaje(s_cu_info, C_ROJO, "No hay memoria: no ha cambiado nada.");
+        mensaje(s_cu_info, C_ROJO, TXT(NO_HAY_MEMORIA_NO_HA_CAMBIADO));
         return false;
     }
     if (i < 0) s_eu_id = x.id;
@@ -2059,24 +2141,24 @@ static void cuenta_borrar_si()
 static void cuenta_borrar_cb(lv_event_t *e)
 {
     (void)e;
-    dlg_abrir(D_CUENTA, "¿Borrar esta cuenta? Sin su clave ya no saldrán sus códigos.", LV_SYMBOL_TRASH "  Borrar",
-              cuenta_borrar_si, "Cancelar", nullptr, nullptr, nullptr);
+    dlg_abrir(D_CUENTA, TXT(BORRAR_ESTA_CUENTA_SIN_SU_CLAVE), TXT(BORRAR_4),
+              cuenta_borrar_si, TXT(CANCELAR_2), nullptr, nullptr, nullptr);
 }
 
 static void crear_cuenta_ut()
 {
     Pantalla &p = nueva_pantalla(P_UT_TOTP_ED, P_UT_TOTP);
-    lv_obj_t *atras = cabecera(p, ICO_ESCUDO, "Cuenta", C_TURQUESA, &s_cu_cab);
+    lv_obj_t *atras = cabecera(p, ICO_ESCUDO, TXT(CUENTA), C_TURQUESA, &s_cu_cab);
     lv_obj_t *c = cuerpo(p, true);
-    s_cu_nombre = crear_campo(c, p.grp, false, "Nombre (p. ej. Correo)", BD_MAX_NOMBRE_UT);
-    s_cu_secreto = crear_campo(c, p.grp, true, "Clave (letras y cifras)", BD_MAX_SECRETO);
+    s_cu_nombre = crear_campo(c, p.grp, false, TXT(NOMBRE_P_EJ_CORREO), BD_MAX_NOMBRE_UT);
+    s_cu_secreto = crear_campo(c, p.grp, true, TXT(CLAVE_LETRAS_Y_CIFRAS), BD_MAX_SECRETO);
     lv_obj_t *f = fila_botones(c);
     s_cu_dig = boton(f, p.grp, "", cuenta_opcion_cb, (void *)(intptr_t)0);
     s_cu_per = boton(f, p.grp, "", cuenta_opcion_cb, (void *)(intptr_t)1);
     s_cu_alg = boton(f, p.grp, "", cuenta_opcion_cb, (void *)(intptr_t)2);
     lv_obj_t *f2 = fila_botones(c);
-    s_cu_guardar = boton(f2, p.grp, LV_SYMBOL_SAVE "  Guardar", cuenta_guardar_cb, nullptr);
-    s_cu_borrar = boton(f2, p.grp, LV_SYMBOL_TRASH "  Borrar", cuenta_borrar_cb, nullptr);
+    s_cu_guardar = boton(f2, p.grp, TXT(GUARDAR), cuenta_guardar_cb, nullptr);
+    s_cu_borrar = boton(f2, p.grp, TXT(BORRAR_4), cuenta_borrar_cb, nullptr);
     s_cu_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     cuenta_pintar_opciones();
     lv_group_add_obj(p.grp, atras);
@@ -2110,7 +2192,7 @@ static void recordar_original()
         s_orig[1].poner(txt(s_lu_lat), 24);
         s_orig[2].poner(txt(s_lu_lon), 24);
         lv_obj_clear_state(s_lu_borrar, LV_STATE_DISABLED);
-        lv_label_set_text(s_lu_cab, "Lugar");
+        lv_label_set_text(s_lu_cab, TXT(LUGAR));
     } else if (s_eu == EU_CUENTA) {
         s_orig[0].poner(txt(s_cu_nombre), BD_MAX_NOMBRE_UT);
         s_orig[1].poner(txt(s_cu_secreto), BD_MAX_SECRETO);
@@ -2118,7 +2200,7 @@ static void recordar_original()
         s_orig_op[1] = s_cu_p;
         s_orig_op[2] = s_cu_a;
         lv_obj_clear_state(s_cu_borrar, LV_STATE_DISABLED);
-        lv_label_set_text(s_cu_cab, "Cuenta");
+        lv_label_set_text(s_cu_cab, TXT(CUENTA));
     }
 }
 
@@ -2156,14 +2238,14 @@ static void crono_pintar()
     char t[24];
     texto_tiempo(ms, false, t, sizeof(t));
     lv_label_set_text(s_cr_tiempo, t);
-    snprintf(t, sizeof(t), ",%lu", (unsigned long)(ms / 100 % 10));
+    snprintf(t, sizeof(t), "%c%lu", idioma_coma_decimal(), (unsigned long)(ms / 100 % 10));
     lv_label_set_text(s_cr_dec, ms >= 3600000 ? "" : t);
-    texto_boton(s_cr_btn, s_crono.marcha ? LV_SYMBOL_PAUSE "  Pausar" : LV_SYMBOL_PLAY "  Iniciar");
+    texto_boton(s_cr_btn, s_crono.marcha ? TXT(PAUSAR) : TXT(INICIAR));
     uint32_t r = temp_restante(s_temp, ahora);
     texto_tiempo(r ? r + 999 : 0, false, t, sizeof(t));   // redondeo hacia arriba: «00:01» hasta el final
     lv_label_set_text(s_te_tiempo, t);
     lv_obj_set_style_text_color(s_te_tiempo, s_temp.sonando ? C_ROJO : s_temp.marcha ? C_AMBAR : C_TEXTO, 0);
-    texto_boton(s_te_btn, s_temp.marcha ? LV_SYMBOL_PAUSE "  Pausar" : LV_SYMBOL_PLAY "  Iniciar");
+    texto_boton(s_te_btn, s_temp.marcha ? TXT(PAUSAR) : TXT(INICIAR));
 }
 
 static void crono_pintar_vueltas()
@@ -2176,7 +2258,7 @@ static void crono_pintar_vueltas()
         texto_tiempo(s_crono.vuelta[i], true, a, sizeof(a));
         uint32_t parcial = s_crono.vuelta[i] - (i + 1 < s_crono.n_vueltas ? s_crono.vuelta[i + 1] : 0);
         texto_tiempo(parcial, true, b, sizeof(b));
-        u += (size_t)snprintf(t + u, sizeof(t) - u, "%sVuelta %u: %s (+%s)", u ? "\n" : "",
+        u += (size_t)snprintf(t + u, sizeof(t) - u, TXT(VUELTA), u ? "\n" : "",
                               (unsigned)(s_crono.n_vueltas - i), a, b);
     }
     lv_label_set_text(s_cr_vueltas, t);
@@ -2294,8 +2376,8 @@ static void crear_alarma()
     lv_obj_t *l = lv_label_create(t);
     lv_obj_set_style_text_font(l, &font_es_22, 0);
     lv_obj_set_style_text_color(l, C_TEXTO, 0);
-    lv_label_set_text(l, "¡Se acabó el tiempo!");
-    s_alarma_btn = boton_texto(t, s_grp_alarma, LV_SYMBOL_STOP "  Parar", alarma_parar_cb, nullptr);
+    lv_label_set_text(l, TXT(SE_ACABO_EL_TIEMPO));
+    s_alarma_btn = boton_texto(t, s_grp_alarma, TXT(PARAR), alarma_parar_cb, nullptr);
     lv_obj_set_size(s_alarma_btn, LV_PCT(100), 50);
     lv_obj_set_style_text_font(lv_obj_get_child(s_alarma_btn, 0), &font_es_22, 0);
     lv_obj_add_flag(s_alarma, LV_OBJ_FLAG_HIDDEN);
@@ -2304,9 +2386,9 @@ static void crear_alarma()
 static void crear_crono()
 {
     Pantalla &p = nueva_pantalla(P_UT_CRONO, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_CRONO, "Cronómetro y temporizador", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, ICO_CRONO, TXT(CRONOMETRO_Y_TEMPORIZADOR), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
-    seccion(c, "Cronómetro");
+    seccion(c, TXT(CRONOMETRO));
     lv_obj_t *r = lv_obj_create(c);
     lv_obj_remove_style_all(r);
     lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
@@ -2322,29 +2404,28 @@ static void crear_crono()
     lv_obj_set_style_pad_bottom(s_cr_dec, 8, 0);
     lv_obj_t *f = fila_botones(c);
     s_cr_btn = boton(f, p.grp, "", crono_cb, (void *)(intptr_t)0);
-    boton(f, p.grp, LV_SYMBOL_LOOP "  Vuelta", crono_cb, (void *)(intptr_t)1);
-    boton(f, p.grp, LV_SYMBOL_REFRESH "  A cero", crono_cb, (void *)(intptr_t)2);
+    boton(f, p.grp, TXT(VUELTA_2), crono_cb, (void *)(intptr_t)1);
+    boton(f, p.grp, TXT(A_CERO), crono_cb, (void *)(intptr_t)2);
     s_cr_vueltas = parrafo(c, T_PEQ, C_TEXTO2, "");
-    seccion(c, "Temporizador");
+    seccion(c, TXT(TEMPORIZADOR));
     s_te_tiempo = grande(c, &font_reloj_56, C_TEXTO, "05:00");
     lv_obj_t *fp = fila_botones(c);
     static const uint8_t MIN[5] = {1, 3, 5, 10, 15};
     for (uint8_t m : MIN) {
         char t[12];
-        snprintf(t, sizeof(t), "%u min", (unsigned)m);
+        snprintf(t, sizeof(t), NO_T("%u min"), (unsigned)m);
         boton(fp, p.grp, t, temp_preset_cb, (void *)(uintptr_t)m);
     }
     lv_obj_t *fa = fila_botones(c);
-    boton(fa, p.grp, "-1 min", temp_cb, (void *)(intptr_t)-60);
-    boton(fa, p.grp, "+1 min", temp_cb, (void *)(intptr_t)60);
+    boton(fa, p.grp, NO_T("-1 min"), temp_cb, (void *)(intptr_t)-60);
+    boton(fa, p.grp, NO_T("+1 min"), temp_cb, (void *)(intptr_t)60);
     boton(fa, p.grp, "-10 s", temp_cb, (void *)(intptr_t)-10);
     boton(fa, p.grp, "+10 s", temp_cb, (void *)(intptr_t)10);
     lv_obj_t *fi = fila_botones(c);
     s_te_btn = boton(fi, p.grp, "", temp_cb, (void *)(intptr_t)0);
-    boton(fi, p.grp, LV_SYMBOL_REFRESH "  Reiniciar", temp_cb, (void *)(intptr_t)1);
+    boton(fi, p.grp, TXT(REINICIAR), temp_cb, (void *)(intptr_t)1);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El aviso sale aunque estés en otra pantalla o con la bóveda bloqueada, con tres pitidos que se "
-            "repiten unos 40 s. Los tiempos solo cambian con el temporizador en pausa.");
+            TXT(EL_AVISO_SALE_AUNQUE_ESTES_EN));
     if (!s_temp.duracion && !s_temp.marcha && !s_temp.sonando) temp_poner(s_temp, 5 * 60000u);
     crono_pintar();
     crono_pintar_vueltas();
@@ -2363,7 +2444,7 @@ static void sol_pintar()
 {
     char f[96], t[300], o[120];
     texto_fecha_larga(s_so_y, s_so_m, s_so_d, f, sizeof(f));
-    if (s_so_aprox && strlen(f) + 32 < sizeof(f)) strcat(f, " (aún sin hora)");
+    if (s_so_aprox && strlen(f) + 32 < sizeof(f)) strcat(f, TXT(AUN_SIN_HORA));
     lv_label_set_text(s_so_fecha, f);
     double lat = 0, lon = 0;
     bool hay = false;
@@ -2373,7 +2454,7 @@ static void sol_pintar()
         lat = x.lat_e7 / 1e7;
         lon = x.lon_e7 / 1e7;
         hay = true;
-        snprintf(o, sizeof(o), "En: %s", x.nombre.c());
+        snprintf(o, sizeof(o), TXT(EN_2), x.nombre.c());
     } else {
         s_so_lugar = -1;
         PosicionGps p;
@@ -2382,12 +2463,12 @@ static void sol_pintar()
             lat = p.lat;
             lon = p.lon;
             hay = true;
-            snprintf(o, sizeof(o), "En: tu posición del GPS");
+            snprintf(o, sizeof(o), TXT(EN_TU_POSICION_DEL_GPS));
         } else if (gps_ultima_posicion(&lat, &lon)) {
             hay = true;
-            snprintf(o, sizeof(o), "En: la última posición del GPS");
+            snprintf(o, sizeof(o), TXT(EN_LA_ULTIMA_POSICION_DEL_GPS));
         } else {
-            snprintf(o, sizeof(o), "Sin posición: espera al GPS o elige un lugar guardado.");
+            snprintf(o, sizeof(o), TXT(SIN_POSICION_ESPERA_AL_GPS_O));
         }
     }
     pintar(s_so_origen, hay ? C_TEXTO2 : C_AMBAR, o);
@@ -2400,14 +2481,14 @@ static void sol_pintar()
     char hs[12], hp[12], hm[12];
     hora_local_de(s_so_y, s_so_m, s_so_d, md, hm, sizeof(hm));
     if (e == SOL_NOCHE_POLAR) {
-        snprintf(t, sizeof(t), "Noche polar: hoy el sol no sale.\nMediodía solar: %s", hm);
+        snprintf(t, sizeof(t), TXT(NOCHE_POLAR_HOY_EL_SOL_NO_SALE), hm);
     } else if (e == SOL_MEDIANOCHE) {
-        snprintf(t, sizeof(t), "Sol de medianoche: hoy no se pone.\nMediodía solar: %s", hm);
+        snprintf(t, sizeof(t), TXT(SOL_DE_MEDIANOCHE_HOY_NO_SE_PONE), hm);
     } else {
         hora_local_de(s_so_y, s_so_m, s_so_d, s, hs, sizeof(hs));
         hora_local_de(s_so_y, s_so_m, s_so_d, p, hp, sizeof(hp));
         int luz = (int)lround(p - s);
-        snprintf(t, sizeof(t), "Salida: %s\nPuesta: %s\nMediodía: %s\nLuz del día: %d h %02d min", hs, hp, hm, luz / 60,
+        snprintf(t, sizeof(t), TXT(SALIDA_PUESTA_MEDIODIA_LUZ_DEL), hs, hp, hm, luz / 60,
                  luz % 60);
     }
     lv_label_set_text(s_so_res, t);
@@ -2439,19 +2520,19 @@ static void al_mostrar_sol()
 static void crear_sol()
 {
     Pantalla &p = nueva_pantalla(P_UT_SOL, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_SOL, "Salida y puesta de sol", lv_color_hex(0xFFCA28));
+    lv_obj_t *atras = cabecera(p, ICO_SOL, TXT(SALIDA_Y_PUESTA_DE_SOL), lv_color_hex(0xFFCA28));
     lv_obj_t *c = cuerpo(p, false);
     s_so_fecha = parrafo(c, T_NORMAL, C_TEXTO, "");
     lv_obj_t *f = fila_botones(c);
-    boton(f, p.grp, LV_SYMBOL_LEFT " Día", sol_dia_cb, (void *)(intptr_t)-1);
-    boton(f, p.grp, "Hoy", sol_dia_cb, (void *)(intptr_t)0);
-    boton(f, p.grp, "Día " LV_SYMBOL_RIGHT, sol_dia_cb, (void *)(intptr_t)1);
+    boton(f, p.grp, TXT(DIA_2), sol_dia_cb, (void *)(intptr_t)-1);
+    boton(f, p.grp, TXT(HOY), sol_dia_cb, (void *)(intptr_t)0);
+    boton(f, p.grp, TXT(DIA_3), sol_dia_cb, (void *)(intptr_t)1);
     s_so_res = grande(c, &font_es_22, C_TEXTO, "");
     lv_obj_set_style_text_align(s_so_res, LV_TEXT_ALIGN_LEFT, 0);
     s_so_origen = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_t *f2 = fila_botones(c);
-    boton(f2, p.grp, LV_SYMBOL_GPS "  Otro sitio (GPS o lugares)", sol_lugar_cb, nullptr);
-    parrafo(c, T_PEQ, C_TEXTO2, "Hora de aquí (España), con 1 o 2 minutos de error (método de la NOAA).");
+    boton(f2, p.grp, TXT(OTRO_SITIO_GPS_O_LUGARES), sol_lugar_cb, nullptr);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(HORA_DE_AQUI_ESPANA_CON_1_O_2));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_sol;
 }
@@ -2470,10 +2551,10 @@ static void equipo_pintar()
     if (bateria_leer_mv(&mv)) {
         char v[16];
         con_coma(mv / 1000.0, 2, v, sizeof(v));
-        snprintf(t, sizeof(t), "Batería: %s V · %d %%%s", v, bateria_porcentaje(mv),
-                 mv > 4250 ? " (cargando: marca de más)" : "");
+        snprintf(t, sizeof(t), TXT(BATERIA_V), v, bateria_porcentaje(mv),
+                 mv > 4250 ? TXT(CARGANDO_MARCA_DE_MAS) : "");
     } else {
-        snprintf(t, sizeof(t), "Batería: no se puede leer");
+        snprintf(t, sizeof(t), TXT(BATERIA_NO_SE_PUEDE_LEER));
     }
     lv_label_set_text(s_eq_bat, t);
     uint64_t total = 0, usado = 0;
@@ -2482,19 +2563,19 @@ static void equipo_pintar()
         texto_tamano(total, a, sizeof(a));
         texto_tamano(usado, b, sizeof(b));
         texto_tamano(total - usado, c, sizeof(c));
-        snprintf(t, sizeof(t), "microSD: %s libres de %s (usados %s)", c, a, b);
+        snprintf(t, sizeof(t), TXT(MICROSD_LIBRES_DE_USADOS), c, a, b);
     } else {
-        snprintf(t, sizeof(t), "microSD: no se puede leer (¿está puesta?)");
+        snprintf(t, sizeof(t), TXT(MICROSD_NO_SE_PUEDE_LEER_ESTA));
     }
     lv_label_set_text(s_eq_sd, t);
-    snprintf(t, sizeof(t), "Memoria libre: RAM interna %lu KB · PSRAM %lu KB",
+    snprintf(t, sizeof(t), TXT(MEMORIA_LIBRE_RAM_INTERNA_KB),
              (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
     lv_label_set_text(s_eq_mem, t);
     uint8_t elf[4];
     diag_elf_actual(elf);
     uint32_t s = millis() / 1000;
-    snprintf(t, sizeof(t), "Bóveda v%s (%s) · huella %02x%02x%02x%02x · encendido hace %lu h %02lu min",
+    snprintf(t, sizeof(t), TXT(BOVEDA_V_FASE_HUELLA_ENCENDIDO),
              BOVEDA_VERSION, BOVEDA_FASE, elf[0], elf[1], elf[2], elf[3], (unsigned long)(s / 3600),
              (unsigned long)(s / 60 % 60));
     lv_label_set_text(s_eq_fw, t);
@@ -2510,7 +2591,7 @@ static void equipo_cb(lv_event_t *e)
 static void crear_equipo()
 {
     Pantalla &p = nueva_pantalla(P_UT_EQUIPO, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_BATERIA, "Estado y linterna", C_GRIS_AZUL);
+    lv_obj_t *atras = cabecera(p, ICO_BATERIA, TXT(ESTADO_Y_LINTERNA), C_GRIS_AZUL);
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *f = fila_botones(c);
     // Botón grande: la bombilla (fuente de iconos) y «Linterna» (la de iconos no trae letras).
@@ -2521,7 +2602,7 @@ static void crear_equipo()
     lv_obj_set_style_text_color(ico, lv_color_hex(0xFFEE58), 0);
     lv_obj_t *lt = lv_label_create(bl);
     lv_obj_set_style_text_font(lt, &font_es_22, 0);
-    lv_label_set_text(lt, "Linterna");
+    lv_label_set_text(lt, TXT(LINTERNA));
     lv_obj_set_flex_flow(bl, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bl, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(bl, 12, 0);
@@ -2530,7 +2611,7 @@ static void crear_equipo()
     s_eq_mem = parrafo(c, T_PEQ, C_TEXTO2, "");
     s_eq_fw = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_t *f2 = fila_botones(c);
-    boton(f2, p.grp, LV_SYMBOL_REFRESH "  Actualizar", equipo_cb, nullptr);
+    boton(f2, p.grp, TXT(ACTUALIZAR), equipo_cb, nullptr);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = equipo_pintar;
 }
@@ -2563,7 +2644,7 @@ static void crear_linterna()
     lv_obj_t *l = lv_label_create(b);
     lv_obj_set_style_text_font(l, fuente(T_PEQ), 0);
     lv_obj_set_style_text_color(l, lv_color_hex(0x9E9E9E), 0);
-    lv_label_set_text(l, "Toca la pantalla o pulsa Intro para salir");
+    lv_label_set_text(l, TXT(TOCA_LA_PANTALLA_O_PULSA_INTRO));
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -6);
     lv_group_add_obj(p.grp, b);
     p.al_mostrar = al_mostrar_linterna;
@@ -2599,9 +2680,10 @@ static void azar_historial(const char *linea)
 static void azar_pintar_conf()
 {
     char t[40];
-    snprintf(t, sizeof(t), "%d %s", s_az_dados, s_az_dados == 1 ? "dado" : "dados");
+    if (s_az_dados == 1) snprintf(t, sizeof(t), "%s", TXT(N_1_DADO));
+    else snprintf(t, sizeof(t), TXT(DADOS), s_az_dados);
     lv_label_set_text(s_az_conf, t);
-    snprintf(t, sizeof(t), "Caras: %lu", (unsigned long)CARAS[s_az_caras_i]);
+    snprintf(t, sizeof(t), TXT(CARAS), (unsigned long)CARAS[s_az_caras_i]);
     texto_boton(s_az_btn_caras, t);
 }
 
@@ -2622,7 +2704,7 @@ static bool azar_tirar()
         uint32_t r = 0;
         if (!azar_dado(CARAS[s_az_caras_i], &r)) {
             azar_borrar();
-            pintar(s_az_suma, C_ROJO, sin_azar("El generador aleatorio (TRNG) no responde."));
+            pintar(s_az_suma, C_ROJO, sin_azar(TXT(EL_GENERADOR_ALEATORIO_TRNG_NO)));
             return false;
         }
         suma += r;
@@ -2634,10 +2716,10 @@ static bool azar_tirar()
     lv_label_set_text(s_az_res, t);
     s_az_ultima_suma = suma;
     char s[32] = "";
-    if (s_az_dados > 1) snprintf(s, sizeof(s), "Suma: %lu", (unsigned long)suma);
+    if (s_az_dados > 1) snprintf(s, sizeof(s), TXT(SUMA), (unsigned long)suma);
     pintar(s_az_suma, C_TEXTO2, s);
     if (s_az_dados > 1)
-        snprintf(h, sizeof(h), "%dd%lu: %s (suma %lu)", s_az_dados, (unsigned long)CARAS[s_az_caras_i], t,
+        snprintf(h, sizeof(h), TXT(D_SUMA), s_az_dados, (unsigned long)CARAS[s_az_caras_i], t,
                  (unsigned long)suma);
     else snprintf(h, sizeof(h), "1d%lu: %s", (unsigned long)CARAS[s_az_caras_i], t);
     azar_historial(h);
@@ -2657,34 +2739,34 @@ static void azar_moneda_cb(lv_event_t *e)
     bool ok = azar_moneda(&cara);
     azar_borrar();
     if (!ok) {
-        pintar(s_az_suma, C_ROJO, sin_azar("El generador aleatorio (TRNG) no responde."));
+        pintar(s_az_suma, C_ROJO, sin_azar(TXT(EL_GENERADOR_ALEATORIO_TRNG_NO)));
         return;
     }
     lv_obj_set_style_text_font(s_az_res, &font_es_22, 0);
-    lv_label_set_text(s_az_res, cara ? "CARA" : "CRUZ");
-    pintar(s_az_suma, C_TEXTO2, "Moneda");
-    azar_historial(cara ? "Moneda: cara" : "Moneda: cruz");
+    lv_label_set_text(s_az_res, cara ? TXT(CARA) : TXT(CRUZ));
+    pintar(s_az_suma, C_TEXTO2, TXT(MONEDA));
+    azar_historial(cara ? TXT(MONEDA_CARA) : TXT(MONEDA_CRUZ));
 }
 
 static void crear_azar()
 {
     Pantalla &p = nueva_pantalla(P_UT_AZAR, P_UTILIDADES);
-    lv_obj_t *atras = cabecera(p, ICO_DADOS, "Dados y moneda", lv_color_hex(0xF06292));
+    lv_obj_t *atras = cabecera(p, ICO_DADOS, TXT(DADOS_Y_MONEDA), lv_color_hex(0xF06292));
     lv_obj_t *c = cuerpo(p, false);
     s_az_res = grande(c, &font_reloj_56, C_TEXTO, "-");
     s_az_suma = grande(c, fuente(T_NORMAL), C_TEXTO2, "");
     lv_obj_t *f = fila_botones(c);
-    lv_obj_t *bt = boton(f, p.grp, LV_SYMBOL_SHUFFLE "  Tirar dados", azar_tirar_cb, nullptr);
+    lv_obj_t *bt = boton(f, p.grp, TXT(TIRAR_DADOS), azar_tirar_cb, nullptr);
     lv_obj_set_style_bg_color(bt, lv_color_hex(0x00838F), 0);
-    boton(f, p.grp, "Moneda", azar_moneda_cb, nullptr);
+    boton(f, p.grp, TXT(MONEDA), azar_moneda_cb, nullptr);
     s_az_conf = parrafo(c, T_NORMAL, C_TEXTO, "");
     lv_obj_t *f2 = fila_botones(c);
-    boton(f2, p.grp, "-1 dado", azar_conf_cb, (void *)(intptr_t)-1);
-    boton(f2, p.grp, "+1 dado", azar_conf_cb, (void *)(intptr_t)1);
+    boton(f2, p.grp, TXT(N_1_DADO_2), azar_conf_cb, (void *)(intptr_t)-1);
+    boton(f2, p.grp, TXT(N_1_DADO_3), azar_conf_cb, (void *)(intptr_t)1);
     s_az_btn_caras = boton(f2, p.grp, "", azar_conf_cb, (void *)(intptr_t)0);
-    seccion(c, "Últimas tiradas");
+    seccion(c, TXT(ULTIMAS_TIRADAS));
     s_az_hist = parrafo(c, T_PEQ, C_TEXTO2, "");
-    parrafo(c, T_PEQ, C_TEXTO2, "Del generador aleatorio de verdad (TRNG): todas las caras salen igual de a menudo.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(DEL_GENERADOR_ALEATORIO_DE_2));
     azar_pintar_conf();
     azar_pintar_hist();
     lv_group_add_obj(p.grp, atras);
@@ -2866,11 +2948,11 @@ static void restaurar_estado_prueba()
     if (s_ca_campo) {
         borrar_campo(s_ca_campo);
         lv_label_set_text(s_ca_res, "");
-        texto_boton(s_ca_btn_ang, s_ca_grados ? "Grados" : "Radianes");
+        texto_boton(s_ca_btn_ang, s_ca_grados ? TXT(GRADOS) : TXT(RADIANES));
     }
     if (s_pg[0].campo) {
         borrar_campo(s_pg[0].campo);
-        pintar(s_pg[0].info, C_TEXTO2, GEN_INFO);
+        pintar(s_pg[0].info, C_TEXTO2, gen_info());
         gen_pintar_opciones(s_pg[0]);   // (las opciones vuelven a ser las tuyas)
     }
     if (s_gps_lista) lv_obj_clean(s_gps_lista);
@@ -2919,7 +3001,7 @@ static bool ut_devolver(char *d, size_t n)
 template <bool (*prueba)(char *, size_t)> static bool en_prueba_ut(char *d, size_t n)
 {
     if (!ui_bd_en_prueba() || !s_apartado_ut)
-        return mal_ut(d, n, "la prueba se cortó (¿se bloqueó la bóveda?): no se ha tocado nada");
+        return mal_ut(d, n, TXT(LA_PRUEBA_SE_CORTO_SE_BLOQUEO_LA));
     return prueba(d, n);
 }
 
@@ -2933,32 +3015,35 @@ static bool calc_esperar_guardado(char *d, size_t n)
         s_ca_fallo = false;
         calc_intentar_guardar();
     }
-    return mal_ut(d, n, "el historial no termina de guardarse en la tarjeta");
+    return mal_ut(d, n, TXT(EL_HISTORIAL_NO_TERMINA_DE));
 }
 
 static bool ut_calc(char *d, size_t n)
 {
     BaseDatos *bd = ui_bd_datos();
-    if (!bd) return mal_ut(d, n, "la bóveda de prueba no está lista");
+    if (!bd) return mal_ut(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_ESTA_2));
     s_ca_grados = true;
     poner_en_campo(s_ca_campo, "2+3\xC3\x97" "4");
     if (!calc_igual() || strcmp(lv_label_get_text(s_ca_res), "= 14") != 0)
-        return mal_ut(d, n, "2+3×4 da «%s» en vez de «= 14»", lv_label_get_text(s_ca_res));
+        return mal_ut(d, n, TXT(N_2_3_4_DA_EN_VEZ_DE_14), lv_label_get_text(s_ca_res));
     poner_en_campo(s_ca_campo, "1/0");
-    if (calc_igual() || !strstr(lv_label_get_text(s_ca_res), "cero"))
-        return mal_ut(d, n, "1/0 no avisa de la división por cero («%s»)", lv_label_get_text(s_ca_res));
+    if (calc_igual() || !strstr(lv_label_get_text(s_ca_res), TXT(DIVISION_POR_CERO)))
+        return mal_ut(d, n, TXT(N_1_0_NO_AVISA_DE_LA_DIVISION_POR), lv_label_get_text(s_ca_res));
+    char medio[8], igual_medio[12];   // 0,5 · 0.5 (el separador del idioma)
+    con_sep("0,5", medio, sizeof(medio));
+    snprintf(igual_medio, sizeof(igual_medio), "= %s", medio);
     poner_en_campo(s_ca_campo, "sin(30)");
-    if (!calc_igual() || strcmp(lv_label_get_text(s_ca_res), "= 0,5") != 0)
-        return mal_ut(d, n, "sin(30°) da «%s» en vez de «= 0,5»", lv_label_get_text(s_ca_res));
-    if (bd->calc.size() != 2 || strcmp(bd->calc[0].res.c(), "14") != 0 || strcmp(bd->calc[1].res.c(), "0,5") != 0)
-        return mal_ut(d, n, "el historial tiene %u líneas (deberían ser 2: 14 y 0,5)", (unsigned)bd->calc.size());
+    if (!calc_igual() || strcmp(lv_label_get_text(s_ca_res), igual_medio) != 0)
+        return mal_ut(d, n, TXT(SIN_30_DA_EN_VEZ_DE), lv_label_get_text(s_ca_res), igual_medio);
+    if (bd->calc.size() != 2 || strcmp(bd->calc[0].res.c(), "14") != 0 || strcmp(bd->calc[1].res.c(), medio) != 0)
+        return mal_ut(d, n, TXT(EL_HISTORIAL_TIENE_LINEAS), (unsigned)bd->calc.size(), medio);
     calc_igual();   // Intro otra vez: la misma operación no se repite
-    if (bd->calc.size() != 2) return mal_ut(d, n, "repetir «=» repite la línea en el historial");
+    if (bd->calc.size() != 2) return mal_ut(d, n, TXT(REPETIR_REPITE_LA_LINEA_EN_EL));
     lv_textarea_set_text(s_ca_campo, "");
     lv_textarea_add_text(s_ca_campo, s_ca_ans);   // lo que hace la tecla «Ans»
-    if (strcmp(txt(s_ca_campo), "0,5") != 0) return mal_ut(d, n, "«Ans» pone «%s» en vez de «0,5»", txt(s_ca_campo));
+    if (strcmp(txt(s_ca_campo), medio) != 0) return mal_ut(d, n, TXT(ANS_PONE_EN_VEZ_DE), txt(s_ca_campo), medio);
     if (!calc_esperar_guardado(d, n)) return false;
-    snprintf(d, n, "2+3×4 = 14, 1/0 avisa, sin(30°) = 0,5; historial con 2 líneas (sin repetir) y Ans");
+    snprintf(d, n, TXT(N_2_3_4_14_1_0_AVISA_SIN_30_0_5));
     return true;
 }
 
@@ -2973,33 +3058,36 @@ static void teclas_calc(const char *s)
 // Escribe 'teclas' desde el campo vacío y comprueba lo escrito y (si 'res') el resultado con Intro.
 static bool atajo_da(const char *teclas, const char *escrito, const char *res, char *d, size_t n)
 {
+    char esc[40], r[40];   // los números de la prueba, con el separador decimal del idioma
+    escrito = con_sep(escrito, esc, sizeof(esc));
+    if (res) res = con_sep(res, r, sizeof(r));
     tecla_calc('c');
     teclas_calc(teclas);
     if (strcmp(txt(s_ca_campo), escrito) != 0)
-        return mal_ut(d, n, "las teclas «%s» escriben «%s» en vez de «%s»", teclas, txt(s_ca_campo), escrito);
+        return mal_ut(d, n, TXT(LAS_TECLAS_ESCRIBEN_EN_VEZ_DE), teclas, txt(s_ca_campo), escrito);
     if (!res) return true;
     tecla_calc(LV_KEY_ENTER);
     char esperado[40];
     snprintf(esperado, sizeof(esperado), "= %s", res);
     if (strcmp(lv_label_get_text(s_ca_res), esperado) != 0)
-        return mal_ut(d, n, "«%s» e Intro dan «%s» en vez de «%s»", escrito, lv_label_get_text(s_ca_res), esperado);
+        return mal_ut(d, n, TXT(E_INTRO_DAN_EN_VEZ_DE), escrito, lv_label_get_text(s_ca_res), esperado);
     return true;
 }
 
 static bool ut_calc_atajos(char *d, size_t n)
 {
     s_ca_grados = true;
-    texto_boton(s_ca_btn_ang, "Grados");
+    texto_boton(s_ca_btn_ang, TXT(GRADOS));
     // Las básicas: S + · R − · M × · D ÷ · P % · E potencia · C borra · Intro = · Retroceso borra
     if (!atajo_da("2s3m4", "2+3\xC3\x97" "4", "14", d, n)) return false;
     if (!atajo_da("9r4d2", "9-4\xC3\xB7" "2", "7", d, n)) return false;
     if (!atajo_da("2e10", "2^10", "1024", d, n)) return false;
     if (!atajo_da("50p", "50%", "0,5", d, n)) return false;
     tecla_calc('C');   // (con Mayús también)
-    if (txt(s_ca_campo)[0] || lv_label_get_text(s_ca_res)[0]) return mal_ut(d, n, "«C» no lo borra todo");
+    if (txt(s_ca_campo)[0] || lv_label_get_text(s_ca_res)[0]) return mal_ut(d, n, TXT(C_NO_LO_BORRA_TODO));
     teclas_calc("12");
     tecla_calc(LV_KEY_BACKSPACE);
-    if (strcmp(txt(s_ca_campo), "1") != 0) return mal_ut(d, n, "Retroceso no borra la última cifra («%s»)", txt(s_ca_campo));
+    if (strcmp(txt(s_ca_campo), "1") != 0) return mal_ut(d, n, TXT(RETROCESO_NO_BORRA_LA_ULTIMA), txt(s_ca_campo));
     // Las científicas: N sin · O cos · T tan (Mayús: arco) · L log (Mayús: ln) · X exp · V √ · Q x² · F n!
     if (!atajo_da("n30)", "sin(30)", "0,5", d, n)) return false;
     if (!atajo_da("o60)", "cos(60)", "0,5", d, n)) return false;
@@ -3018,13 +3106,13 @@ static bool ut_calc_atajos(char *d, size_t n)
     // A = Ans (el último resultado) y G = grados/radianes
     if (!atajo_da("a", "2,718281828", nullptr, d, n)) return false;
     tecla_calc('g');
-    if (s_ca_grados) return mal_ut(d, n, "«G» no cambia a radianes");
+    if (s_ca_grados) return mal_ut(d, n, TXT(G_NO_CAMBIA_A_RADIANES));
     tecla_calc('G');
-    if (!s_ca_grados) return mal_ut(d, n, "«G» no vuelve a grados");
+    if (!s_ca_grados) return mal_ut(d, n, TXT(G_NO_VUELVE_A_GRADOS));
     // Letras sin atajo: no escriben nada. Una «é» de una pulsación larga cuenta como «e».
     if (!atajo_da("2bhjkuwyz", "2", nullptr, d, n)) return false;
     tecla_calc(utf8_empaquetar_lvgl(0xE9));   // é
-    if (strcmp(txt(s_ca_campo), "2^") != 0) return mal_ut(d, n, "la «é» escribe «%s» (debería ser «2^»)", txt(s_ca_campo));
+    if (strcmp(txt(s_ca_campo), "2^") != 0) return mal_ut(d, n, TXT(LA_E_ESCRIBE_DEBERIA_SER_2), txt(s_ca_campo));
     // Los botones de la pantalla no cambian: «sin» escribe «sin(» y «e» es el número e.
     tecla_calc('c');
     static const char B_SIN[] = "sin(", B_E[] = "e";
@@ -3036,18 +3124,17 @@ static bool ut_calc_atajos(char *d, size_t n)
         lv_obj_del(b);
     }
     if (strcmp(txt(s_ca_campo), "sin(e") != 0)
-        return mal_ut(d, n, "los botones «sin» y «e» escriben «%s» (debería ser «sin(e»)", txt(s_ca_campo));
+        return mal_ut(d, n, TXT(LOS_BOTONES_SIN_Y_E_ESCRIBEN), txt(s_ca_campo));
     tecla_calc('c');
     if (!calc_esperar_guardado(d, n)) return false;
-    snprintf(d, n, "básicas, científicas, Mayús, Ans, grados, Retroceso y la «é» de una pulsación larga; "
-                   "los botones siguen igual");
+    snprintf(d, n, TXT(BASICAS_CIENTIFICAS_MAYUS_ANS));
     return true;
 }
 
 static bool ut_calc_historial(char *d, size_t n)
 {
     BaseDatos *bd = ui_bd_datos();
-    if (!bd) return mal_ut(d, n, "la bóveda de prueba no está lista");
+    if (!bd) return mal_ut(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_ESTA_2));
     VectorSeguro<OperacionCalc>().swap(bd->calc);   // empieza vacío
     poner_en_campo(s_ca_campo, "12345+1");
     calc_igual();
@@ -3055,36 +3142,35 @@ static bool ut_calc_historial(char *d, size_t n)
     calc_igual();
     if (!calc_esperar_guardado(d, n)) return false;
     bool tiene = true;
-    if (!ui_bd_prueba_archivo_tiene("12345+1", &tiene)) return mal_ut(d, n, "no se pudo leer el archivo de la prueba");
-    if (tiene) return mal_ut(d, n, "¡el historial se lee sin cifrar en la tarjeta!");
+    if (!ui_bd_prueba_archivo_tiene("12345+1", &tiene)) return mal_ut(d, n, TXT(NO_SE_PUDO_LEER_EL_ARCHIVO_DE_LA));
+    if (tiene) return mal_ut(d, n, TXT(EL_HISTORIAL_SE_LEE_SIN_CIFRAR));
     // Reiniciar o bloquear vacían la RAM y se vuelve a leer de la tarjeta: se simula releyéndola.
     cripto_borrar(s_ca_ans, sizeof(s_ca_ans));
     if (!ui_bd_prueba_recargar(d, n)) return false;
     bd = ui_bd_datos();
     if (!bd || bd->calc.size() != 2 || strcmp(bd->calc[0].expr.c(), "12345+1") != 0 || strcmp(bd->calc[1].res.c(), "42") != 0)
-        return mal_ut(d, n, "tras releer la tarjeta, el historial no está igual (%u líneas)", bd ? (unsigned)bd->calc.size() : 0u);
+        return mal_ut(d, n, TXT(TRAS_RELEER_LA_TARJETA_EL), bd ? (unsigned)bd->calc.size() : 0u);
     al_mostrar_calc();
     lv_obj_t *l0 = lv_obj_get_child(s_ca_hist, 0);
     if (lv_obj_get_child_cnt(s_ca_hist) != 2 || !l0 || strcmp(lv_label_get_text(l0), "7\xC3\x97" "6 = 42") != 0)
-        return mal_ut(d, n, "la pantalla no enseña el historial releído (la más nueva arriba)");
-    if (strcmp(s_ca_ans, "42") != 0) return mal_ut(d, n, "tras releer, «Ans» no es el último resultado (42)");
+        return mal_ut(d, n, TXT(LA_PANTALLA_NO_ENSENA_EL));
+    if (strcmp(s_ca_ans, "42") != 0) return mal_ut(d, n, TXT(TRAS_RELEER_ANS_NO_ES_EL_ULTIMO));
     // «Borrar historial»: pregunta; «Cancelar» y Atrás no borran.
     calc_borrar_hist_cb(nullptr);
-    if (!D_CALC.abierto) return mal_ut(d, n, "«Borrar historial» no pide confirmación");
+    if (!D_CALC.abierto) return mal_ut(d, n, TXT(BORRAR_HISTORIAL_NO_PIDE));
     lv_event_send(D_CALC.btn[1], LV_EVENT_CLICKED, nullptr);   // «Cancelar»
-    if (D_CALC.abierto || bd->calc.size() != 2) return mal_ut(d, n, "«Cancelar» borra el historial o no cierra la pregunta");
+    if (D_CALC.abierto || bd->calc.size() != 2) return mal_ut(d, n, TXT(CANCELAR_BORRA_EL_HISTORIAL_O_NO));
     calc_borrar_hist_cb(nullptr);
     if (calc_puede_salir(P_UTILIDADES) || D_CALC.abierto || bd->calc.size() != 2)
-        return mal_ut(d, n, "Atrás con la pregunta abierta borra el historial o sale");
+        return mal_ut(d, n, TXT(ATRAS_CON_LA_PREGUNTA_ABIERTA));
     calc_borrar_hist_cb(nullptr);
     lv_event_send(D_CALC.btn[0], LV_EVENT_CLICKED, nullptr);   // «Borrar»
-    if (!bd->calc.empty() || lv_obj_get_child_cnt(s_ca_hist) != 1) return mal_ut(d, n, "«Borrar» no vacía el historial");
+    if (!bd->calc.empty() || lv_obj_get_child_cnt(s_ca_hist) != 1) return mal_ut(d, n, TXT(BORRAR_NO_VACIA_EL_HISTORIAL));
     if (!calc_esperar_guardado(d, n)) return false;
     if (!ui_bd_prueba_recargar(d, n)) return false;
-    if (!ui_bd_datos() || !ui_bd_datos()->calc.empty()) return mal_ut(d, n, "tras borrar y releer la tarjeta, vuelve el historial");
+    if (!ui_bd_datos() || !ui_bd_datos()->calc.empty()) return mal_ut(d, n, TXT(TRAS_BORRAR_Y_RELEER_LA_TARJETA));
     calc_aviso(C_TEXTO2, "");
-    snprintf(d, n, "cifrado (sin «12345+1» legible en la tarjeta), sigue tras releerla y da el Ans; «Borrar historial» "
-                   "pregunta y «Cancelar» y Atrás no borran");
+    snprintf(d, n, TXT(CIFRADO_SIN_12345_1_LEGIBLE_EN));
     return true;
 }
 
@@ -3092,60 +3178,60 @@ static bool ut_calc_historial(char *d, size_t n)
 static bool ut_calendario(char *d, size_t n)
 {
     cal_mostrar_mes(2026, 12);
-    if (strcmp(lv_label_get_text(s_cal_titulo), "Diciembre de 2026") != 0)
-        return mal_ut(d, n, "el título es «%s»", lv_label_get_text(s_cal_titulo));
+    if (strcmp(lv_label_get_text(s_cal_titulo), TXT(DICIEMBRE_DE_2026)) != 0)
+        return mal_ut(d, n, TXT(EL_TITULO_ES), lv_label_get_text(s_cal_titulo));
     // El 1 de diciembre de 2026 es martes: 2.ª casilla (lunes primero).
-    if (s_cal_num[0] != 0 || s_cal_num[1] != 1) return mal_ut(d, n, "el día 1 no cae en martes");
+    if (s_cal_num[0] != 0 || s_cal_num[1] != 1) return mal_ut(d, n, TXT(EL_DIA_1_NO_CAE_EN_MARTES));
     int visibles = 0;
     for (int k = 0; k < 42; k++)
         if (s_cal_num[k]) visibles++;
-    if (visibles != 31) return mal_ut(d, n, "salen %d días (deberían ser 31)", visibles);
+    if (visibles != 31) return mal_ut(d, n, TXT(SALEN_DIAS_DEBERIAN_SER_31), visibles);
     // Festivos: 6 (Constitución), 8 (Inmaculada) y 25 (Navidad); el 7 no. Casilla = día.
     if (!s_cal_festivo[6] || !s_cal_festivo[8] || !s_cal_festivo[25] || s_cal_festivo[7])
-        return mal_ut(d, n, "los festivos de diciembre no salen bien (6, 8 y 25)");
+        return mal_ut(d, n, TXT(LOS_FESTIVOS_DE_DICIEMBRE_NO));
     const char *seis = lv_label_get_text(lv_obj_get_child(s_cal_dia[6], 0));
-    if (strcmp(seis, "6") != 0) return mal_ut(d, n, "la casilla del día 6 dice «%s»", seis);
+    if (strcmp(seis, "6") != 0) return mal_ut(d, n, TXT(LA_CASILLA_DEL_DIA_6_DICE), seis);
     s_cal_sel = 8;
     cal_pintar_info();
-    if (!strstr(lv_label_get_text(s_cal_info), "Inmaculada")) return mal_ut(d, n, "el 8 no dice «Inmaculada Concepción»");
-    if (!cal_festivo(2027, 3, 26)) return mal_ut(d, n, "el Viernes Santo de 2027 (26 de marzo) no sale");
-    snprintf(d, n, "diciembre de 2026 empieza en martes; 6, 8 y 25 en rojo; Viernes Santo 2027 bien");
+    if (!strstr(lv_label_get_text(s_cal_info), TXT(INMACULADA_CONCEPCION))) return mal_ut(d, n, TXT(EL_8_NO_DICE_INMACULADA));
+    if (!cal_festivo(2027, 3, 26)) return mal_ut(d, n, TXT(EL_VIERNES_SANTO_DE_2027_26_DE));
+    snprintf(d, n, TXT(DICIEMBRE_DE_2026_EMPIEZA_EN));
     return true;
 }
 
 static bool ut_nota_dia(char *d, size_t n)
 {
     const uint32_t F = 20261208;
-    const char *TXT = "Prueba: comprar turrón y castañas";
+    const char *NOTA = NO_T("Prueba: comprar turrón y castañas");
     abrir_dia(F);
-    if (s_eu != EU_DIA || s_eu_id != F) return mal_ut(d, n, "no se abre el editor del día");
-    poner_en_campo(s_dia_campo, TXT);
+    if (s_eu != EU_DIA || s_eu_id != F) return mal_ut(d, n, TXT(NO_SE_ABRE_EL_EDITOR_DEL_DIA));
+    poner_en_campo(s_dia_campo, NOTA);
     // Salir con cambios: «¿Guardar o descartar cambios?»
-    if (puede_salir_editor(P_UT_CAL) || !D_DIA.abierto) return mal_ut(d, n, "Atrás con cambios no pregunta");
+    if (puede_salir_editor(P_UT_CAL) || !D_DIA.abierto) return mal_ut(d, n, TXT(ATRAS_CON_CAMBIOS_NO_PREGUNTA));
     dlg_cerrar(D_DIA);
-    if (!guardar_dia(P_N)) return mal_ut(d, n, "no empieza a guardar: %s", lv_label_get_text(s_dia_info));
+    if (!guardar_dia(P_N)) return mal_ut(d, n, TXT(NO_EMPIEZA_A_GUARDAR), lv_label_get_text(s_dia_info));
     if (!ui_bd_prueba_esperar(d, n)) return false;
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || s_guardando) return mal_ut(d, n, "no termina de guardar");
+    if (!bd || s_guardando) return mal_ut(d, n, TXT(NO_TERMINA_DE_GUARDAR));
     int i = bd->indice_dia(F);
-    if (i < 0 || strcmp(bd->dias[i].texto.c(), TXT) != 0) return mal_ut(d, n, "la nota no está en la base de datos");
-    if (hay_cambios()) return mal_ut(d, n, "tras guardar sigue diciendo que hay cambios");
+    if (i < 0 || strcmp(bd->dias[i].texto.c(), NOTA) != 0) return mal_ut(d, n, TXT(LA_NOTA_NO_ESTA_EN_LA_BASE_DE));
+    if (hay_cambios()) return mal_ut(d, n, TXT(TRAS_GUARDAR_SIGUE_DICIENDO_QUE));
     // Como tras un reinicio: se lee otra vez de la tarjeta (cifrada).
     if (!ui_bd_prueba_recargar(d, n)) return false;
     bd = ui_bd_datos();
     i = bd ? bd->indice_dia(F) : -1;
-    if (i < 0 || strcmp(bd->dias[i].texto.c(), TXT) != 0) return mal_ut(d, n, "tras releer la tarjeta, la nota no está");
+    if (i < 0 || strcmp(bd->dias[i].texto.c(), NOTA) != 0) return mal_ut(d, n, TXT(TRAS_RELEER_LA_TARJETA_LA_NOTA));
     cal_mostrar_mes(2026, 12);
-    if (!s_cal_con_nota[8]) return mal_ut(d, n, "el día 8 no sale marcado con nota");
+    if (!s_cal_con_nota[8]) return mal_ut(d, n, TXT(EL_DIA_8_NO_SALE_MARCADO_CON));
     // Borrar (con su «¿Borrar?»).
     dia_borrar_cb(nullptr);
-    if (!D_DIA.abierto) return mal_ut(d, n, "Borrar no pide confirmación");
+    if (!D_DIA.abierto) return mal_ut(d, n, TXT(BORRAR_NO_PIDE_CONFIRMACION));
     dlg_cerrar(D_DIA);
     dia_borrar_si();
     if (!ui_bd_prueba_esperar(d, n)) return false;
-    if (ui_bd_datos()->indice_dia(F) >= 0) return mal_ut(d, n, "la nota no se borra");
+    if (ui_bd_datos()->indice_dia(F) >= 0) return mal_ut(d, n, TXT(LA_NOTA_NO_SE_BORRA));
     cerrar_editores_ut();
-    snprintf(d, n, "guardada cifrada, sigue tras releer la tarjeta, raya en el día 8, pregunta al salir y se borra");
+    snprintf(d, n, TXT(GUARDADA_CIFRADA_SIGUE_TRAS));
     return true;
 }
 
@@ -3153,14 +3239,14 @@ static bool ut_bloqueo_dia(char *d, size_t n)
 {
     const uint32_t F = 20261224;
     abrir_dia(F);
-    poner_en_campo(s_dia_campo, "Prueba: escrito justo antes del bloqueo");
-    if (ui_util_listo_para_bloquear()) return mal_ut(d, n, "deja bloquear sin guardar lo escrito");
+    poner_en_campo(s_dia_campo, NO_T("Prueba: escrito justo antes del bloqueo"));
+    if (ui_util_listo_para_bloquear()) return mal_ut(d, n, TXT(DEJA_BLOQUEAR_SIN_GUARDAR_LO));
     if (!ui_bd_prueba_esperar(d, n)) return false;
-    if (!ui_util_listo_para_bloquear()) return mal_ut(d, n, "tras guardar, sigue sin dejar bloquear");
+    if (!ui_util_listo_para_bloquear()) return mal_ut(d, n, TXT(TRAS_GUARDAR_SIGUE_SIN_DEJAR));
     BaseDatos *bd = ui_bd_datos();
-    if (!bd || bd->indice_dia(F) < 0) return mal_ut(d, n, "lo escrito no se guardó");
+    if (!bd || bd->indice_dia(F) < 0) return mal_ut(d, n, TXT(LO_ESCRITO_NO_SE_GUARDO));
     cerrar_editores_ut();
-    snprintf(d, n, "lo escrito se guarda solo antes de bloquear");
+    snprintf(d, n, TXT(LO_ESCRITO_SE_GUARDA_SOLO_ANTES));
     return true;
 }
 
@@ -3182,32 +3268,34 @@ static bool ut_lugar(char *d, size_t n)
 {
     gps_madrid();
     gps_refrescar(true);
-    if (!strstr(lv_label_get_text(s_gps_coord), "40,41680"))
-        return mal_ut(d, n, "las coordenadas salen como «%s»", lv_label_get_text(s_gps_coord));
-    if (!strstr(lv_label_get_text(s_gps_datos), "657 m")) return mal_ut(d, n, "no sale la altitud (657 m)");
+    char c1[16], c2[16], c3[16];   // con el separador decimal del idioma
+    if (!strstr(lv_label_get_text(s_gps_coord), con_sep("40,41680", c1, sizeof(c1))))
+        return mal_ut(d, n, TXT(LAS_COORDENADAS_SALEN_COMO), lv_label_get_text(s_gps_coord));
+    if (!strstr(lv_label_get_text(s_gps_datos), "657 m")) return mal_ut(d, n, TXT(NO_SALE_LA_ALTITUD_657_M));
     abrir_lugar(0, true);   // «Guardar aquí»
-    if (s_eu != EU_LUGAR || strncmp(txt(s_lu_lat), "40,4168", 7) != 0 || strncmp(txt(s_lu_lon), "-3,7038", 7) != 0)
-        return mal_ut(d, n, "«Guardar aquí» no pone la posición (%s, %s)", txt(s_lu_lat), txt(s_lu_lon));
-    poner_en_campo(s_lu_nombre, "Barcelona (prueba)");
+    if (s_eu != EU_LUGAR || strncmp(txt(s_lu_lat), con_sep("40,4168", c2, sizeof(c2)), 7) != 0 ||
+        strncmp(txt(s_lu_lon), con_sep("-3,7038", c3, sizeof(c3)), 7) != 0)
+        return mal_ut(d, n, TXT(GUARDAR_AQUI_NO_PONE_LA_POSICION), txt(s_lu_lat), txt(s_lu_lon));
+    poner_en_campo(s_lu_nombre, NO_T("Barcelona (prueba)"));
     poner_en_campo(s_lu_lat, "41,3874");
     poner_en_campo(s_lu_lon, "2,1686");
-    if (!guardar_lugar(P_N)) return mal_ut(d, n, "no empieza a guardar: %s", lv_label_get_text(s_lu_info));
+    if (!guardar_lugar(P_N)) return mal_ut(d, n, TXT(NO_EMPIEZA_A_GUARDAR), lv_label_get_text(s_lu_info));
     if (!ui_bd_prueba_esperar(d, n)) return false;
     if (!ui_bd_prueba_recargar(d, n)) return false;
     BaseDatos *bd = ui_bd_datos();
     if (!bd || bd->lugares.size() != 1 || bd->lugares[0].lat_e7 != 413874000 || bd->lugares[0].lon_e7 != 21686000)
-        return mal_ut(d, n, "el lugar no está bien en la base de datos tras releerla");
+        return mal_ut(d, n, TXT(EL_LUGAR_NO_ESTA_BIEN_EN_LA_BASE));
     gps_refrescar(true);
-    if (s_filas_lugar.size() != 1) return mal_ut(d, n, "la lista tiene %u lugares", (unsigned)s_filas_lugar.size());
+    if (s_filas_lugar.size() != 1) return mal_ut(d, n, TXT(LA_LISTA_TIENE_LUGARES), (unsigned)s_filas_lugar.size());
     char visto[96];
     snprintf(visto, sizeof(visto), "%s", lv_label_get_text(s_filas_lugar[0].sub));
-    if (!strstr(visto, "505 km") || !strstr(visto, "el E ")) return mal_ut(d, n, "dice «%s» (debería: 505 km hacia el E)", visto);
+    if (!strstr(visto, NO_T("505 km")) || !strstr(visto, TXT(EL_E))) return mal_ut(d, n, TXT(DICE_DEBERIA_505_KM_HACIA_EL_E), visto);
     lugar_borrar_si();
     if (!ui_bd_prueba_esperar(d, n)) return false;
-    if (!ui_bd_datos()->lugares.empty()) return mal_ut(d, n, "el lugar no se borra");
+    if (!ui_bd_datos()->lugares.empty()) return mal_ut(d, n, TXT(EL_LUGAR_NO_SE_BORRA));
     cerrar_editores_ut();
     gps_simular(nullptr);
-    snprintf(d, n, "Madrid → Barcelona: «%s»; cifrado, releído y borrado", visto);
+    snprintf(d, n, TXT(MADRID_BARCELONA_CIFRADO_RELEIDO), visto);
     return true;
 }
 
@@ -3215,43 +3303,93 @@ static bool ut_lugar(char *d, size_t n)
 static bool ut_totp(char *d, size_t n)
 {
     // Clave de la RFC 6238 ("12345678901234567890" en base32): en t = 59 s el código es 287082.
-    const char *CLAVE = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    const char *CLAVE = NO_T("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
     s_sin_hora_prueba = true;
     abrir_cuenta_ut(0);
-    if (s_eu != EU_CUENTA) return mal_ut(d, n, "no se abre el editor de cuentas");
-    if (!lv_textarea_get_password_mode(s_cu_secreto)) return mal_ut(d, n, "la clave no va en un campo oculto");
-    poner_en_campo(s_cu_nombre, "Cuenta de prueba (RFC)");
-    poner_en_campo(s_cu_secreto, "ABC1");
-    if (guardar_cuenta(P_N)) return mal_ut(d, n, "acepta una clave que no vale («ABC1»)");
-    poner_en_campo(s_cu_secreto, "gezd gnbv gy3t qojq gezd gnbv gy3t qojq");   // con minúsculas y espacios
-    if (!guardar_cuenta(P_N)) return mal_ut(d, n, "no guarda: %s", lv_label_get_text(s_cu_info));
+    if (s_eu != EU_CUENTA) return mal_ut(d, n, TXT(NO_SE_ABRE_EL_EDITOR_DE_CUENTAS));
+    if (!lv_textarea_get_password_mode(s_cu_secreto)) return mal_ut(d, n, TXT(LA_CLAVE_NO_VA_EN_UN_CAMPO));
+    poner_en_campo(s_cu_nombre, NO_T("Cuenta de prueba (RFC)"));
+    poner_en_campo(s_cu_secreto, NO_T("ABC1"));
+    if (guardar_cuenta(P_N)) return mal_ut(d, n, TXT(ACEPTA_UNA_CLAVE_QUE_NO_VALE));
+    poner_en_campo(s_cu_secreto, NO_T("gezd gnbv gy3t qojq gezd gnbv gy3t qojq"));   // con minúsculas y espacios
+    if (!guardar_cuenta(P_N)) return mal_ut(d, n, TXT(NO_GUARDA), lv_label_get_text(s_cu_info));
     if (!ui_bd_prueba_esperar(d, n)) return false;
     if (!ui_bd_prueba_recargar(d, n)) return false;
     BaseDatos *bd = ui_bd_datos();
     if (!bd || bd->totp.size() != 1 || strcmp(bd->totp[0].secreto.c(), CLAVE) != 0)
-        return mal_ut(d, n, "la cuenta no está bien guardada (la clave, en mayúsculas y sin espacios)");
+        return mal_ut(d, n, TXT(LA_CUENTA_NO_ESTA_BIEN_GUARDADA));
     char cod[24];
     bool ok = codigo_cuenta(bd->totp[0], 59, cod, sizeof(cod)) && strcmp(cod, "287 082") == 0;
     cripto_borrar(cod, sizeof(cod));
-    if (!ok) return mal_ut(d, n, "el código en t = 59 s no es 287 082");
+    if (!ok) return mal_ut(d, n, TXT(EL_CODIGO_EN_T_59_S_NO_ES_287));
     // Sin hora fiable, la pantalla no da códigos.
     totp_pintar();
     if (s_filas_otp.size() != 1 || strcmp(lv_label_get_text(s_filas_otp[0].codigo), "--- ---") != 0 ||
-        !strstr(lv_label_get_text(s_to_aviso), "Sin hora fiable"))
-        return mal_ut(d, n, "sin hora fiable debería salir «--- ---» y el aviso");
+        !strstr(lv_label_get_text(s_to_aviso), TXT(SIN_HORA_FIABLE)))
+        return mal_ut(d, n, TXT(SIN_HORA_FIABLE_DEBERIA_SALIR_Y));
     // La clave nunca sale escrita en claro.
-    if (strstr(lv_label_get_text(lv_textarea_get_label(s_cu_secreto)), "GEZD") ||
+    if (strstr(lv_label_get_text(lv_textarea_get_label(s_cu_secreto)), NO_T("GEZD")) ||
         strstr(lv_label_get_text(lv_textarea_get_label(s_cu_secreto)), "gezd"))
-        return mal_ut(d, n, "¡la clave se ve en claro en la pantalla!");
+        return mal_ut(d, n, TXT(LA_CLAVE_SE_VE_EN_CLARO_EN_LA));
     cuenta_borrar_si();
     if (!ui_bd_prueba_esperar(d, n)) return false;
-    if (!ui_bd_datos()->totp.empty()) return mal_ut(d, n, "la cuenta no se borra");
+    if (!ui_bd_datos()->totp.empty()) return mal_ut(d, n, TXT(LA_CUENTA_NO_SE_BORRA));
     cerrar_editores_ut();
     lv_obj_clean(s_to_lista);
     s_filas_otp.clear();
     s_sin_hora_prueba = false;
-    snprintf(d, n, "RFC 6238: 287 082; clave oculta y cifrada; sin hora fiable no hay códigos");
+    snprintf(d, n, TXT(RFC_6238_287_082_CLAVE_OCULTA_Y));
     return true;
+}
+
+// --- 4b. Generador: escribir por USB (V4), con el ordenador de mentira (nunca el de verdad) -----------------------
+static bool ut_gen_usb(char *d, size_t n)
+{
+    PanelGen &g = s_pg[0];
+    char c[GEN_SALIDA_MAX];
+    bool ok = true;
+    unsigned k[2] = {0, 0};
+    bool intro = false;
+    if (!s_gu) return mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    s_gen_escrita = false;
+    if (!ui_usb_prueba_mentira(true)) return mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    if (!gen_generar(g)) {
+        ok = mal_ut(d, n, TXT(NO_GENERA_TRNG));
+    } else {
+        snprintf(c, sizeof(c), "%s", txt(g.campo));
+        for (int vez = 0; vez < 2 && ok; vez++) {   // dos veces (la segunda, como para «repetir la contraseña»)
+            if (vez && !ui_usb_prueba_mentira(true)) ok = mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+            if (!ok) break;
+            lv_event_send(s_gen_usb, LV_EVENT_CLICKED, nullptr);
+            int pos = -1;
+            uint8_t tabs = 0;
+            bool in = false;
+            if (ui_usb_activo() && ui_usb_prueba_terminar(15000)) k[vez] = ui_usb_prueba_recibido(&pos, &tabs, &in);
+            intro = intro || in || tabs;
+        }
+        if (ok && (k[0] != strlen(c) || k[1] != strlen(c) || intro || strcmp(txt(g.campo), c)))
+            ok = mal_ut(d, n, TXT(ESCRIBIR_POR_USB_TECLAS_EN_VEZ_DE), k[0], k[1], (unsigned)strlen(c));
+        // Al salir, la pregunta: «Seguir aquí» la cierra y no sale; «Guardar» abre la contraseña nueva con ella.
+        if (ok && (gen_puede_salir(P_UTILIDADES) || !D_GEN.abierto)) ok = mal_ut(d, n, TXT(AL_SALIR_NO_PREGUNTA_SI_GUARDARLA));
+        if (ok) {
+            lv_event_send(D_GEN.btn[2], LV_EVENT_CLICKED, nullptr);
+            if (D_GEN.abierto || !s_gen_escrita) ok = mal_ut(d, n, TXT(SEGUIR_AQUI_NO_CIERRA_LA_PREGUNTA));
+        }
+        if (ok) {
+            gen_puede_salir(P_UTILIDADES);
+            lv_event_send(D_GEN.btn[0], LV_EVENT_CLICKED, nullptr);   // «Guardar»
+            bool en_editor = ui_bd_prueba_campo_clave_es(c);
+            ui_bd_prueba_cerrar_editor();
+            if (!en_editor || s_gen_escrita) ok = mal_ut(d, n, TXT(GUARDAR_EN_LA_PREGUNTA_NO_ABRE_LA));
+            else if (!gen_puede_salir(P_UTILIDADES) || D_GEN.abierto) ok = mal_ut(d, n, TXT(TRAS_GUARDARLA_SIGUE_PREGUNTANDO));
+        }
+        cripto_borrar(c, sizeof(c));
+    }
+    if (D_GEN.abierto) dlg_cerrar(D_GEN);
+    s_gen_escrita = false;
+    ui_usb_prueba_mentira(false);
+    if (ok) snprintf(d, n, TXT(ESCRIBE_LA_MISMA_DOS_VECES_SIN), k[0]);
+    return ok;
 }
 
 // --- 4. Generador ----------------------------------------------------------------------------------------------
@@ -3269,7 +3407,7 @@ static bool ut_generador(char *d, size_t n)
     o.sin_parecidos = 1;
     gen_pintar_opciones(g);
     if (!gen_generar(g)) {
-        ok = mal_ut(d, n, "no genera (¿TRNG?)");
+        ok = mal_ut(d, n, TXT(NO_GENERA_TRNG));
     } else {
         snprintf(c, sizeof(c), "%s", txt(g.campo));
         bool hay[4] = {false, false, false, false};
@@ -3280,14 +3418,14 @@ static bool ut_generador(char *d, size_t n)
             else hay[3] = true;
         }
         if (strlen(c) != 24 || !hay[0] || !hay[1] || !hay[2] || !hay[3])
-            ok = mal_ut(d, n, "la contraseña no tiene 24 caracteres de los 4 tipos");
-        else if (strpbrk(c, "0Oo1lI"))
-            ok = mal_ut(d, n, "con «Sin parecidos» sale un 0, O, o, 1, l o I");
+            ok = mal_ut(d, n, TXT(LA_CONTRASENA_NO_TIENE_24));
+        else if (strpbrk(c, NO_T("0Oo1lI")))
+            ok = mal_ut(d, n, TXT(CON_SIN_PARECIDOS_SALE_UN_0_O_O));
         else if (!lv_textarea_get_password_mode(g.campo))
-            ok = mal_ut(d, n, "la contraseña generada no sale oculta");
+            ok = mal_ut(d, n, TXT(LA_CONTRASENA_GENERADA_NO_SALE));
         // «Guardar como contraseña nueva»: abre el editor con ella ya puesta.
         else if (!ui_bd_nueva_cuenta_con_clave(c, P_UT_GEN) || !ui_bd_prueba_campo_clave_es(c))
-            ok = mal_ut(d, n, "«Guardar como contraseña nueva» no la pone en el editor");
+            ok = mal_ut(d, n, TXT(GUARDAR_COMO_CONTRASENA_NUEVA_NO));
         ui_bd_prueba_cerrar_editor();
     }
     // Los botones de los símbolos: «- _» y «Los míos» (con lo que se escribe: solo cuentan los signos).
@@ -3296,10 +3434,10 @@ static bool ut_generador(char *d, size_t n)
         lv_event_send(g.sim[GEN_SIM_GUIONES], LV_EVENT_CLICKED, nullptr);
         if (o.simbolos != GEN_SIM_GUIONES || !lv_obj_has_state(g.sim[GEN_SIM_GUIONES], LV_STATE_CHECKED) ||
             lv_obj_has_state(g.sim[GEN_SIM_TODOS], LV_STATE_CHECKED))
-            ok = mal_ut(d, n, "el botón «- _» no queda marcado (o «Todos» sigue marcado)");
-        else if (!gen_generar(g) || strspn(txt(g.campo), "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != 24 ||
+            ok = mal_ut(d, n, TXT(EL_BOTON_NO_QUEDA_MARCADO_O));
+        else if (!gen_generar(g) || strspn(txt(g.campo), NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")) != 24 ||
                  !strpbrk(txt(g.campo), "-_"))
-            ok = mal_ut(d, n, "con «- _» sale otro símbolo (o ninguno)");
+            ok = mal_ut(d, n, TXT(CON_SALE_OTRO_SIMBOLO_O_NINGUNO));
     }
     if (ok) {
         // Varios signos ya guardados: al abrir el panel y al elegir «Los míos» siguen enteros.
@@ -3307,22 +3445,22 @@ static bool ut_generador(char *d, size_t n)
         mios_al_campo(g.mios);   // (lo que hace al abrirse)
         lv_event_send(g.sim[GEN_SIM_MIOS], LV_EVENT_CLICKED, nullptr);
         if (strcmp(o.mios, "#%&*") != 0 || strcmp(txt(g.mios), "#%&*") != 0)
-            ok = mal_ut(d, n, "«Los míos» #%%&* se corta al abrir el panel («%s»)", o.mios);
+            ok = mal_ut(d, n, TXT(LOS_MIOS_SE_CORTA_AL_ABRIR_EL), o.mios);
     }
     if (ok) {
-        poner_en_campo(g.mios, "a!?b 1");
+        poner_en_campo(g.mios, NO_T("a!?b 1"));
         lv_event_send(g.mios, LV_EVENT_READY, nullptr);   // Intro: se queda con los signos y genera otra
         const char *k = txt(g.campo);
         if (lv_obj_has_flag(lv_obj_get_parent(g.mios), LV_OBJ_FLAG_HIDDEN))
-            ok = mal_ut(d, n, "con «Los míos» no sale el campo para escribirlos");
+            ok = mal_ut(d, n, TXT(CON_LOS_MIOS_NO_SALE_EL_CAMPO));
         else if (strcmp(txt(g.mios), "!?") != 0 || strcmp(o.mios, "!?") != 0)
-            ok = mal_ut(d, n, "«a!?b 1» en «Los míos» no se queda en «!?» («%s»)", txt(g.mios));
-        else if (strspn(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?") != 24 || !strpbrk(k, "!?"))
-            ok = mal_ut(d, n, "con «Los míos» = !? sale otro símbolo (o ninguno)");
+            ok = mal_ut(d, n, TXT(A_B_1_EN_LOS_MIOS_NO_SE_QUEDA_EN), txt(g.mios));
+        else if (strspn(k, NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?")) != 24 || !strpbrk(k, "!?"))
+            ok = mal_ut(d, n, TXT(CON_LOS_MIOS_SALE_OTRO_SIMBOLO_O));
         else {
             poner_en_campo(g.mios, "abc");
-            if (gen_generar(g) || txt(g.campo)[0] || !strstr(lv_label_get_text(g.info), "Los míos"))
-                ok = mal_ut(d, n, "«Los míos» sin signos válidos no avisa");
+            if (gen_generar(g) || txt(g.campo)[0] || !strstr(lv_label_get_text(g.info), TXT(LOS_MIOS)))
+                ok = mal_ut(d, n, TXT(LOS_MIOS_SIN_SIGNOS_VALIDOS_NO_2));
         }
     }
     if (ok) {
@@ -3332,11 +3470,11 @@ static bool ut_generador(char *d, size_t n)
         o.mayus = 0;
         o.numero = 0;
         if (!gen_generar(g)) {
-            ok = mal_ut(d, n, "no genera la frase");
+            ok = mal_ut(d, n, TXT(NO_GENERA_LA_FRASE));
         } else {
             int guiones = 0;
             for (const char *q = txt(g.campo); *q; q++) guiones += *q == '-';
-            if (guiones != 5) ok = mal_ut(d, n, "la frase no tiene 6 palabras (%d guiones)", guiones);
+            if (guiones != 5) ok = mal_ut(d, n, TXT(LA_FRASE_NO_TIENE_6_PALABRAS), guiones);
         }
     }
     if (ok) {   // «Fácil de recordar» (V3): el botón, sus opciones y lo que sale
@@ -3344,17 +3482,16 @@ static bool ut_generador(char *d, size_t n)
         if (o.frase != GEN_MODO_FACIL || !lv_obj_has_state(g.modo[GEN_MODO_FACIL], LV_STATE_CHECKED) ||
             lv_obj_has_flag(g.op_facil, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(g.op_clave, LV_OBJ_FLAG_HIDDEN) ||
             !lv_obj_has_flag(g.op_frase, LV_OBJ_FLAG_HIDDEN))
-            ok = mal_ut(d, n, "el botón «Fácil de recordar» no la elige (o no se ven sus opciones)");
+            ok = mal_ut(d, n, TXT(EL_BOTON_FACIL_DE_RECORDAR_NO_LA));
         else if (!gen_generar(g) || !gen_facil_valida(txt(g.campo)))
-            ok = mal_ut(d, n, "«Fácil de recordar» no sale como Caballo.Puerta.Nube.Lento.Mar.27");
+            ok = mal_ut(d, n, TXT(FACIL_DE_RECORDAR_NO_SALE_COMO));
     }
     cripto_borrar(c, sizeof(c));
     borrar_campo(g.campo);
     o = antes;
     mios_al_campo(g.mios);
     gen_pintar_opciones(g);
-    if (ok) snprintf(d, n, "24 caracteres de 4 tipos, oculta, pasa al gestor; «- _» y «Los míos»; frase de 6 palabras; "
-                           "fácil de recordar");
+    if (ok) snprintf(d, n, TXT(N_24_CARACTERES_DE_4_TIPOS_OCULTA));
     return ok;
 }
 
@@ -3368,23 +3505,23 @@ static bool ut_dados(char *d, size_t n)
     s_az_dados = 3;
     s_az_caras_i = 1;   // dados de 6
     if (!azar_tirar() || s_az_ultima_suma < 3 || s_az_ultima_suma > 18)
-        ok = mal_ut(d, n, "3 dados de 6 dan %lu", (unsigned long)s_az_ultima_suma);
+        ok = mal_ut(d, n, TXT(N_3_DADOS_DE_6_DAN), (unsigned long)s_az_ultima_suma);
     // 600 tiradas de un dado de 6: cada cara ~100 veces (entre 60 y 140: fallar por azar es casi imposible).
     uint32_t cuenta[6] = {0, 0, 0, 0, 0, 0}, caras = 0;
     for (int i = 0; ok && i < 600; i++) {
         uint32_t r = 0;
-        if (!azar_dado(6, &r) || r < 1 || r > 6) ok = mal_ut(d, n, "un dado da %lu", (unsigned long)r);
+        if (!azar_dado(6, &r) || r < 1 || r > 6) ok = mal_ut(d, n, TXT(UN_DADO_DA), (unsigned long)r);
         else cuenta[r - 1]++;
     }
     for (int i = 0; ok && i < 6; i++)
         if (cuenta[i] < 60 || cuenta[i] > 140)
-            ok = mal_ut(d, n, "la cara %d sale %lu veces de 600", i + 1, (unsigned long)cuenta[i]);
+            ok = mal_ut(d, n, TXT(LA_CARA_SALE_VECES_DE_600), i + 1, (unsigned long)cuenta[i]);
     for (int i = 0; ok && i < 400; i++) {
         bool c = false;
-        if (!azar_moneda(&c)) ok = mal_ut(d, n, "la moneda no responde");
+        if (!azar_moneda(&c)) ok = mal_ut(d, n, TXT(LA_MONEDA_NO_RESPONDE));
         caras += c ? 1 : 0;
     }
-    if (ok && (caras < 150 || caras > 250)) ok = mal_ut(d, n, "la moneda sale cara %lu de 400 veces", (unsigned long)caras);
+    if (ok && (caras < 150 || caras > 250)) ok = mal_ut(d, n, TXT(LA_MONEDA_SALE_CARA_DE_400_VECES), (unsigned long)caras);
     azar_borrar();
     s_az_dados = dados0;
     s_az_caras_i = caras0;
@@ -3395,7 +3532,7 @@ static bool ut_dados(char *d, size_t n)
     lv_label_set_text(s_az_res, "-");
     lv_label_set_text(s_az_suma, "");
     if (ok)
-        snprintf(d, n, "600 tiradas: %lu %lu %lu %lu %lu %lu; moneda: %lu caras de 400", (unsigned long)cuenta[0],
+        snprintf(d, n, TXT(N_600_TIRADAS_MONEDA_CARAS_DE_400), (unsigned long)cuenta[0],
                  (unsigned long)cuenta[1], (unsigned long)cuenta[2], (unsigned long)cuenta[3], (unsigned long)cuenta[4],
                  (unsigned long)cuenta[5], (unsigned long)caras);
     return ok;
@@ -3418,20 +3555,20 @@ static bool ut_temporizador(char *d, size_t n)
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
-    if (!salto) ok = mal_ut(d, n, "el temporizador de 1 s no avisa");
-    else if (salto < 950 || salto > 1300) ok = mal_ut(d, n, "avisa a los %lu ms (debería, a los 1000)", (unsigned long)salto);
-    else if (!alarma_visible()) ok = mal_ut(d, n, "no sale el aviso en la pantalla");
-    else if (!sonido_instalado()) ok = mal_ut(d, n, "el altavoz no responde (I2S)");
+    if (!salto) ok = mal_ut(d, n, TXT(EL_TEMPORIZADOR_DE_1_S_NO_AVISA));
+    else if (salto < 950 || salto > 1300) ok = mal_ut(d, n, TXT(AVISA_A_LOS_MS_DEBERIA_A_LOS), (unsigned long)salto);
+    else if (!alarma_visible()) ok = mal_ut(d, n, TXT(NO_SALE_EL_AVISO_EN_LA_PANTALLA));
+    else if (!sonido_instalado()) ok = mal_ut(d, n, TXT(EL_ALTAVOZ_NO_RESPONDE_I2S));
     for (uint32_t t = millis(); ok && millis() - t < 300;) {   // que suene un poco
         sonido_loop();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     alarma_parar();
     if (ok && (alarma_visible() || s_temp.sonando || sonido_instalado()))
-        ok = mal_ut(d, n, "«Parar» no quita el aviso o el sonido");
+        ok = mal_ut(d, n, TXT(PARAR_NO_QUITA_EL_AVISO_O_EL));
     alarma_parar();
     s_temp = antes;
-    if (ok) snprintf(d, n, "avisa a los %lu ms con pitidos; «Parar» lo quita", (unsigned long)salto);
+    if (ok) snprintf(d, n, TXT(AVISA_A_LOS_MS_CON_PITIDOS_PARAR), (unsigned long)salto);
     return ok;
 }
 
@@ -3456,13 +3593,13 @@ static bool ut_altavoz(char *d, size_t n)
 {
     if (s_temp.sonando) alarma_parar();
     size_t a1, s1, d1, a2, s2, d2;
-    if (!pitido_medido(&a1, &s1, &d1)) return mal_ut(d, n, "el altavoz no responde o no se suelta");
-    if (!pitido_medido(&a2, &s2, &d2)) return mal_ut(d, n, "el segundo pitido falla");
+    if (!pitido_medido(&a1, &s1, &d1)) return mal_ut(d, n, TXT(EL_ALTAVOZ_NO_RESPONDE_O_NO_SE));
+    if (!pitido_medido(&a2, &s2, &d2)) return mal_ut(d, n, TXT(EL_SEGUNDO_PITIDO_FALLA));
     // La primera vez el sistema puede reservar algo para siempre (poco); después, nada.
     long fija = (long)a1 - (long)d1, fuga = (long)a2 - (long)d2;
-    if (fija > 1024) return mal_ut(d, n, "tras el primer pitido faltan %ld B de RAM interna", fija);
-    if (fuga > 128) return mal_ut(d, n, "cada pitido se queda %ld B de RAM interna", fuga);
-    snprintf(d, n, "mientras suena usa %ld B de RAM interna y los suelta al callar (libres: %u B)",
+    if (fija > 1024) return mal_ut(d, n, TXT(TRAS_EL_PRIMER_PITIDO_FALTAN_B), fija);
+    if (fuga > 128) return mal_ut(d, n, TXT(CADA_PITIDO_SE_QUEDA_B_DE_RAM), fuga);
+    snprintf(d, n, TXT(MIENTRAS_SUENA_USA_B_DE_RAM_2),
              (long)a2 - (long)s2, (unsigned)d2);
     return true;
 }
@@ -3490,11 +3627,11 @@ static bool ut_sol(char *d, size_t n)
     for (char *q = r; *q; q++)
         if (*q == '\n') *q = ' ';
     // (Con la zona de España, la de siempre hasta la Fase 6; con otra, solo que salga algo.)
-    const char *tz = getenv("TZ");
-    bool madrid = tz && !strcmp(tz, "CET-1CEST,M3.5.0,M10.5.0/3");
-    if (madrid ? (!strstr(r, "Salida: 8:22") || !strstr(r, "Puesta: 17:48")) : !strstr(r, "Salida: "))
-        return mal_ut(d, n, "en Madrid el 5-12-2026 sale «%s» (debería: salida 8:22, puesta 17:48)", r);
-    snprintf(d, n, "Madrid, 5-12-2026: %s", r);
+    const char *tz = getenv(NO_T("TZ"));
+    bool madrid = tz && !strcmp(tz, NO_T("CET-1CEST,M3.5.0,M10.5.0/3"));
+    if (madrid ? (!strstr(r, TXT(SALIDA_8_22)) || !strstr(r, TXT(PUESTA_17_48))) : !strstr(r, TXT(SALIDA)))
+        return mal_ut(d, n, TXT(EN_MADRID_EL_5_12_2026_SALE), r);
+    snprintf(d, n, TXT(MADRID_5_12_2026), r);
     return true;
 }
 
@@ -3502,50 +3639,51 @@ static bool ut_sol(char *d, size_t n)
 static bool ut_bateria(char *d, size_t n)
 {
     uint32_t mv = 0;
-    if (!bateria_leer_mv(&mv)) return mal_ut(d, n, "la lectura no tiene sentido (%lu mV)", (unsigned long)mv);
-    if (mv < 2500 || mv > 4700) return mal_ut(d, n, "la batería marca %lu mV (fuera de 2,5-4,7 V)", (unsigned long)mv);
+    if (!bateria_leer_mv(&mv)) return mal_ut(d, n, TXT(LA_LECTURA_NO_TIENE_SENTIDO_MV), (unsigned long)mv);
+    if (mv < 2500 || mv > 4700) return mal_ut(d, n, TXT(LA_BATERIA_MARCA_MV_FUERA_DE_2_5), (unsigned long)mv);
     // El ADC y el TRNG no van a la vez: después de leer, el TRNG sigue funcionando.
     uint8_t b[32];
     bool ok = trng_llenar(b, sizeof(b));
     cripto_borrar(b, sizeof(b));
-    if (!ok) return mal_ut(d, n, "tras leer la batería, el TRNG no funciona");
+    if (!ok) return mal_ut(d, n, TXT(TRAS_LEER_LA_BATERIA_EL_TRNG_NO));
     char v[16];
     con_coma(mv / 1000.0, 2, v, sizeof(v));
-    snprintf(d, n, "%s V (%d %%); el TRNG sigue bien después", v, bateria_porcentaje(mv));
+    snprintf(d, n, TXT(V_EL_TRNG_SIGUE_BIEN_DESPUES), v, bateria_porcentaje(mv));
     return true;
 }
 
 static bool ut_sd(char *d, size_t n)
 {
     uint64_t total = 0, usado = 0;
-    if (!storage_sd_espacio(&total, &usado)) return mal_ut(d, n, "no se puede leer el espacio de la microSD");
+    if (!storage_sd_espacio(&total, &usado)) return mal_ut(d, n, TXT(NO_SE_PUEDE_LEER_EL_ESPACIO_DE));
     if (total < 64ull * 1024 * 1024 || total > 2048ull * 1024 * 1024 * 1024 || usado > total)
-        return mal_ut(d, n, "los números no tienen sentido (%llu de %llu bytes)", (unsigned long long)usado,
+        return mal_ut(d, n, TXT(LOS_NUMEROS_NO_TIENEN_SENTIDO_DE), (unsigned long long)usado,
                       (unsigned long long)total);
     char a[24], b[24];
     texto_tamano(total, a, sizeof(a));
     texto_tamano(total - usado, b, sizeof(b));
-    snprintf(d, n, "%s en total, %s libres", a, b);
+    snprintf(d, n, TXT(EN_TOTAL_LIBRES), a, b);
     return true;
 }
 
 const Prueba PRUEBAS_UTIL_EQUIPO[] = {
-    {"Apartar tus datos y preparar la prueba", PR_CRITICA, ut_preparar},
-    {"Calculadora: 2+3×4, 1/0, sin(30°), historial", 0, en_prueba_ut<ut_calc>},
-    {"Calculadora: atajos del teclado", 0, en_prueba_ut<ut_calc_atajos>},
-    {"Calculadora: historial cifrado, releer y borrar", 0, en_prueba_ut<ut_calc_historial>},
-    {"Calendario: diciembre de 2026 y festivos", 0, en_prueba_ut<ut_calendario>},
-    {"Nota del día: guardar, releer y borrar", 0, en_prueba_ut<ut_nota_dia>},
-    {"Nota del día: bloqueo a mitad de escribir", 0, en_prueba_ut<ut_bloqueo_dia>},
-    {"Lugar con GPS de mentira: 505 km al E", 0, en_prueba_ut<ut_lugar>},
-    {"Código de verificación (RFC 6238)", 0, en_prueba_ut<ut_totp>},
-    {"Generador: contraseña, símbolos, frase, fácil de recordar y al gestor", 0, en_prueba_ut<ut_generador>},
-    {"Dados y moneda: sin trampas", 0, en_prueba_ut<ut_dados>},
-    {"Temporizador de 1 s: aviso y pitidos", 0, en_prueba_ut<ut_temporizador>},
-    {"Altavoz: suelta la RAM interna al callar", 0, en_prueba_ut<ut_altavoz>},
-    {"Sol: Madrid el 5 de diciembre", 0, en_prueba_ut<ut_sol>},
-    {"Batería (sin estorbar al TRNG)", 0, en_prueba_ut<ut_bateria>},
-    {"Espacio de la microSD", 0, en_prueba_ut<ut_sd>},
-    {"Devolver tus datos y borrar la prueba", PR_SIEMPRE, ut_devolver},
+    {TX_APARTAR_TUS_DATOS_Y_PREPARAR_LA, PR_CRITICA, ut_preparar},
+    {TX_CALCULADORA_2_3_4_1_0_SIN_30, 0, en_prueba_ut<ut_calc>},
+    {TX_CALCULADORA_ATAJOS_DEL_TECLADO, 0, en_prueba_ut<ut_calc_atajos>},
+    {TX_CALCULADORA_HISTORIAL_CIFRADO, 0, en_prueba_ut<ut_calc_historial>},
+    {TX_CALENDARIO_DICIEMBRE_DE_2026_Y, 0, en_prueba_ut<ut_calendario>},
+    {TX_NOTA_DEL_DIA_GUARDAR_RELEER_Y, 0, en_prueba_ut<ut_nota_dia>},
+    {TX_NOTA_DEL_DIA_BLOQUEO_A_MITAD_DE, 0, en_prueba_ut<ut_bloqueo_dia>},
+    {TX_LUGAR_CON_GPS_DE_MENTIRA_505_KM, 0, en_prueba_ut<ut_lugar>},
+    {TX_CODIGO_DE_VERIFICACION_RFC_6238, 0, en_prueba_ut<ut_totp>},
+    {TX_GENERADOR_CONTRASENA_SIMBOLOS, 0, en_prueba_ut<ut_generador>},
+    {TX_GENERADOR_ESCRIBIR_POR_USB_Y, 0, en_prueba_ut<ut_gen_usb>},
+    {TX_DADOS_Y_MONEDA_SIN_TRAMPAS, 0, en_prueba_ut<ut_dados>},
+    {TX_TEMPORIZADOR_DE_1_S_AVISO_Y, 0, en_prueba_ut<ut_temporizador>},
+    {TX_ALTAVOZ_SUELTA_LA_RAM_INTERNA_AL, 0, en_prueba_ut<ut_altavoz>},
+    {TX_SOL_MADRID_EL_5_DE_DICIEMBRE, 0, en_prueba_ut<ut_sol>},
+    {TX_BATERIA_SIN_ESTORBAR_AL_TRNG, 0, en_prueba_ut<ut_bateria>},
+    {TX_ESPACIO_DE_LA_MICROSD, 0, en_prueba_ut<ut_sd>},
+    {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, ut_devolver},
 };
 const size_t N_PRUEBAS_UTIL_EQUIPO = sizeof(PRUEBAS_UTIL_EQUIPO) / sizeof(PRUEBAS_UTIL_EQUIPO[0]);

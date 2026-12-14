@@ -51,8 +51,25 @@ bool ajustes_set_micro(uint8_t ruta);
 void ajustes_zumbido(uint16_t hz[2]);
 bool ajustes_set_zumbido(const uint16_t hz[2]);
 
+// Idioma (V4; idioma.h). Clave "idioma". Sin elegir (no hay clave), la Bóveda va en español: la primera vez que
+// arranca sin bóveda lo pregunta (y después, el teclado del ordenador); con una bóveda ya hecha se queda en español
+// sin preguntar (ui_auth.cpp). Se cambia en Configuración → Idioma. No es sensible.
+enum AjusteIdioma : uint8_t {
+    AJ_IDIOMA_SIN_ELEGIR = 0,
+    AJ_IDIOMA_ES = 1,
+    AJ_IDIOMA_EN = 2,
+};
+// Lee solo el idioma: lo primero del arranque (main.cpp), para que la pantalla de arranque ya salga en su idioma.
+// (ajustes_cargar() lo vuelve a leer con lo demás.)
+void ajustes_cargar_idioma();
+AjusteIdioma ajustes_idioma();
+bool ajustes_set_idioma(AjusteIdioma idioma);   // false si no se guarda
+
 // Teclado USB (V3): distribución (teclado_usb.h: 0 español, 1 inglés EE. UU.; la misma que tenga el
-// ordenador) y velocidad (0 normal, 1 lenta). No es sensible. Clave "usb" (bit 0 = distribución, bit 1 = lenta).
+// ordenador), velocidad (0 normal, 1 lenta) y ritmo natural (V4; encendido por defecto). No es sensible.
+// Clave "usb": bit 0 = distribución, bit 1 = lenta, bit 2 = SIN ritmo natural (así, quien ya tenía la clave de
+// la V3 lo tiene encendido).
 uint8_t ajustes_usb_dist();
 uint8_t ajustes_usb_vel();
-bool ajustes_set_usb(uint8_t dist, uint8_t vel);
+bool ajustes_usb_natural();
+bool ajustes_set_usb(uint8_t dist, uint8_t vel, bool natural);

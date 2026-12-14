@@ -1,5 +1,7 @@
 // grabadora.cpp — Lo que se calcula en la Grabadora de voz. Ver grabadora.h.
 #include "grabadora.h"
+#include "idioma.h"
+#include "textos.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -35,9 +37,9 @@ static void poner16(uint8_t *p, uint16_t v)
 
 void grab_cabecera_wav(uint8_t out[GRAB_WAV_CAB], uint32_t n_bytes)
 {
-    memcpy(out, "RIFF", 4);
+    memcpy(out, NO_T("RIFF"), 4);
     poner32(out + 4, 36u + n_bytes);
-    memcpy(out + 8, "WAVEfmt ", 8);
+    memcpy(out + 8, NO_T("WAVEfmt "), 8);
     poner32(out + 16, 16);              // tamaño del bloque "fmt "
     poner16(out + 20, 1);               // PCM
     poner16(out + 22, 1);               // mono
@@ -51,12 +53,12 @@ void grab_cabecera_wav(uint8_t out[GRAB_WAV_CAB], uint32_t n_bytes)
 
 void grab_nombre(char *out, size_t n, uint8_t dia, uint8_t mes, uint8_t hora, uint8_t min, uint32_t numero)
 {
-    static const char *const MESES[] = {"ene", "feb", "mar", "abr", "may", "jun",
-                                        "jul", "ago", "sep", "oct", "nov", "dic"};
-    if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && hora < 24 && min < 60)
-        snprintf(out, n, "Grabación %u %s %u:%02u", (unsigned)dia, MESES[mes - 1], (unsigned)hora, (unsigned)min);
-    else
-        snprintf(out, n, "Grabación %u", (unsigned)numero);
+    if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && hora < 24 && min < 60) {
+        char f[24];   // «7 dic» · «Dec 7»
+        snprintf(out, n, TXT(GRABACION), idioma_fecha(f, sizeof(f), FECHA_CORTA, 0, mes, dia), (unsigned)hora,
+                 (unsigned)min);
+    } else
+        snprintf(out, n, TXT(GRABACION_2), (unsigned)numero);
 }
 
 uint8_t grab_ganancia(uint8_t sens)
@@ -67,13 +69,14 @@ uint8_t grab_ganancia(uint8_t sens)
 
 const char *grab_sens_texto(uint8_t sens)
 {
-    static const char *const T[GRAB_SENS_N] = {"Baja", "Media", "Alta"};
-    return T[sens < GRAB_SENS_N ? sens : GRAB_SENS_DEF];
+    static const IdTexto T[GRAB_SENS_N] = {TX_BAJA, TX_MEDIA, TX_ALTA};
+    return texto_de(T[sens < GRAB_SENS_N ? sens : GRAB_SENS_DEF]);
 }
 
 const char *grab_ruta_texto(uint8_t ruta)
 {
-    static const char *const T[MIC_RUTA_N] = {"1-2", "3-4", "los 4"};
+    if (ruta == MIC_RUTA_LOS4) return TXT(LOS_4);   // «los 4» · «all 4»
+    static const char *const T[MIC_RUTA_N] = {"1-2", "3-4", ""};
     return ruta < MIC_RUTA_N ? T[ruta] : "?";
 }
 

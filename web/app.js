@@ -3,6 +3,8 @@
 //   al recargar la página hay que volver a entrar.
 // - Todo lo que llega del T-Deck se pinta con textContent (nunca como HTML).
 // - Peticiones sin caché, sin cookies y sin Referer.
+// - Los textos, en el idioma del T-Deck: TXT(…) con el nombre de traducciones/textos.txt (web/generar_web.py lo
+//   cambia por el texto; hay una página por idioma). Con huecos (%s, %d): fmt(TXT(…), a, b).
 "use strict";
 (function () {
   var token = null;          // código de la sesión (32 cifras hexadecimales)
@@ -19,6 +21,14 @@
   var audioUrl = null;       // la grabación que suena en la página (se suelta al cambiar de pestaña o salir)
 
   function $(id) { return document.getElementById(id); }
+  // Cambia cada hueco del texto (%s, %d), en orden, por los datos que siguen: fmt("%s de %s", 1, 2) = «1 de 2».
+  function fmt(s) {
+    var datos = arguments, i = 1;
+    return s.replace(/%[sd%]/g, function (h) { return h === "%%" ? "%" : String(datos[i++]); });
+  }
+  // «1 nota» o «3 notas».
+  function cuantas(n, uno, varios) { return n === 1 ? uno : fmt(varios, n); }
+  var LOCALE = TXT(PW_LOCALE);   // fechas y números como en el idioma de la página
   function el(tag, clase, texto) {
     var e = document.createElement(tag);
     if (clase) e.className = clase;
@@ -44,11 +54,11 @@
     try {
       r = await fetch(ruta, op);
     } catch (e) {
-      throw new Error("No hay conexión con el T-Deck. ¿Sigue encendido Transferir y el móvil conectado a su Wi-Fi?");
+      throw new Error(TXT(PW_NO_HAY_CONEXION));
     }
     if (token) caducaEn = Date.now() + sesionMs;
     if (r.status === 401 && ruta !== "/api/entrar") {
-      salirSinSesion("La sesión se ha cerrado (5 min sin usarla, o el T-Deck se ha bloqueado). Vuelve a entrar.");
+      salirSinSesion(TXT(PW_LA_SESION_SE_HA_CERRADO));
       throw new ErrorSesion();
     }
     return r;
@@ -59,7 +69,7 @@
   async function api(metodo, ruta, datos) {
     var r = await pedir(metodo, ruta, datos === undefined ? undefined : JSON.stringify(datos));
     var j = await leer(r);
-    if (!r.ok) throw new Error(j.error || ("Error " + r.status + " del T-Deck."));
+    if (!r.ok) throw new Error(j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status));
     return j;
   }
   function fallo(e, donde) {
@@ -69,7 +79,7 @@
 
   // --- Entrar y salir -------------------------------------------------------------------------------------
   async function entrar(datos) {
-    msg("msg-entrar", "Comprobando…");
+    msg("msg-entrar", TXT(COMPROBANDO));
     $("entrar").disabled = true;
     try {
       var r = await pedir("POST", "/api/entrar", JSON.stringify(datos));
@@ -83,7 +93,7 @@
         msg("msg-entrar", "");
         await abrirApp();
       } else {
-        msg("msg-entrar", j.error || ("Error " + r.status + " del T-Deck."), "mal");
+        msg("msg-entrar", j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status), "mal");
       }
     } catch (e) {
       fallo(e, "msg-entrar");
@@ -101,7 +111,10 @@
       var e = await api("GET", "/api/estado");
       maxArchivo = e.max_archivo || maxArchivo;
       maxCsv = e.max_csv || maxCsv;
-      msg("msg", "Dentro. En el T-Deck: " + e.notas + " notas, " + e.claves + " contraseñas, " + e.archivos + " archivos y " + (e.grabaciones || 0) + " grabaciones.", "bien");
+      msg("msg", fmt(TXT(PW_DENTRO_EN_EL_TDECK), cuantas(e.notas, TXT(PW_1_NOTA), TXT(PW_N_NOTAS)),
+        cuantas(e.claves, TXT(PW_1_CONTRASENA), TXT(PW_N_CONTRASENAS)),
+        cuantas(e.archivos, TXT(PW_1_ARCHIVO), TXT(PW_N_ARCHIVOS)),
+        cuantas(e.grabaciones || 0, TXT(PW_1_GRABACION), TXT(PW_N_GRABACIONES))), "bien");
     } catch (x) { fallo(x); }
     pestana("p-notas");
   }
@@ -139,7 +152,7 @@
     $("v-app").hidden = true;
     $("sesion").hidden = true;
     $("v-entrar").hidden = false;
-    msg("msg-entrar", "Has salido. Para volver a entrar, escribe la contraseña web (o escanea el código QR nuevo del T-Deck).", "bien");
+    msg("msg-entrar", TXT(PW_HAS_SALIDO), "bien");
   }
 
   // Reloj de la sesión.
@@ -147,11 +160,11 @@
     if (!token) return;
     var q = Math.max(0, caducaEn - Date.now());
     if (q === 0) {
-      salirSinSesion("La sesión ha caducado (5 min sin usarla). Vuelve a entrar.");
+      salirSinSesion(TXT(PW_LA_SESION_HA_CADUCADO));
       return;
     }
     var s = Math.ceil(q / 1000);
-    $("caduca").textContent = "Sin usarla, se cierra en " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    $("caduca").textContent = fmt(TXT(PW_SIN_USARLA_SE_CIERRA_EN), Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
   }, 1000);
 
   // Escribir cuenta como uso (para la sesión y para el bloqueo del T-Deck).
@@ -165,14 +178,14 @@
   function ocultar(id) {
     $(id).type = "password";
     var b = document.querySelector('.ojo[data-campo="' + id + '"]');
-    if (b) b.textContent = "Ver";
+    if (b) b.textContent = TXT(PW_VER);
   }
   document.querySelectorAll(".ojo").forEach(function (b) {
     b.addEventListener("click", function () {
       var c = $(b.dataset.campo);
       var ver = c.type === "password";
       c.type = ver ? "text" : "password";
-      b.textContent = ver ? "Ocultar" : "Ver";
+      b.textContent = ver ? TXT(PW_OCULTAR) : TXT(PW_VER);
     });
   });
 
@@ -202,7 +215,7 @@
   // true = se puede salir del editor (guardado, descartado o sin cambios).
   async function sinCambiosPendientes() {
     if (!hayCambios()) return true;
-    var r = await preguntar("Hay cambios sin guardar. ¿Guardar o descartar los cambios?", "Guardar", "Descartar", "Seguir editando");
+    var r = await preguntar(TXT(PW_HAY_CAMBIOS_SIN_GUARDAR), TXT(PW_GUARDAR), TXT(DESCARTAR), TXT(PW_SEGUIR_EDITANDO));
     if (r === 1) return editando.tipo === "nota" ? guardarNota(false) : guardarClave(false);
     return r === 2;
   }
@@ -243,7 +256,7 @@
     try {
       var j = await api("GET", "/api/notas");
       ul.replaceChildren();
-      if (!j.notas.length) ul.append(el("li", "vacia", "No hay notas."));
+      if (!j.notas.length) ul.append(el("li", "vacia", TXT(PW_NO_HAY_NOTAS)));
       j.notas.forEach(function (n) {
         var b = el("button", "fila");
         b.type = "button";
@@ -266,7 +279,7 @@
     $("nota-borrar").hidden = !id;
     editando = { tipo: "nota", id: id || 0, original: "" };
     editando.original = JSON.stringify(valores("nota"));
-    msg("msg", id ? "" : "Nota nueva.");
+    msg("msg", id ? "" : TXT(PW_NOTA_NUEVA));
     verPanel("p-nota");
     $(id ? "nota-x" : "nota-t").focus();
   }
@@ -277,7 +290,7 @@
       var j = await api("POST", "/api/nota", { id: editando.id, t: v[0], x: v[1], c: v[2] });
       editando.id = j.id || editando.id;
       editando.original = JSON.stringify(v);
-      msg("msg", "Nota guardada (cifrada en el T-Deck).", "bien");
+      msg("msg", TXT(PW_NOTA_GUARDADA_CIFRADA), "bien");
       if (volver !== false) { cerrarEditor(); verPanel("p-notas"); cargarNotas(); }
       return true;
     } catch (e) { fallo(e); return false; }
@@ -292,10 +305,10 @@
   });
   $("nota-borrar").addEventListener("click", async function () {
     if (!editando || !editando.id) return;
-    if ((await preguntar("¿Borrar esta nota? No se puede deshacer.", "Borrar", "Cancelar")) !== 1) return;
+    if ((await preguntar(TXT(PW_BORRAR_ESTA_NOTA), TXT(PW_BORRAR), TXT(CANCELAR_2))) !== 1) return;
     try {
       await api("POST", "/api/nota/borrar", { id: editando.id });
-      msg("msg", "Nota borrada.", "bien");
+      msg("msg", TXT(NOTA_BORRADA), "bien");
       cerrarEditor();
       verPanel("p-notas");
       cargarNotas();
@@ -317,8 +330,8 @@
   }
   // Dos grupos: «Mías» y «Google (CSV)». Cada uno con su lista.
   function pintarGrupos() {
-    $("grupo-mias").textContent = "Mías (" + cuentas.mias + ")";
-    $("grupo-google").textContent = "Google · CSV (" + cuentas.google + ")";
+    $("grupo-mias").textContent = fmt(TXT(PW_MIAS_N), cuentas.mias);
+    $("grupo-google").textContent = fmt(TXT(PW_GOOGLE_CSV_N), cuentas.google);
     $("grupo-mias").classList.toggle("activa", grupo !== 1);
     $("grupo-google").classList.toggle("activa", grupo === 1);
   }
@@ -341,7 +354,7 @@
       entradas.forEach(function (x) {
         var b = el("button", "fila");
         b.type = "button";
-        b.append(el("span", null, x.u || "(sin usuario)"));
+        b.append(el("span", null, x.u || TXT(SIN_USUARIO)));
         if (x.n && x.n !== s.n) b.append(el("span", "peq", x.n));
         b.addEventListener("click", function () { abrirClave(x.id); });
         var li = el("li");
@@ -350,9 +363,8 @@
         hay++;
       });
     });
-    if (!hay) ul.append(el("li", "vacia", q ? "Nada coincide." : grupo === 1 ?
-      "No hay contraseñas del CSV de Google. Puedes importarlo en la pestaña «Importar»." :
-      "No hay contraseñas tuyas. Pulsa «+ Nueva contraseña»."));
+    if (!hay) ul.append(el("li", "vacia", q ? TXT(PW_NADA_COINCIDE) : grupo === 1 ?
+      TXT(PW_NO_HAY_CONTRASENAS_DEL_CSV) : TXT(PW_NO_HAY_CONTRASENAS_TUYAS)));
   }
   $("buscar").addEventListener("input", pintarClaves);
   async function abrirClave(id) {
@@ -371,7 +383,7 @@
     $("clave-grupo").hidden = $("clave-mias").hidden = !(id && c.g === 1);
     editando = { tipo: "clave", id: id || 0, original: "" };
     editando.original = JSON.stringify(valores("clave"));
-    msg("msg", id ? "" : "Contraseña nueva.");
+    msg("msg", id ? "" : TXT(PW_CONTRASENA_NUEVA));
     verPanel("p-clave");
     $(id ? "clave-u" : "clave-w").focus();
   }
@@ -385,7 +397,7 @@
       editando.id = j.id || editando.id;
       editando.original = JSON.stringify(v);
       if (nueva || mias) grupo = 0;   // para verla en su lista
-      msg("msg", mias ? "Pasada a «Mis contraseñas» (cifrada en el T-Deck)." : "Contraseña guardada (cifrada en el T-Deck).", "bien");
+      msg("msg", mias ? TXT(PW_PASADA_A_MIS_CONTRASENAS) : TXT(PW_CONTRASENA_GUARDADA_CIFRADA), "bien");
       if (volver !== false) { cerrarEditor(); verPanel("p-claves"); cargarClaves(); }
       return true;
     } catch (e) { fallo(e); return false; }
@@ -399,7 +411,7 @@
   }
   function sugPintar(o) {
     $("sug-l").value = o.l;
-    $("sug-l-n").textContent = o.l;
+    $("sug-l-txt").textContent = fmt(TXT(LARGO_CARACTERES), o.l);
     [1, 2, 4].forEach(function (b) { $("sug-j" + b).checked = !!(o.j & b); });
     document.querySelectorAll('input[name="sug-s"]').forEach(function (r) { r.checked = Number(r.value) === o.s; });
     $("sug-m").value = o.m || "";
@@ -411,7 +423,7 @@
       var r = await api("POST", "/api/generar", sugLeer());
       $("sug-p").value = r.p || "";
       sugPintar(r);   // (lo que vale de verdad: p. ej. «Los míos» solo con signos)
-      msg("sug-info", "Unos " + r.bits + " bits de azar: " + r.fuerza + ".", "bien");
+      msg("sug-info", fmt(TXT(PW_UNOS_BITS_DE_AZAR), r.bits, r.fuerza), "bien");
     } catch (e) {
       $("sug-p").value = "";
       fallo(e, "sug-info");
@@ -445,10 +457,12 @@
     if (!$("sug-p").value) return;
     $("clave-p").value = $("sug-p").value;
     sugCerrar();
-    msg("msg", "Contraseña puesta: pulsa «Guardar» para guardarla.", "bien");
+    msg("msg", TXT(PW_CONTRASENA_PUESTA), "bien");
     $("clave-p").focus();
   });
-  $("sug-l").addEventListener("input", function () { $("sug-l-n").textContent = $("sug-l").value; });
+  $("sug-l").addEventListener("input", function () {
+    $("sug-l-txt").textContent = fmt(TXT(LARGO_CARACTERES), $("sug-l").value);
+  });
   ["sug-l", "sug-sp", "sug-m"].forEach(function (id) { $(id).addEventListener("change", sugGenerar); });
   [1, 2, 4].forEach(function (b) {
     $("sug-j" + b).addEventListener("change", function () {
@@ -461,7 +475,7 @@
       $("sug-m").hidden = r.value !== "3";
       if (r.value === "3" && !$("sug-m").value) {
         $("sug-p").value = "";
-        msg("sug-info", "Escribe en «Los míos» los símbolos que quieres (p. ej. -_.!).", "mal");
+        msg("sug-info", TXT(PW_ESCRIBE_EN_LOS_MIOS), "mal");
         $("sug-m").focus();
         return;
       }
@@ -481,10 +495,10 @@
   });
   $("clave-borrar").addEventListener("click", async function () {
     if (!editando || !editando.id) return;
-    if ((await preguntar("¿Borrar esta contraseña? No se puede deshacer.", "Borrar", "Cancelar")) !== 1) return;
+    if ((await preguntar(TXT(PW_BORRAR_ESTA_CONTRASENA), TXT(PW_BORRAR), TXT(CANCELAR_2))) !== 1) return;
     try {
       await api("POST", "/api/clave/borrar", { id: editando.id });
-      msg("msg", "Contraseña borrada.", "bien");
+      msg("msg", TXT(CONTRASENA_BORRADA), "bien");
       cerrarEditor();
       verPanel("p-claves");
       cargarClaves();
@@ -495,11 +509,13 @@
   });
 
   // --- Archivos de texto -------------------------------------------------------------------------------------
-  function tam(n) { return n < 1024 ? n + " B" : (n / 1024).toFixed(1).replace(".", ",") + " KB"; }
+  function tam(n) {
+    return n < 1024 ? n + " B" : (n / 1024).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " KB";
+  }
   function fecha(m) {
     if (!m) return "";
     var d = new Date(m * 1000);
-    return d.toLocaleDateString("es-ES") + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleDateString(LOCALE) + " " + d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   }
   async function cargarArchivos() {
     var ul = $("lista-archivos");
@@ -507,13 +523,13 @@
       var j = await api("GET", "/api/archivos");
       archivos = j.archivos || [];
       ul.replaceChildren();
-      if (!archivos.length) ul.append(el("li", "vacia", "No hay archivos."));
+      if (!archivos.length) ul.append(el("li", "vacia", TXT(PW_NO_HAY_ARCHIVOS)));
       archivos.forEach(function (a) {
         var li = el("li", "archivo");
-        var bajar = el("button", null, "Bajar");
+        var bajar = el("button", null, TXT(PW_BAJAR));
         bajar.type = "button";
         bajar.addEventListener("click", function () { bajarArchivo(a); });
-        var borrar = el("button", "peligro", "Borrar");
+        var borrar = el("button", "peligro", TXT(PW_BORRAR));
         borrar.type = "button";
         borrar.addEventListener("click", function () { borrarArchivo(a); });
         li.append(el("span", "nombre", a.n), el("span", "peq", tam(a.t) + (a.m ? " · " + fecha(a.m) : "")), bajar, borrar);
@@ -524,7 +540,7 @@
   async function bajarArchivo(a) {
     try {
       var r = await pedir("GET", "/api/archivo?id=" + a.id);
-      if (!r.ok) { var j = await leer(r); throw new Error(j.error || ("Error " + r.status)); }
+      if (!r.ok) { var j = await leer(r); throw new Error(j.error || fmt(TXT(PW_ERROR_N), r.status)); }
       var blob = await r.blob();
       var url = URL.createObjectURL(blob);
       var enlace = el("a");
@@ -534,14 +550,14 @@
       enlace.click();
       enlace.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-      msg("msg", "«" + a.n + "» descargado (en el móvil ya no va cifrado).", "bien");
+      msg("msg", fmt(TXT(PW_DESCARGADO_YA_NO_VA_CIFRADO), a.n), "bien");
     } catch (e) { fallo(e); }
   }
   async function borrarArchivo(a) {
-    if ((await preguntar("¿Borrar «" + a.n + "» del T-Deck? No se puede deshacer.", "Borrar", "Cancelar")) !== 1) return;
+    if ((await preguntar(fmt(TXT(PW_BORRAR_DEL_TDECK), a.n), TXT(PW_BORRAR), TXT(CANCELAR_2))) !== 1) return;
     try {
       await api("POST", "/api/archivo/borrar", { id: a.id });
-      msg("msg", "Archivo borrado.", "bien");
+      msg("msg", TXT(PW_ARCHIVO_BORRADO), "bien");
       cargarArchivos();
     } catch (e) { fallo(e); }
   }
@@ -564,17 +580,17 @@
       var j = await api("GET", "/api/grabaciones");
       grabaciones = j.grabaciones || [];
       ul.replaceChildren();
-      if (!grabaciones.length) ul.append(el("li", "vacia", "No hay grabaciones."));
+      if (!grabaciones.length) ul.append(el("li", "vacia", TXT(PW_NO_HAY_GRABACIONES)));
       grabaciones.forEach(function (g) {
         var li = el("li", "archivo");
-        var oir = el("button", null, "Escuchar");
+        var oir = el("button", null, TXT(ESCUCHAR_2));
         oir.type = "button";
         oir.addEventListener("click", function () { escucharGrabacion(g); });
-        var bajar = el("button", null, "Bajar .wav");
+        var bajar = el("button", null, TXT(PW_BAJAR_WAV));
         bajar.type = "button";
         bajar.addEventListener("click", function () { bajarGrabacion(g); });
         li.append(el("span", "nombre", g.n),
-          el("span", "peq", duracion(g.ms) + (g.m ? " · " + fecha(g.m) : "") + (g.r ? " · recuperada tras un corte" : "")),
+          el("span", "peq", duracion(g.ms) + (g.m ? " · " + fecha(g.m) : "") + (g.r ? TXT(PW_RECUPERADA_TRAS_UN_CORTE) : "")),
           oir, bajar);
         ul.append(li);
       });
@@ -583,11 +599,11 @@
   // El .wav entero (cabecera de 44 bytes + el audio). Si el T-Deck corta a mitad (un trozo que no descifra o la
   // conexión que se cae), llega más corto: no se da por bueno.
   async function wavGrabacion(g) {
-    msg("msg", "Descifrando «" + g.n + "» en el T-Deck…");
+    msg("msg", fmt(TXT(PW_DESCIFRANDO_EN_EL_TDECK), g.n));
     var r = await pedir("GET", "/api/grabacion?id=" + g.id);
-    if (!r.ok) { var j = await leer(r); throw new Error(j.error || ("Error " + r.status + " del T-Deck.")); }
+    if (!r.ok) { var j = await leer(r); throw new Error(j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status)); }
     var blob = await r.blob();
-    if (blob.size !== g.b + 44) throw new Error("La grabación ha llegado incompleta. Vuelve a intentarlo.");
+    if (blob.size !== g.b + 44) throw new Error(TXT(PW_LA_GRABACION_HA_LLEGADO_INCOMPLETA));
     return blob;
   }
   async function escucharGrabacion(g) {
@@ -599,7 +615,7 @@
       a.src = audioUrl;
       a.hidden = false;
       a.play().catch(function () { /* el navegador puede pedir pulsar el botón de play */ });
-      msg("msg", "«" + g.n + "» (" + duracion(g.ms) + ")", "bien");
+      msg("msg", fmt(TXT(PW_NOMBRE_Y_DURACION), g.n, duracion(g.ms)), "bien");
     } catch (e) { fallo(e); }
   }
   async function bajarGrabacion(g) {
@@ -613,7 +629,7 @@
       enlace.click();
       enlace.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-      msg("msg", "«" + g.n + "» descargada como .wav (en el móvil ya no va cifrada).", "bien");
+      msg("msg", fmt(TXT(PW_DESCARGADA_COMO_WAV), g.n), "bien");
     } catch (e) { fallo(e); }
   }
 
@@ -621,15 +637,15 @@
     var f = this.files && this.files[0];
     this.value = "";
     if (!f) return;
-    if (!/\.(txt|md|csv)$/i.test(f.name)) { msg("msg", "Solo se pueden subir archivos de texto: .txt, .md o .csv.", "mal"); return; }
-    if (f.size > maxArchivo) { msg("msg", "«" + f.name + "» pasa de 64 KB.", "mal"); return; }
-    msg("msg", "Subiendo «" + f.name + "»…");
+    if (!/\.(txt|md|csv)$/i.test(f.name)) { msg("msg", TXT(PW_SOLO_ARCHIVOS_DE_TEXTO), "mal"); return; }
+    if (f.size > maxArchivo) { msg("msg", fmt(TXT(PW_PASA_DE_64_KB), f.name), "mal"); return; }
+    msg("msg", fmt(TXT(PW_SUBIENDO), f.name));
     try {
       // Cuerpo: el nombre, un salto de línea y el contenido.
       var r = await pedir("POST", "/api/archivo", new Blob([f.name + "\n", f]), "application/octet-stream");
       var j = await leer(r);
-      if (!r.ok) throw new Error(j.error || ("Error " + r.status));
-      msg("msg", "«" + f.name + "» guardado cifrado en el T-Deck.", "bien");
+      if (!r.ok) throw new Error(j.error || fmt(TXT(PW_ERROR_N), r.status));
+      msg("msg", fmt(TXT(PW_GUARDADO_CIFRADO_EN_EL_TDECK), f.name), "bien");
       cargarArchivos();
     } catch (e) { fallo(e); }
   });
@@ -641,26 +657,26 @@
     var res = $("resumen");
     res.replaceChildren();
     if (!f) return;
-    if (f.size > maxCsv) { msg("msg", "El archivo pasa de 512 KB.", "mal"); return; }
-    msg("msg", "Importando «" + f.name + "»…");
+    if (f.size > maxCsv) { msg("msg", TXT(PW_EL_ARCHIVO_PASA_DE_512_KB), "mal"); return; }
+    msg("msg", fmt(TXT(PW_IMPORTANDO), f.name));
     try {
       var r = await pedir("POST", "/api/csv", f, "text/csv");
       var j = await leer(r);
-      if (!r.ok) throw new Error(j.error || ("Error " + r.status));
-      msg("msg", j.nuevas ? "Importadas " + j.nuevas + " contraseñas nuevas (cifradas en el T-Deck)." : "No había ninguna contraseña nueva.", "bien");
+      if (!r.ok) throw new Error(j.error || fmt(TXT(PW_ERROR_N), r.status));
+      msg("msg", j.nuevas ? cuantas(j.nuevas, TXT(PW_IMPORTADA_1_NUEVA), TXT(PW_IMPORTADAS_N_NUEVAS)) : TXT(PW_NO_HABIA_NINGUNA_NUEVA),
+        "bien");
       var ul = el("ul");
-      [["Filas leídas", j.filas], ["Nuevas (añadidas)", j.nuevas], ["Ya estaban, iguales", j.repetidas],
-       ["Ya estaban con OTRA contraseña (no se han tocado: revísalas)", j.distintas],
-       ["Vacías (sin web, o sin usuario ni contraseña)", j.vacias], ["Demasiado largas (no se han añadido)", j.largas],
-       ["No caben (bóveda llena)", j.sin_sitio]].forEach(function (x) {
+      [[TXT(PW_FILAS_LEIDAS), j.filas], [TXT(PW_NUEVAS_ANADIDAS), j.nuevas], [TXT(PW_YA_ESTABAN_IGUALES), j.repetidas],
+       [TXT(PW_YA_ESTABAN_CON_OTRA), j.distintas], [TXT(PW_VACIAS), j.vacias], [TXT(PW_DEMASIADO_LARGAS), j.largas],
+       [TXT(PW_NO_CABEN), j.sin_sitio]].forEach(function (x) {
         if (x[1]) ul.append(el("li", null, x[0] + ": " + x[1]));
       });
       res.append(ul);
       if (j.avisos && j.avisos.length) {
-        res.append(el("p", null, "Para revisar a mano:"));
+        res.append(el("p", null, TXT(PW_PARA_REVISAR_A_MANO)));
         var ua = el("ul");
         j.avisos.forEach(function (a) {
-          ua.append(el("li", null, a.w + " · " + (a.u || "(sin usuario)") + (a.larga ? " — demasiado larga" : " — otra contraseña")));
+          ua.append(el("li", null, a.w + " · " + (a.u || TXT(SIN_USUARIO)) + (a.larga ? TXT(PW_DEMASIADO_LARGA) : TXT(PW_OTRA_CONTRASENA))));
         });
         res.append(ua);
       }
@@ -670,7 +686,7 @@
   // --- Arranque ---------------------------------------------------------------------------------------------
   $("entrar").addEventListener("click", function () {
     var c = $("clave-web").value;
-    if (!c.trim()) { msg("msg-entrar", "Escribe la contraseña web del T-Deck.", "mal"); return; }
+    if (!c.trim()) { msg("msg-entrar", TXT(PW_ESCRIBE_LA_CONTRASENA_WEB_DEL), "mal"); return; }
     entrar({ clave: c });
   });
   $("clave-web").addEventListener("keydown", function (e) { if (e.key === "Enter") $("entrar").click(); });

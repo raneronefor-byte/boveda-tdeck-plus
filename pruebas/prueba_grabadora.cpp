@@ -9,6 +9,7 @@
 #include <sys/random.h>
 #include <sys/statvfs.h>
 #include "../src/autoprueba.h"
+#include "pasar_pruebas.h"
 #include "../src/crypto.h"
 #include "../src/storage_seguro.h"
 
@@ -49,19 +50,8 @@ int main(int argc, char **argv)
         return 2;
     }
     printf("Grabadora de voz: cifrado en flujo con audio falso, cortes de luz, .wav y cálculos\n");
-    int fallos = 0;
-    for (size_t i = 0; i < N_PRUEBAS_GRAB; i++) {
-        char d[300] = "";
-        bool ok = PRUEBAS_GRAB[i].fn(d, sizeof(d));
-        if (!ok) fallos++;
-        printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", PRUEBAS_GRAB[i].nombre, d[0] ? " — " : "", d);
-        // En el T-Deck el detalle tiene 160 bytes (ui_cripto.cpp): uno más largo saldría cortado.
-        if (strlen(d) > 159) {
-            fallos++;
-            printf("  MAL   (el detalle de arriba tiene %u bytes: en el T-Deck caben 159 y saldría cortado)\n",
-                   (unsigned)strlen(d));
-        }
-    }
-    printf("\n%s: %u pruebas, %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", (unsigned)N_PRUEBAS_GRAB, fallos);
+    int total = 0;
+    int fallos = pasar_pruebas(PRUEBAS_GRAB, N_PRUEBAS_GRAB, &total);
+    printf("\n%s: %d pruebas (en español y en inglés), %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", total, fallos);
     return fallos ? 1 : 0;
 }

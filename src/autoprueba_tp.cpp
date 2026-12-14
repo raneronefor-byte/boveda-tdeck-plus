@@ -12,12 +12,13 @@
 #include <string.h>
 #include "autoprueba.h"
 #include "entrada.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 
 namespace {
 
-bool mal(char *d, size_t n, const char *fmt, ...)
+__attribute__((format(printf, 3, 4))) bool mal(char *d, size_t n, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -51,9 +52,9 @@ bool banco_crear(Banco &b)
     b.hueco = lv_obj_create(b.c);
     lv_obj_remove_style_all(b.hueco);
     lv_obj_set_size(b.hueco, LV_PCT(100), 120);
-    b.una = crear_campo(b.c, b.g, false, "Prueba", 0);
-    b.pwd = crear_campo(b.c, b.g, true, "Contraseña de prueba", 0);
-    b.varias = crear_campo(b.c, b.g, false, "Nota de prueba", 0, 112);
+    b.una = crear_campo(b.c, b.g, false, TXT(PRUEBA), 0);
+    b.pwd = crear_campo(b.c, b.g, true, TXT(CONTRASENA_DE_PRUEBA), 0);
+    b.varias = crear_campo(b.c, b.g, false, TXT(NOTA_DE_PRUEBA), 0, 112);
     lv_obj_update_layout(b.scr);
     return b.una && b.pwd && b.varias && tp_teclado();
 }
@@ -80,8 +81,8 @@ const char *texto_tecla(uint16_t id) { return lv_btnmatrix_get_btn_text(tp_tecla
 // ¿Es una tecla que escribe (no ⌫ ↵ ✓ X < > ni de cambiar de capa)?
 bool escribe(const char *t)
 {
-    static const char *const NO[] = {"1#", "ABC", "abc", "ñá", "Bloq Mayús", LV_SYMBOL_BACKSPACE, LV_SYMBOL_NEW_LINE,
-                                     LV_SYMBOL_OK, LV_SYMBOL_CLOSE, LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
+    const char *const NO[] = {"1#", NO_T("ABC"), "abc", NO_T("ñá"), TXT(BLOQ_MAYUS), LV_SYMBOL_BACKSPACE, LV_SYMBOL_NEW_LINE,
+                              LV_SYMBOL_OK, LV_SYMBOL_CLOSE, LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
     for (const char *x : NO)
         if (!strcmp(t, x)) return false;
     return true;
@@ -118,28 +119,32 @@ bool capa_tiene(uint8_t capa, const char *t)
     return false;
 }
 
-const char *const NOMBRE_CAPA[TP_CAPAS] = {"minúsculas", "mayúsculas", "1#", "ñá"};
+// El nombre de una capa, en el idioma elegido.
+const char *nombre_capa(uint8_t c)
+{
+    return c == TP_MIN ? TXT(MINUSCULAS) : c == TP_MAY ? TXT(MAYUSCULAS) : c == TP_SIM ? "1#" : NO_T("ñá");
+}
 
 // ============================================================================================================
 bool t_forma(char *d, size_t n)
 {
     lv_obj_t *kb = tp_teclado();
-    if (!kb) return mal(d, n, "no hay teclado en pantalla");
+    if (!kb) return mal(d, n, TXT(NO_HAY_TECLADO_EN_PANTALLA));
     lv_obj_update_layout(kb);
     lv_area_t a;
     lv_obj_get_coords(kb, &a);
     if (a.x1 != 0 || a.x2 != 319 || a.y1 != TP_ARRIBA || a.y2 != 239)
-        return mal(d, n, "no ocupa la mitad de abajo: (%d,%d)-(%d,%d)", a.x1, a.y1, a.x2, a.y2);
+        return mal(d, n, TXT(NO_OCUPA_LA_MITAD_DE_ABAJO), a.x1, a.y1, a.x2, a.y2);
     // Las cuatro capas, una a una.
-    static const char *const MIN[] = {"1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "ABC", "a", "s", "d",
+    static const char *const MIN[] = {"1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", NO_T("ABC"), "a", "s", "d",
                                       "f", "g", "h", "j", "k", "l", "ñ", "_", "-", "z", "x", "c", "v", "b", "n", "m",
                                       ".", ",", ":", " "};
     static const char *const MAY[] = {"abc", "Q", "P", "A", "L", "Ñ", "Z", "M", "_", "-", ".", ",", ":"};
     static const char *const SIM[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "abc", "+", "&", "/", "*",
                                       "=", "%", "!", "?", "#", "<", ">", "\\", "@", "$", "(", ")", "{", "}", "[",
                                       "]", ";", "\"", "'"};
-    static const char *const ENE[] = {"á", "é", "í", "ó", "ú", "ü", "Á", "É", "Í", "Ó", "Ú", "Ü",
-                                      "ñ", "Ñ", "¿", "¡", "€", "°", "Bloq Mayús"};
+    const char *const ENE[] = {"á", "é", "í", "ó", "ú", "ü", "Á", "É", "Í", "Ó", "Ú", "Ü",
+                               "ñ", "Ñ", "¿", "¡", "€", "°", TXT(BLOQ_MAYUS)};   // sin static: Bloq Mayús, según el idioma
     static const char *const TODAS[] = {LV_SYMBOL_BACKSPACE, LV_SYMBOL_CLOSE, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT,
                                         LV_SYMBOL_OK};
     struct { uint8_t capa; const char *const *t; size_t n; } L[] = {
@@ -148,26 +153,26 @@ bool t_forma(char *d, size_t n)
     unsigned total = 0;
     for (auto &l : L) {
         for (size_t i = 0; i < l.n; i++)
-            if (!capa_tiene(l.capa, l.t[i])) return mal(d, n, "falta «%s» en la capa %s", l.t[i], NOMBRE_CAPA[l.capa]);
+            if (!capa_tiene(l.capa, l.t[i])) return mal(d, n, TXT(FALTA_EN_LA_CAPA), l.t[i], nombre_capa(l.capa));
         for (const char *t : TODAS)
-            if (!capa_tiene(l.capa, t)) return mal(d, n, "falta una tecla de acción en la capa %s", NOMBRE_CAPA[l.capa]);
+            if (!capa_tiene(l.capa, t)) return mal(d, n, TXT(FALTA_UNA_TECLA_DE_ACCION_EN_LA), nombre_capa(l.capa));
         total += n_teclas();
     }
-    if (!capa_tiene(TP_MIN, "ñá") || !capa_tiene(TP_MAY, "ñá") || !capa_tiene(TP_SIM, "ñá"))
-        return mal(d, n, "falta la tecla «ñá» para ir a las tildes");
+    if (!capa_tiene(TP_MIN, NO_T("ñá")) || !capa_tiene(TP_MAY, NO_T("ñá")) || !capa_tiene(TP_SIM, NO_T("ñá")))
+        return mal(d, n, TXT(FALTA_LA_TECLA_NA_PARA_IR_A_LAS));
     // ↵ en las letras y en «ñá» (en la de números no: así es el teclado de LVGL).
     if (!capa_tiene(TP_MIN, LV_SYMBOL_NEW_LINE) || !capa_tiene(TP_MAY, LV_SYMBOL_NEW_LINE) ||
         !capa_tiene(TP_ENE, LV_SYMBOL_NEW_LINE))
-        return mal(d, n, "falta la tecla " LV_SYMBOL_NEW_LINE);
+        return mal(d, n, TXT(FALTA_LA_TECLA));
     tp_poner_capa(TP_MIN);
-    snprintf(d, n, "la mitad de abajo (320 x %d); 4 capas, %u teclas, todas las que pediste", TP_ALTO, total);
+    snprintf(d, n, TXT(LA_MITAD_DE_ABAJO_320_X_4_CAPAS), TP_ALTO, total);
     return true;
 }
 
 bool t_escribir(char *d, size_t n)
 {
     Banco b;
-    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, "no se pudo preparar la prueba");
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
     tp_abrir(b.una);
     unsigned k = 0;
     bool ok = true;
@@ -180,45 +185,45 @@ bool t_escribir(char *d, size_t n)
             uint32_t id = i;
             lv_event_send(tp_teclado(), LV_EVENT_VALUE_CHANGED, &id);
             if (strcmp(texto(b.una), t) || !utf8_valido(texto(b.una))) {
-                mal(d, n, "la tecla «%s» (capa %s) escribe «%s»", t, NOMBRE_CAPA[c], texto(b.una));
+                mal(d, n, TXT(LA_TECLA_CAPA_ESCRIBE), t, nombre_capa(c), texto(b.una));
                 ok = false;
             }
             if (tp_capa() != c) {
-                mal(d, n, "tras «%s», el teclado cambió de capa", t);
+                mal(d, n, TXT(TRAS_EL_TECLADO_CAMBIO_DE_CAPA), t);
                 ok = false;
             }
             k++;
         }
     }
-    if (ok && !tp_abierto()) ok = mal(d, n, "escribir cerró el teclado");
+    if (ok && !tp_abierto()) ok = mal(d, n, TXT(ESCRIBIR_CERRO_EL_TECLADO));
     banco_borrar(b);
     if (!ok) return false;
-    snprintf(d, n, "%u teclas, cada una escribe lo que enseña (ñ Ñ á é í ó ú ü ¿ ¡ € °, signos y espacio)", k);
+    snprintf(d, n, TXT(TECLAS_CADA_UNA_ESCRIBE_LO_QUE), k);
     return true;
 }
 
 bool t_borrar(char *d, size_t n)
 {
     Banco b;
-    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, "no se pudo preparar la prueba");
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
     tp_abrir(b.una);
     bool ok = false;
     do {
         // «añÁ€¿»: letras de 1, 2, 2, 3 y 2 bytes, de tres capas.
         if (!tocar_en(TP_MIN, "a") || !tocar("ñ") || !tocar_en(TP_ENE, "Á") || !tocar("€") || !tocar("¿")) {
-            mal(d, n, "no se encontró una tecla");
+            mal(d, n, TXT(NO_SE_ENCONTRO_UNA_TECLA));
             break;
         }
-        if (strcmp(texto(b.una), "añÁ€¿")) {
-            mal(d, n, "se escribió «%s» en vez de «añÁ€¿»", texto(b.una));
+        if (strcmp(texto(b.una), NO_T("añÁ€¿"))) {
+            mal(d, n, TXT(SE_ESCRIBIO_EN_VEZ_DE_ANA), texto(b.una));
             break;
         }
-        static const char *const QUEDA[] = {"añÁ€", "añÁ", "añ", "a", ""};
+        static const char *const QUEDA[] = {NO_T("añÁ€"), NO_T("añÁ"), NO_T("añ"), "a", ""};
         bool bien = true;
         for (const char *q : QUEDA) {
             tocar(LV_SYMBOL_BACKSPACE);
             if (strcmp(texto(b.una), q) || !utf8_valido(texto(b.una))) {
-                mal(d, n, "Retroceso dejó «%s» (debía quedar «%s»)", texto(b.una), q);
+                mal(d, n, TXT(RETROCESO_DEJO_DEBIA_QUEDAR), texto(b.una), q);
                 bien = false;
                 break;
             }
@@ -226,7 +231,7 @@ bool t_borrar(char *d, size_t n)
         if (!bien) break;
         tocar(LV_SYMBOL_BACKSPACE);   // con el campo vacío: nada (no es «Atrás»)
         if (texto(b.una)[0] || !tp_abierto()) {
-            mal(d, n, "Retroceso con el campo vacío hizo algo");
+            mal(d, n, TXT(RETROCESO_CON_EL_CAMPO_VACIO));
             break;
         }
         // Flechas: «ab», < , ñ → «añb»; > y Retroceso → «añ».
@@ -234,69 +239,67 @@ bool t_borrar(char *d, size_t n)
         tocar("b");
         tocar(LV_SYMBOL_LEFT);
         tocar("ñ");
-        if (strcmp(texto(b.una), "añb")) {
-            mal(d, n, "con < se escribió «%s» en vez de «añb»", texto(b.una));
+        if (strcmp(texto(b.una), NO_T("añb"))) {
+            mal(d, n, TXT(CON_SE_ESCRIBIO_EN_VEZ_DE_ANB), texto(b.una));
             break;
         }
         tocar(LV_SYMBOL_RIGHT);
         tocar(LV_SYMBOL_BACKSPACE);
-        if (strcmp(texto(b.una), "añ")) {
-            mal(d, n, "con > y Retroceso quedó «%s» en vez de «añ»", texto(b.una));
+        if (strcmp(texto(b.una), NO_T("añ"))) {
+            mal(d, n, TXT(CON_Y_RETROCESO_QUEDO_EN_VEZ_DE), texto(b.una));
             break;
         }
         ok = true;
     } while (false);
     banco_borrar(b);
     if (!ok) return false;
-    snprintf(d, n, "«añÁ€¿» y 5 veces Retroceso: cada vez una letra entera (de 1, 2 o 3 bytes); < y > mueven el "
-                   "cursor");
+    snprintf(d, n, TXT(ANA_Y_5_VECES_RETROCESO_CADA_VEZ));
     return true;
 }
 
 bool t_capas(char *d, size_t n)
 {
     Banco b;
-    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, "no se pudo preparar la prueba");
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
     EstadoMod antes = entrada_estado_mod(MOD_MAYUS);
     entrada_set_estado_mod(MOD_MAYUS, MOD_LIBRE);
     tp_abrir(b.una);
     bool ok = false;
     do {
-        if (tp_capa() != TP_MIN) { mal(d, n, "no empieza en minúsculas"); break; }
-        tocar("ABC");
-        if (tp_capa() != TP_MAY) { mal(d, n, "ABC no lleva a las mayúsculas"); break; }
+        if (tp_capa() != TP_MIN) { mal(d, n, TXT(NO_EMPIEZA_EN_MINUSCULAS)); break; }
+        tocar(NO_T("ABC"));
+        if (tp_capa() != TP_MAY) { mal(d, n, TXT(ABC_NO_LLEVA_A_LAS_MAYUSCULAS)); break; }
         tocar("1#");
-        if (tp_capa() != TP_SIM) { mal(d, n, "1# no lleva a los números"); break; }
+        if (tp_capa() != TP_SIM) { mal(d, n, TXT(N_1_NO_LLEVA_A_LOS_NUMEROS)); break; }
         tocar("abc");
-        if (tp_capa() != TP_MIN) { mal(d, n, "abc no vuelve a las minúsculas"); break; }
-        tocar("ñá");
-        if (tp_capa() != TP_ENE) { mal(d, n, "ñá no lleva a las tildes"); break; }
-        tocar("Bloq Mayús");
-        if (entrada_estado_mod(MOD_MAYUS) != MOD_FIJO) { mal(d, n, "Bloq Mayús no fija las mayúsculas"); break; }
+        if (tp_capa() != TP_MIN) { mal(d, n, TXT(ABC_NO_VUELVE_A_LAS_MINUSCULAS)); break; }
+        tocar(NO_T("ñá"));
+        if (tp_capa() != TP_ENE) { mal(d, n, TXT(NA_NO_LLEVA_A_LAS_TILDES)); break; }
+        tocar(TXT(BLOQ_MAYUS));
+        if (entrada_estado_mod(MOD_MAYUS) != MOD_FIJO) { mal(d, n, TXT(BLOQ_MAYUS_NO_FIJA_LAS)); break; }
         tocar("abc");
-        if (tp_capa() != TP_MAY) { mal(d, n, "con Bloq Mayús, abc no vuelve a las mayúsculas"); break; }
+        if (tp_capa() != TP_MAY) { mal(d, n, TXT(CON_BLOQ_MAYUS_ABC_NO_VUELVE_A)); break; }
         tocar("abc");
         if (tp_capa() != TP_MIN || entrada_estado_mod(MOD_MAYUS) != MOD_LIBRE) {
-            mal(d, n, "abc en mayúsculas no quita el Bloq Mayús");
+            mal(d, n, TXT(ABC_EN_MAYUSCULAS_NO_QUITA_EL));
             break;
         }
         // El Bloq Mayús del teclado físico (doble toque de Mayús) también cambia la capa.
         entrada_set_estado_mod(MOD_MAYUS, MOD_FIJO);
         tp_sincronizar_mayus();
-        if (tp_capa() != TP_MAY) { mal(d, n, "el Bloq Mayús del teclado físico no pone las mayúsculas"); break; }
+        if (tp_capa() != TP_MAY) { mal(d, n, TXT(EL_BLOQ_MAYUS_DEL_TECLADO_FISICO)); break; }
         entrada_set_estado_mod(MOD_MAYUS, MOD_LIBRE);
         tp_sincronizar_mayus();
-        if (tp_capa() != TP_MIN) { mal(d, n, "al quitarlo, no vuelven las minúsculas"); break; }
-        tocar("ABC");
+        if (tp_capa() != TP_MIN) { mal(d, n, TXT(AL_QUITARLO_NO_VUELVEN_LAS)); break; }
+        tocar(NO_T("ABC"));
         tocar("Ñ");
-        if (strcmp(texto(b.una), "Ñ")) { mal(d, n, "la Ñ de las mayúsculas escribe «%s»", texto(b.una)); break; }
+        if (strcmp(texto(b.una), "Ñ")) { mal(d, n, TXT(LA_N_DE_LAS_MAYUSCULAS_ESCRIBE), texto(b.una)); break; }
         ok = true;
     } while (false);
     entrada_set_estado_mod(MOD_MAYUS, antes);   // (como estaba)
     banco_borrar(b);
     if (!ok) return false;
-    snprintf(d, n, "ABC, 1#, abc y ñá cambian de capa; Bloq Mayús (el de la pantalla y el del teclado físico) "
-                   "pone las mayúsculas");
+    snprintf(d, n, TXT(ABC_1_ABC_Y_NA_CAMBIAN_DE_CAPA));
     return true;
 }
 
@@ -306,7 +309,7 @@ void listo_cb(lv_event_t *) { s_listos++; }
 bool t_intro(char *d, size_t n)
 {
     Banco b;
-    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, "no se pudo preparar la prueba");
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
     lv_obj_add_event_cb(b.una, listo_cb, LV_EVENT_READY, nullptr);
     s_listos = 0;
     bool ok = false;
@@ -314,52 +317,52 @@ bool t_intro(char *d, size_t n)
         tp_abrir(b.una);
         tocar_en(TP_MIN, "x");
         tocar(LV_SYMBOL_NEW_LINE);
-        if (s_listos != 1 || strcmp(texto(b.una), "x")) { mal(d, n, "Intro en una línea no acepta (como Intro)"); break; }
+        if (s_listos != 1 || strcmp(texto(b.una), "x")) { mal(d, n, TXT(INTRO_EN_UNA_LINEA_NO_ACEPTA)); break; }
         tocar(LV_SYMBOL_OK);
-        if (s_listos != 2) { mal(d, n, LV_SYMBOL_OK " en una línea no acepta"); break; }
+        if (s_listos != 2) { mal(d, n, TXT(EN_UNA_LINEA_NO_ACEPTA)); break; }
         // Varias líneas: ↵ = salto de línea; ✓ = ya está (se cierra y lo escrito se queda).
         tp_abrir(b.varias);
-        if (tp_destino() != b.varias) { mal(d, n, "no pasa al otro campo"); break; }
+        if (tp_destino() != b.varias) { mal(d, n, TXT(NO_PASA_AL_OTRO_CAMPO)); break; }
         tocar_en(TP_MIN, "a");
         tocar(LV_SYMBOL_NEW_LINE);
         tocar("b");
-        if (strcmp(texto(b.varias), "a\nb")) { mal(d, n, "en una nota, " LV_SYMBOL_NEW_LINE " no hace un salto de línea"); break; }
+        if (strcmp(texto(b.varias), "a\nb")) { mal(d, n, TXT(EN_UNA_NOTA_NO_HACE_UN_SALTO_DE)); break; }
         tocar(LV_SYMBOL_OK);
-        if (tp_abierto() || strcmp(texto(b.varias), "a\nb")) { mal(d, n, LV_SYMBOL_OK " en una nota no cierra o pierde lo escrito"); break; }
+        if (tp_abierto() || strcmp(texto(b.varias), "a\nb")) { mal(d, n, TXT(EN_UNA_NOTA_NO_CIERRA_O_PIERDE)); break; }
         // La X, Alt+C, Atrás y deslizar hacia abajo lo cierran sin perder nada; la bola, además, va al menú.
         tp_abrir(b.una);
         tocar(LV_SYMBOL_CLOSE);
-        if (tp_abierto() || strcmp(texto(b.una), "x")) { mal(d, n, "la X no cierra o pierde lo escrito"); break; }
+        if (tp_abierto() || strcmp(texto(b.una), "x")) { mal(d, n, TXT(LA_X_NO_CIERRA_O_PIERDE_LO)); break; }
         struct { uint8_t a; bool atendida; const char *nombre; } A[] = {
-            {ACC_SALIR, true, "Alt+C"}, {ACC_ATRAS, true, "Atrás"}, {ACC_BAJAR_TECLADO, true, "deslizar hacia abajo"},
-            {ACC_INICIO, false, "la pulsación larga de la bola"}};
+            {ACC_SALIR, true, NO_T("Alt+C")}, {ACC_ATRAS, true, TXT(ATRAS)}, {ACC_BAJAR_TECLADO, true, TXT(DESLIZAR_HACIA_ABAJO)},
+            {ACC_INICIO, false, TXT(LA_PULSACION_LARGA_DE_LA_BOLA)}};
         bool bien = true;
         for (auto &x : A) {
             tp_abrir(b.una);
             bool r = tp_atender(x.a);
             if (r != x.atendida || tp_abierto() || strcmp(texto(b.una), "x")) {
-                mal(d, n, "%s no lo cierra bien", x.nombre);
+                mal(d, n, TXT(NO_LO_CIERRA_BIEN), x.nombre);
                 bien = false;
                 break;
             }
         }
         if (!bien) break;
-        if (tp_atender(ACC_SALIR)) { mal(d, n, "cerrado, se come Alt+C (no saldría de la pantalla)"); break; }
+        if (tp_atender(ACC_SALIR)) { mal(d, n, TXT(CERRADO_SE_COME_ALT_C_NO_SALDRIA)); break; }
         // Tocar fuera lo cierra; tocar el teclado, el propio campo o su icono, no.
         tp_abrir(b.una);
         lv_area_t ca;
         lv_obj_get_coords(b.una, &ca);
         lv_point_t en_teclado = {160, 200}, en_campo = {(lv_coord_t)((ca.x1 + ca.x2) / 2), (lv_coord_t)((ca.y1 + ca.y2) / 2)};
         lv_point_t fuera = {160, 20};   // (donde va la cabecera)
-        if (tp_toque_cierra(en_teclado) || tp_toque_cierra(en_campo)) { mal(d, n, "tocar el teclado o el campo lo cierra"); break; }
+        if (tp_toque_cierra(en_teclado) || tp_toque_cierra(en_campo)) { mal(d, n, TXT(TOCAR_EL_TECLADO_O_EL_CAMPO_LO)); break; }
         lv_obj_t *ico = tp_icono_de(b.una);
         if (ico) {
             lv_area_t ia;
             lv_obj_get_coords(ico, &ia);
             lv_point_t en_icono = {(lv_coord_t)((ia.x1 + ia.x2) / 2), (lv_coord_t)((ia.y1 + ia.y2) / 2)};
-            if (tp_toque_cierra(en_icono)) { mal(d, n, "tocar el icono lo cierra (él decide: abre o cierra)"); break; }
+            if (tp_toque_cierra(en_icono)) { mal(d, n, TXT(TOCAR_EL_ICONO_LO_CIERRA_EL)); break; }
         }
-        if (!tp_toque_cierra(fuera)) { mal(d, n, "tocar fuera no lo cierra"); break; }
+        if (!tp_toque_cierra(fuera)) { mal(d, n, TXT(TOCAR_FUERA_NO_LO_CIERRA)); break; }
         tp_cerrar();
         // Un cuerpo desplazado MÁS ALLÁ de su final (como queda tras borrarse un mensaje largo de abajo; así falló
         // «Contraseña (editar)» en la v0.7.3): al cerrar el teclado, todo vuelve exactamente a donde estaba.
@@ -369,12 +372,12 @@ bool t_intro(char *d, size_t n)
         lv_obj_set_height(b.hueco, 120);
         lv_obj_update_layout(b.c);
         lv_coord_t y0 = lv_obj_get_scroll_y(b.c);
-        if (lv_obj_get_scroll_bottom(b.c) >= 0) { mal(d, n, "no se pudo desplazar la pantalla de prueba más allá de su final"); break; }
+        if (lv_obj_get_scroll_bottom(b.c) >= 0) { mal(d, n, TXT(NO_SE_PUDO_DESPLAZAR_LA_PANTALLA)); break; }
         tp_abrir(b.varias);
         tp_cerrar();
         lv_obj_update_layout(b.c);
         if (lv_obj_get_scroll_y(b.c) != y0) {
-            mal(d, n, "con la pantalla desplazada más allá de su final, al cerrar no vuelve a su sitio (%d en vez de %d)",
+            mal(d, n, TXT(CON_LA_PANTALLA_DESPLAZADA_MAS),
                 lv_obj_get_scroll_y(b.c), y0);
             break;
         }
@@ -382,10 +385,7 @@ bool t_intro(char *d, size_t n)
     } while (false);
     banco_borrar(b);
     if (!ok) return false;
-    snprintf(d, n, LV_SYMBOL_NEW_LINE " y " LV_SYMBOL_OK " aceptan (en una nota, " LV_SYMBOL_NEW_LINE " = salto y " LV_SYMBOL_OK
-                   " cierra); la X, Alt+C, Atrás, deslizar hacia abajo y "
-                   "tocar fuera lo cierran sin perder lo escrito, y la pantalla vuelve a su sitio (también si estaba "
-                   "desplazada más allá de su final)");
+    snprintf(d, n, TXT(Y_ACEPTAN_EN_UNA_NOTA_SALTO_Y));
     return true;
 }
 
@@ -400,7 +400,7 @@ bool burbujas(unsigned *con)
 bool t_contrasena(char *d, size_t n)
 {
     Banco b;
-    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, "no se pudo preparar la prueba");
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
     bool ok = false;
     unsigned k = 0;
     do {
@@ -409,42 +409,78 @@ bool t_contrasena(char *d, size_t n)
             tp_poner_capa(c);
             if (burbujas(&k)) break;
         }
-        if (k) { mal(d, n, "en una contraseña, %u teclas llevan burbuja", k); break; }
+        if (k) { mal(d, n, TXT(EN_UNA_CONTRASENA_TECLAS_LLEVAN), k); break; }
         tocar_en(TP_ENE, "ñ");
-        if (strcmp(texto(b.pwd), "ñ")) { mal(d, n, "en la contraseña no escribe"); break; }
+        if (strcmp(texto(b.pwd), "ñ")) { mal(d, n, TXT(EN_LA_CONTRASENA_NO_ESCRIBE)); break; }
         tp_abrir(b.una);
         tp_poner_capa(TP_MIN);
-        if (!burbujas(&k)) { mal(d, n, "en un campo normal no hay burbuja"); break; }
-        if (lv_btnmatrix_has_btn_ctrl(tp_teclado(), 0, LV_BTNMATRIX_CTRL_POPOVER)) { mal(d, n, "1# lleva burbuja"); break; }
+        if (!burbujas(&k)) { mal(d, n, TXT(EN_UN_CAMPO_NORMAL_NO_HAY)); break; }
+        if (lv_btnmatrix_has_btn_ctrl(tp_teclado(), 0, LV_BTNMATRIX_CTRL_POPOVER)) { mal(d, n, TXT(N_1_LLEVA_BURBUJA)); break; }
         tp_abrir(b.pwd);
-        if (burbujas(&k)) { mal(d, n, "al volver a la contraseña vuelve la burbuja"); break; }
+        if (burbujas(&k)) { mal(d, n, TXT(AL_VOLVER_A_LA_CONTRASENA_VUELVE)); break; }
         ok = true;
     } while (false);
     banco_borrar(b);
     if (!ok) return false;
-    snprintf(d, n, "en las contraseñas, ninguna tecla se amplía (4 capas); en un campo normal sí (las letras)");
+    snprintf(d, n, TXT(EN_LAS_CONTRASENAS_NINGUNA_TECLA));
+    return true;
+}
+
+bool t_ver(char *d, size_t n)
+{
+    Banco b;
+    if (!banco_crear(b)) return banco_borrar(b), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_PRUEBA));
+    lv_obj_add_event_cb(b.pwd, listo_cb, LV_EVENT_READY, nullptr);
+    static const char LARGA[] = NO_T("Falsa.Prueba.Caballo.Puerta.Nube.Lento.Mar.Rio.Sol.Luna.27");
+    poner_en_campo(b.pwd, LARGA);
+    lv_obj_update_layout(b.scr);
+    lv_coord_t alto_oculta = lv_obj_get_height(b.pwd);
+    s_listos = 0;
+    bool ok = false;
+    do {
+        if (!lv_obj_has_flag(b.pwd, FLAG_CONTRASENA)) { mal(d, n, TXT(EL_CAMPO_NO_ESTA_MARCADO_COMO)); break; }
+        campo_ver_contrasena(b.pwd, true);
+        lv_obj_update_layout(b.scr);
+        if (lv_textarea_get_password_mode(b.pwd) || lv_textarea_get_one_line(b.pwd) ||
+            lv_obj_get_height(b.pwd) <= alto_oculta) { mal(d, n, TXT(A_LA_VISTA_NO_SE_VE_ENTERA_EN)); break; }
+        uint32_t k = LV_KEY_ENTER;
+        lv_event_send(b.pwd, LV_EVENT_KEY, &k);
+        tp_abrir(b.pwd);
+        tocar(LV_SYMBOL_NEW_LINE);
+        tocar(LV_SYMBOL_OK);
+        if (s_listos != 3 || strcmp(texto(b.pwd), LARGA)) { mal(d, n, TXT(A_LA_VISTA_INTRO_NO_ACEPTA_O), s_listos); break; }
+        campo_ver_contrasena(b.pwd, false);
+        if (!lv_textarea_get_password_mode(b.pwd) || !lv_textarea_get_one_line(b.pwd) || strcmp(texto(b.pwd), LARGA)) {
+            mal(d, n, TXT(AL_OCULTARLA_NO_VUELVE_A_UNA));
+            break;
+        }
+        ok = true;
+    } while (false);
+    banco_borrar(b);
+    if (!ok) return false;
+    snprintf(d, n, TXT(A_LA_VISTA_LA_CONTRASENA_SE_VE));
     return true;
 }
 
 bool t_soltar(char *d, size_t n)
 {
     lv_obj_t *kb = tp_teclado();
-    if (!kb) return mal(d, n, "no hay teclado");
+    if (!kb) return mal(d, n, TXT(NO_HAY_TECLADO));
     unsigned k = 0;
     for (uint8_t c = 0; c < TP_CAPAS; c++) {
         tp_poner_capa(c);
         for (uint16_t i = 0; i < n_teclas(); i++) {
             const char *t = texto_tecla(i);
             if (!lv_btnmatrix_has_btn_ctrl(kb, i, LV_BTNMATRIX_CTRL_CLICK_TRIG))
-                return mal(d, n, "«%s» actúa al tocar, no al soltar (deslizar escribiría)", t);
+                return mal(d, n, TXT(ACTUA_AL_TOCAR_NO_AL_SOLTAR), t);
             bool repite = !lv_btnmatrix_has_btn_ctrl(kb, i, LV_BTNMATRIX_CTRL_NO_REPEAT);
             bool debe = !strcmp(t, LV_SYMBOL_BACKSPACE) || !strcmp(t, LV_SYMBOL_LEFT) || !strcmp(t, LV_SYMBOL_RIGHT);
-            if (repite != debe) return mal(d, n, "«%s» %s al mantenerla", t, repite ? "se repite" : "no se repite");
+            if (repite != debe) return mal(d, n, TXT(AL_MANTENERLA), t, repite ? TXT(SE_REPITE) : TXT(NO_SE_REPITE));
             k++;
         }
     }
     tp_poner_capa(TP_MIN);
-    snprintf(d, n, "%u teclas: todas al soltar el dedo; mantener solo repite " LV_SYMBOL_BACKSPACE " < >", k);
+    snprintf(d, n, TXT(TECLAS_TODAS_AL_SOLTAR_EL_DEDO), k);
     return true;
 }
 
@@ -452,7 +488,7 @@ bool t_letras(char *d, size_t n)
 {
     unsigned k = 0;
     lv_obj_t *kb = tp_teclado();
-    if (!kb) return mal(d, n, "no hay teclado");
+    if (!kb) return mal(d, n, TXT(NO_HAY_TECLADO));
     lv_obj_update_layout(kb);
     for (uint8_t c = 0; c < TP_CAPAS; c++) {
         tp_poner_capa(c);
@@ -464,22 +500,21 @@ bool t_letras(char *d, size_t n)
                 lv_point_t tam;
                 lv_txt_get_size(&tam, t, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
                 if (tam.x > lv_area_get_width(&ta) || (!burbuja && tam.y > lv_area_get_height(&ta)))
-                    return mal(d, n, "«%s» (capa %s) no cabe en su tecla: %d x %d en %d x %d", t, NOMBRE_CAPA[c],
+                    return mal(d, n, TXT(CAPA_NO_CABE_EN_SU_TECLA_X_EN_X), t, nombre_capa(c),
                                tam.x, tam.y, lv_area_get_width(&ta), lv_area_get_height(&ta));
                 uint32_t j = 0;
                 while (t[j]) {
                     uint32_t cp = _lv_txt_encoded_next(t, &j);
                     lv_font_glyph_dsc_t g;
                     if (!lv_font_get_glyph_dsc(f, &g, cp, 0) || (cp != ' ' && (g.box_w == 0 || g.box_h == 0)))
-                        return mal(d, n, "«%s» (capa %s): sin dibujo en su letra", t, NOMBRE_CAPA[c]);
+                        return mal(d, n, TXT(CAPA_SIN_DIBUJO_EN_SU_LETRA), t, nombre_capa(c));
                     k++;
                 }
             }
         }
     }
     tp_poner_capa(TP_MIN);
-    snprintf(d, n, "%u letras y símbolos de las 4 capas (también en la burbuja), todos con dibujo y dentro de su "
-                   "tecla", k);
+    snprintf(d, n, TXT(LETRAS_Y_SIMBOLOS_DE_LAS_4_CAPAS), k);
     return true;
 }
 
@@ -510,16 +545,16 @@ void probar_campo(lv_obj_t *ta, PantallaId id, Recuento &r)
     r.campos++;
     const char *pn = nombre_pantalla(id);
     if (!lv_obj_has_flag(ta, FLAG_CAMPO)) {
-        r.ok = mal(r.d, r.n, "«%s»: un campo no está hecho con crear_campo", pn);
+        r.ok = mal(r.d, r.n, TXT(UN_CAMPO_NO_ESTA_HECHO_CON_CREAR), pn);
         return;
     }
     if (lv_obj_has_flag(ta, FLAG_SOLO_LEER)) {   // (V3: la contraseña pendiente y las antiguas) sin teclado
-        if (tp_icono_de(ta)) r.ok = mal(r.d, r.n, "«%s»: un campo de solo lectura con el icono del teclado", pn);
+        if (tp_icono_de(ta)) r.ok = mal(r.d, r.n, TXT(UN_CAMPO_DE_SOLO_LECTURA_CON_EL), pn);
         r.solo_leer++;
         return;
     }
     if (ajustes_acc().teclado_pantalla && !tp_icono_de(ta)) {
-        r.ok = mal(r.d, r.n, "«%s»: un campo sin el icono del teclado", pn);
+        r.ok = mal(r.d, r.n, TXT(UN_CAMPO_SIN_EL_ICONO_DEL), pn);
         return;
     }
     if (oculto(ta)) {   // (en un trozo de la pantalla que ahora no se ve: solo el icono)
@@ -543,16 +578,16 @@ void probar_campo(lv_obj_t *ta, PantallaId id, Recuento &r)
     tp_cerrar();
     lv_obj_update_layout(ta);
     if (!abierto) {
-        r.ok = mal(r.d, r.n, "«%s»: el teclado no se abre en un campo", pn);
+        r.ok = mal(r.d, r.n, TXT(EL_TECLADO_NO_SE_ABRE_EN_UN), pn);
     } else if (!sc) {
-        r.ok = mal(r.d, r.n, "«%s»: un campo sin columna con scroll (no puede subir)", pn);
+        r.ok = mal(r.d, r.n, TXT(UN_CAMPO_SIN_COLUMNA_CON_SCROLL), pn);
     } else if (a.y2 > TP_ARRIBA || a.y1 < v.y1) {
-        r.ok = mal(r.d, r.n, "«%s»: el campo queda en y %d-%d (debe verse entre %d y %d)", pn, a.y1, a.y2, v.y1, TP_ARRIBA);
+        r.ok = mal(r.d, r.n, TXT(EL_CAMPO_QUEDA_EN_Y_DEBE_VERSE), pn, a.y1, a.y2, v.y1, TP_ARRIBA);
     } else if (!burbuja_bien) {
-        r.ok = mal(r.d, r.n, "«%s»: una contraseña con burbuja", pn);
+        r.ok = mal(r.d, r.n, TXT(UNA_CONTRASENA_CON_BURBUJA), pn);
     } else if (lv_obj_get_style_pad_bottom(sc, LV_PART_MAIN) != pad || lv_obj_get_scroll_y(sc) != y ||
                lv_obj_get_style_height(ta, LV_PART_MAIN) != alto || tp_abierto()) {
-        r.ok = mal(r.d, r.n, "«%s»: al cerrarlo, la pantalla no vuelve a como estaba", pn);
+        r.ok = mal(r.d, r.n, TXT(AL_CERRARLO_LA_PANTALLA_NO), pn);
     }
 }
 
@@ -579,11 +614,10 @@ bool t_todos(char *d, size_t n)
     }
     tp_cerrar();
     if (!r.ok) return false;
-    if (r.campos < 3) return mal(d, n, "solo se encontraron %u campos", r.campos);
-    snprintf(d, n, "%u campos en %u pantallas: %s; en %u, el teclado se abre, el campo sube y vuelve al cerrar (%u "
-                   "ocultos, %u de solo lectura)",
+    if (r.campos < 3) return mal(d, n, TXT(SOLO_SE_ENCONTRARON_CAMPOS), r.campos);
+    snprintf(d, n, TXT(CAMPOS_EN_PANTALLAS_EN_EL),
              r.campos, r.pantallas,
-             ajustes_acc().teclado_pantalla ? "todos con su icono" : "sin icono (apagado en Accesibilidad)",
+             ajustes_acc().teclado_pantalla ? TXT(TODOS_CON_SU_ICONO) : TXT(SIN_ICONO_APAGADO_EN),
              r.campos - r.ocultos - r.solo_leer, r.ocultos, r.solo_leer);
     return true;
 }
@@ -591,15 +625,16 @@ bool t_todos(char *d, size_t n)
 }  // namespace
 
 const Prueba PRUEBAS_TP[] = {
-    {"El teclado: la mitad de abajo y las 4 capas", PR_CRITICA, t_forma},
-    {"Cada tecla escribe lo que enseña (ñ y tildes)", 0, t_escribir},
-    {"Retroceso borra la letra entera; < > mueven el cursor", 0, t_borrar},
-    {"Capas: ABC, abc, 1#, ñá y Bloq Mayús", 0, t_capas},
-    {"Intro, " LV_SYMBOL_OK " y cerrar (lo escrito se queda)", 0, t_intro},
-    {"Contraseñas: sin burbuja", 0, t_contrasena},
-    {"Las teclas actúan al soltar el dedo", 0, t_soltar},
-    {"Letras de las teclas: con dibujo y caben", 0, t_letras},
-    {"Avisos Mayús, Alt y Sym: tocarlos los deja fijos", 0, ui_prueba_avisos},
-    {"Todos los campos: icono, abrir, subir y cerrar", 0, t_todos},   // (la última: la Pi la repite sin icono)
+    {TX_EL_TECLADO_LA_MITAD_DE_ABAJO_Y, PR_CRITICA, t_forma},
+    {TX_CADA_TECLA_ESCRIBE_LO_QUE_ENSENA, 0, t_escribir},
+    {TX_RETROCESO_BORRA_LA_LETRA_ENTERA, 0, t_borrar},
+    {TX_CAPAS_ABC_ABC_1_NA_Y_BLOQ_MAYUS, 0, t_capas},
+    {TX_INTRO_Y_CERRAR_LO_ESCRITO_SE, 0, t_intro},
+    {TX_CONTRASENAS_SIN_BURBUJA, 0, t_contrasena},
+    {TX_CONTRASENA_A_LA_VISTA_ENTERA, 0, t_ver},
+    {TX_LAS_TECLAS_ACTUAN_AL_SOLTAR_EL, 0, t_soltar},
+    {TX_LETRAS_DE_LAS_TECLAS_CON_DIBUJO, 0, t_letras},
+    {TX_AVISOS_MAYUS_ALT_Y_SYM_TOCARLOS, 0, ui_prueba_avisos},
+    {TX_TODOS_LOS_CAMPOS_ICONO_ABRIR, 0, t_todos},   // (la última: la Pi la repite sin icono)
 };
 const size_t N_PRUEBAS_TP = sizeof(PRUEBAS_TP) / sizeof(PRUEBAS_TP[0]);

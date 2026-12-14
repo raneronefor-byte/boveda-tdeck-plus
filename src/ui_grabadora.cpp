@@ -42,15 +42,16 @@
 #include "entrada.h"
 #include "flujo.h"
 #include "grabadora.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utilidades.h"
 #include "web.h"
 
 LV_FONT_DECLARE(font_iconos_26);
-
-#define ICO_MICRO "\xEF\x84\xB0"   // f130 (micrófono)
 
 #define ANILLO_GRAB   (256u * 1024u)   // 8 s: margen si la tarjeta se atasca o mientras se guarda el índice
 #define ANILLO_REP    (64u * 1024u)    // 2 s
@@ -176,17 +177,17 @@ static void quitar(uint32_t id)
 
 void ui_grab_ruta(const char *fid, char *out, size_t n) { snprintf(out, n, "%s/grabaciones/%s.bvg", ui_bd_carpeta(), fid); }
 
-// «7 dic 2026 18:30» en hora local (o "" sin hora fiable).
+// «7 dic 2026 18:30» (en inglés, «Dec 7, 2026 18:30») en hora local (o "" sin hora fiable).
 static void fecha_txt(uint32_t unix, char *out, size_t n)
 {
-    static const char *const MESES[] = {"ene", "feb", "mar", "abr", "may", "jun",
-                                        "jul", "ago", "sep", "oct", "nov", "dic"};
     out[0] = 0;
     if (!unix) return;
     time_t t = (time_t)unix;
     struct tm lt;
     localtime_r(&t, &lt);
-    snprintf(out, n, "%d %s %d %d:%02d", lt.tm_mday, MESES[lt.tm_mon % 12], lt.tm_year + 1900, lt.tm_hour, lt.tm_min);
+    char f[32];
+    idioma_fecha(f, sizeof(f), FECHA_CORTA_ANYO, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+    snprintf(out, n, "%s %d:%02d", f, lt.tm_hour, lt.tm_min);
 }
 
 static void sub_txt(const GrabacionBd &g, char *out, size_t n)
@@ -195,9 +196,9 @@ static void sub_txt(const GrabacionBd &g, char *out, size_t n)
     fecha_txt(g.fecha, f, sizeof(f));
     grab_tiempo(grab_ms(g.bytes), d, sizeof(d));
     if (g.estado == GRAB_GRABANDO)
-        snprintf(out, n, "%s%sgrabando… (si se cortó la luz, se cerrará con lo grabado)", f, f[0] ? " · " : "");
+        snprintf(out, n, TXT(GRABANDO_SI_SE_CORTO_LA_LUZ_SE), f, f[0] ? " · " : "");
     else
-        snprintf(out, n, "%s%s%s%s", f, f[0] ? " · " : "", d, g.recuperada ? " · recuperada tras un corte" : "");
+        snprintf(out, n, "%s%s%s%s", f, f[0] ? " · " : "", d, g.recuperada ? TXT(RECUPERADA_TRAS_UN_CORTE) : "");
 }
 
 static bool grabando() { return s_fase == G_EMPEZANDO || s_fase == G_GRABANDO; }
@@ -414,7 +415,7 @@ static void guardado_inicio(bool ok)
         soltar_escritor();
         s_fase = G_PARADA;
         s_rec_id = 0;
-        aviso(s_g_aviso, C_ROJO, "No se pudo guardar en la microSD: no se ha grabado nada.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_5));
         pintar_grab();
         pintar_lista();
         return;
@@ -429,7 +430,7 @@ static bool grab_empezar(bool falso)
 {
     if (s_fase != G_PARADA || s_rep_sonando || s_rep_cerrando || s_rep_ticket || s_rc_ticket || s_br_ticket ||
         s_cp.id || s_cp_ticket || s_cp_soltando) {
-        aviso(s_g_aviso, C_AMBAR, "Un momento: está terminando otra cosa.");
+        aviso(s_g_aviso, C_AMBAR, TXT(UN_MOMENTO_ESTA_TERMINANDO_OTRA));
         return false;
     }
     BaseDatos *bd = ui_bd_datos();
@@ -438,21 +439,21 @@ static bool grab_empezar(bool falso)
         return false;
     }
     if (ui_bd_ocupada() || cripto_ocupado()) {
-        aviso(s_g_aviso, C_AMBAR, "Guardando… Vuelve a intentarlo en un momento.");
+        aviso(s_g_aviso, C_AMBAR, TXT(GUARDANDO_VUELVE_A_INTENTARLO_EN));
         return false;
     }
     if (bd->grabaciones.size() >= BD_MAX_GRABACIONES) {
-        aviso(s_g_aviso, C_ROJO, "Ya hay 200 grabaciones: borra alguna para grabar otra.");
+        aviso(s_g_aviso, C_ROJO, TXT(YA_HAY_200_GRABACIONES_BORRA));
         return false;
     }
     uint64_t libres = s_libres_prueba;
     if (!libres && !ss_espacio_libre(&libres)) {
-        aviso(s_g_aviso, C_ROJO, "No se puede leer el espacio libre de la microSD.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_SE_PUEDE_LEER_EL_ESPACIO));
         return false;
     }
     uint32_t seg = grab_segundos_posibles(libres);
     if (seg < GRAB_MIN_S) {
-        aviso(s_g_aviso, C_ROJO, "Queda muy poco espacio en la microSD: no se puede grabar. Borra algo primero.");
+        aviso(s_g_aviso, C_ROJO, TXT(QUEDA_MUY_POCO_ESPACIO_EN_LA));
         return false;
     }
     memset(static_cast<void *>(&s_esc), 0, sizeof(s_esc));
@@ -461,7 +462,7 @@ static bool grab_empezar(bool falso)
     s_esc.cif = (uint8_t *)mem_datos(FLUJO_BLOQUE_CIF);
     if (!s_esc.buf || !s_esc.claro || !s_esc.cif || !anillo_preparar(&s_esc.anillo, s_esc.buf, ANILLO_GRAB)) {
         soltar_escritor();
-        aviso(s_g_aviso, C_ROJO, "No hay memoria (PSRAM) para grabar.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_HAY_MEMORIA_PSRAM_PARA_GRABAR));
         return false;
     }
     uint8_t r[8];
@@ -469,7 +470,7 @@ static bool grab_empezar(bool falso)
     char carpeta[SS_RUTA_MAX];
     if (!trng_llenar(r, sizeof(r)) || !flujo_nuevo(&s_esc.f, ui_bd_dek(), CONT_GRABACION)) {
         soltar_escritor();
-        aviso(s_g_aviso, C_ROJO, "El generador aleatorio no responde: no se puede cifrar.");
+        aviso(s_g_aviso, C_ROJO, TXT(EL_GENERADOR_ALEATORIO_NO_2));
         return false;
     }
     for (int i = 0; i < 8; i++) snprintf(fid + 2 * i, 3, "%02x", r[i]);
@@ -477,7 +478,7 @@ static bool grab_empezar(bool falso)
     snprintf(carpeta, sizeof(carpeta), "%s/grabaciones", ui_bd_carpeta());
     if (!ss_crear_carpeta(carpeta)) {
         soltar_escritor();
-        aviso(s_g_aviso, C_ROJO, "No se pudo crear la carpeta de las grabaciones en la microSD.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_SE_PUDO_CREAR_LA_CARPETA_DE));
         return false;
     }
     s_esc.limite = (seg >= GRAB_MAX_S ? GRAB_MAX_BYTES : seg * GRAB_BYTES_S) & ~1u;
@@ -489,7 +490,7 @@ static bool grab_empezar(bool falso)
     if (!mic_empezar(&s_esc.anillo, bd->grab_sens, falso, SEMILLA_PRUEBA)) {
         soltar_escritor();
         char t[120];
-        snprintf(t, sizeof(t), "No se puede grabar: %s.", audio_error());
+        snprintf(t, sizeof(t), TXT(NO_SE_PUEDE_GRABAR), audio_error());
         aviso(s_g_aviso, C_ROJO, t);
         return false;
     }
@@ -512,7 +513,7 @@ static bool grab_empezar(bool falso)
     if (!g.nombre.poner(nombre, BD_MAX_NOMBRE_GRAB)) {
         mic_parar();
         soltar_escritor();
-        aviso(s_g_aviso, C_ROJO, "No hay memoria para grabar.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GRABAR));
         return false;
     }
     s_rec_id = g.id;
@@ -522,7 +523,7 @@ static bool grab_empezar(bool falso)
         mic_parar();
         soltar_escritor();
         s_rec_id = 0;
-        aviso(s_g_aviso, C_ROJO, "No se pudo guardar en la microSD: no se ha grabado nada.");
+        aviso(s_g_aviso, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_5));
         return false;
     }
     s_fase = G_EMPEZANDO;
@@ -538,7 +539,7 @@ static bool grab_empezar(bool falso)
     if (seg < GRAB_MAX_S) {
         char t[120], d[16];
         grab_tiempo(seg * 1000u, d, sizeof(d));
-        snprintf(t, sizeof(t), "Poco espacio en la microSD: solo caben %s. Se parará sola entonces.", d);
+        snprintf(t, sizeof(t), TXT(POCO_ESPACIO_EN_LA_MICROSD_SOLO), d);
         aviso(s_g_aviso, C_AMBAR, t);
     } else {
         aviso(s_g_aviso, C_TEXTO2, "");
@@ -584,17 +585,16 @@ static void guardado_fin(bool ok)
         bool saturado = c.muestras && (uint64_t)c.saturadas * 200u > c.muestras;   // más del 0,5 %
         char x[110] = "";
         if (s_perdidos_fin)
-            snprintf(x, sizeof(x), " Ojo: la microSD iba lenta y se perdió sonido.");
+            snprintf(x, sizeof(x), TXT(OJO_LA_MICROSD_IBA_LENTA_Y_SE));
         else if (c.cortes)
-            snprintf(x, sizeof(x), " Ojo: se perdieron %lu trocitos de sonido.", (unsigned long)c.cortes);
+            snprintf(x, sizeof(x), TXT(OJO_SE_PERDIERON_TROCITOS_DE), (unsigned long)c.cortes);
         else if (!s_falso)
-            snprintf(x, sizeof(x), " Sin cortes.");
-        snprintf(t, sizeof(t), "Grabación guardada (%s).%s%s", d, x,
-                 saturado ? " El sonido llegó al tope (sonará rasgado): prueba «Micrófono: Baja»." : "");
+            snprintf(x, sizeof(x), TXT(SIN_CORTES));
+        snprintf(t, sizeof(t), TXT(GRABACION_GUARDADA), d, x,
+                 saturado ? TXT(EL_SONIDO_LLEGO_AL_TOPE_SONARA) : "");
         aviso(s_g_aviso, (s_perdidos_fin || c.cortes || saturado) ? C_AMBAR : C_VERDE, t);
     } else {
-        aviso(s_g_aviso, C_AMBAR, "La grabación está en la microSD, pero no se pudo apuntar en la lista: se "
-                                  "arreglará sola en un momento o al volver a entrar.");
+        aviso(s_g_aviso, C_AMBAR, TXT(LA_GRABACION_ESTA_EN_LA_MICROSD));
         s_rc_t = millis();
     }
     soltar_escritor();
@@ -616,7 +616,7 @@ static void escritor_terminado()
         return;
     }
     // La tarjeta falló a mitad: la grabación sigue «grabando» en el índice; se cierra con lo que haya (7.3).
-    aviso(s_g_aviso, C_ROJO, "La microSD falló al guardar el sonido: se conservará lo grabado hasta ese momento.");
+    aviso(s_g_aviso, C_ROJO, TXT(LA_MICROSD_FALLO_AL_GUARDAR_EL));
     soltar_escritor();
     s_fase = G_PARADA;
     s_rec_id = 0;
@@ -858,7 +858,7 @@ static bool rep_empezar(uint32_t id, uint32_t pos)
     BaseDatos *bd = ui_bd_datos();
     if (!g || !bd || g->estado != GRAB_LISTA) return false;
     if (s_fase != G_PARADA || s_rep_sonando || s_rep_cerrando || s_rep_ticket || s_br_ticket || s_cp_soltando) {
-        aviso(s_v_aviso, C_AMBAR, "Un momento: está terminando otra cosa.");
+        aviso(s_v_aviso, C_AMBAR, TXT(UN_MOMENTO_ESTA_TERMINANDO_OTRA));
         return false;
     }
     if (pos >= g->bytes) pos = 0;
@@ -876,7 +876,7 @@ static bool rep_empezar(uint32_t id, uint32_t pos)
         s_cp.c.leyendo.store(pos);
         if (!voz_empezar_copia(&s_cp.c, pos, bd->grab_vol, ganancia)) {
             char t[120];
-            snprintf(t, sizeof(t), "No se puede escuchar: %s.", audio_error());
+            snprintf(t, sizeof(t), TXT(NO_SE_PUEDE_ESCUCHAR), audio_error());
             aviso(s_v_aviso, C_ROJO, t);
             return false;
         }
@@ -884,7 +884,7 @@ static bool rep_empezar(uint32_t id, uint32_t pos)
     } else {
         // b) Por trozos, hacia un anillo (como hasta la v0.7.9).
         if (cripto_ocupado()) {
-            aviso(s_v_aviso, C_AMBAR, "Un momento: está terminando otra cosa.");
+            aviso(s_v_aviso, C_AMBAR, TXT(UN_MOMENTO_ESTA_TERMINANDO_OTRA));
             return false;
         }
         const uint8_t *dek = ui_bd_dek();
@@ -895,7 +895,7 @@ static bool rep_empezar(uint32_t id, uint32_t pos)
         s_rep.cif = (uint8_t *)mem_datos(FLUJO_BLOQUE_CIF);
         if (!s_rep.buf || !s_rep.claro || !s_rep.cif || !anillo_preparar(&s_rep.anillo, s_rep.buf, ANILLO_REP)) {
             soltar_lector();
-            aviso(s_v_aviso, C_ROJO, "No hay memoria (PSRAM) para escuchar.");
+            aviso(s_v_aviso, C_ROJO, TXT(NO_HAY_MEMORIA_PSRAM_PARA));
             return false;
         }
         ui_grab_ruta(g->fid, s_rep.ruta, sizeof(s_rep.ruta));
@@ -905,14 +905,14 @@ static bool rep_empezar(uint32_t id, uint32_t pos)
         s_rep_ticket = cripto_lanzar_n(trabajo_reproducir, nullptr);
         if (!s_rep_ticket) {
             soltar_lector();
-            aviso(s_v_aviso, C_AMBAR, "Un momento: la tarea de fondo está ocupada.");
+            aviso(s_v_aviso, C_AMBAR, TXT(UN_MOMENTO_LA_TAREA_DE_FONDO));
             return false;
         }
         if (!voz_empezar(&s_rep.anillo, bd->grab_vol, ganancia)) {
             s_rep.parar = true;
             s_rep_cerrando = true;
             char t[120];
-            snprintf(t, sizeof(t), "No se puede escuchar: %s.", audio_error());
+            snprintf(t, sizeof(t), TXT(NO_SE_PUEDE_ESCUCHAR), audio_error());
             aviso(s_v_aviso, C_ROJO, t);
             return false;
         }
@@ -961,7 +961,7 @@ static void rep_paso()
         s_rep_ticket = 0;
         if (s_rep.error && s_rep_sonando && s_rep_modo == REP_FLUJO) {
             rep_parar(false);
-            aviso(s_v_aviso, C_ROJO, "Esta grabación está dañada a partir de aquí (no descifra): se ha parado.");
+            aviso(s_v_aviso, C_ROJO, TXT(ESTA_GRABACION_ESTA_DANADA_A));
         } else if (s_rep_sonando && s_rep_modo == REP_FLUJO) {
             voz_fin_datos();   // cuando suene lo último, termina
             s_rep_datos_fin = true;
@@ -971,18 +971,18 @@ static void rep_paso()
         if (s_rep_modo == REP_COPIA && s_cp.error) {
             rep_parar(false);
             copia_soltar();
-            aviso(s_v_aviso, C_ROJO, "Esta grabación está dañada (un trozo no descifra): se ha parado.");
+            aviso(s_v_aviso, C_ROJO, TXT(ESTA_GRABACION_ESTA_DANADA_UN));
         } else if ((s_rep_modo == REP_COPIA || s_rep_datos_fin) && voz_terminada()) {
             s_rep_fin_ok = true;
             audio_calidad(&s_cal_rep);
             rep_parar(true);
             char t[120];
             if (s_cal_rep.cortes || s_cal_rep.vacios) {
-                snprintf(t, sizeof(t), "Al sonar se cortó %lu veces (%lu sin sonido a tiempo).",
+                snprintf(t, sizeof(t), TXT(AL_SONAR_SE_CORTO_VECES_SIN),
                          (unsigned long)s_cal_rep.cortes, (unsigned long)s_cal_rep.vacios);
                 aviso(s_v_aviso, C_AMBAR, t);
             } else {
-                aviso(s_v_aviso, C_VERDE, "Ha sonado entera, sin cortes.");
+                aviso(s_v_aviso, C_VERDE, TXT(HA_SONADO_ENTERA_SIN_CORTES));
             }
         } else if (!voz_activa()) {
             rep_parar(false);   // (lo cortó un aviso, p. ej. la alarma del temporizador)
@@ -1009,8 +1009,8 @@ static void borrado_guardado(bool ok)
 {
     s_br_guardando = false;
     aviso(s_g_aviso, ok ? C_VERDE : C_AMBAR,
-          ok ? "Grabación borrada (sobrescrita con ceros y borrada)."
-             : "Grabación borrada de la microSD; la lista se arreglará al volver a entrar.");
+          ok ? TXT(GRABACION_BORRADA_SOBRESCRITA)
+             : TXT(GRABACION_BORRADA_DE_LA_MICROSD));
     pintar_lista();
 }
 
@@ -1026,7 +1026,7 @@ static bool borrar_empezar(uint32_t id)
     if (s_cp.id == id) copia_soltar();   // su copia descifrada, a cero (v0.7.10)
     if (s_rep_cerrando || s_rep_ticket || s_cp_ticket || s_cp_soltando || cripto_ocupado() || ui_bd_ocupada()) {
         s_br_pendiente = id;   // se borra en cuanto termine lo que está en marcha (grab_paso)
-        aviso(s_v_aviso, C_AMBAR, "Borrando en un momento…");
+        aviso(s_v_aviso, C_AMBAR, TXT(BORRANDO_EN_UN_MOMENTO));
         return true;
     }
     ui_grab_ruta(g->fid, s_br_ruta, sizeof(s_br_ruta));
@@ -1035,7 +1035,7 @@ static bool borrar_empezar(uint32_t id)
     s_br_id = id;
     s_br_ticket = cripto_lanzar_n(trabajo_borrar, nullptr);
     if (!s_br_ticket) return false;
-    aviso(s_v_aviso, C_AMBAR, "Borrando de forma segura (sobrescribiendo con ceros)…");
+    aviso(s_v_aviso, C_AMBAR, TXT(BORRANDO_DE_FORMA_SEGURA));
     return true;
 }
 
@@ -1050,14 +1050,14 @@ static void borrar_paso()
         if (s_v_aviso && millis() - t > 300) {
             t = millis();
             char x[80];
-            snprintf(x, sizeof(x), "Borrando de forma segura… %u %%", (unsigned)s_br_prog);
+            snprintf(x, sizeof(x), TXT(BORRANDO_DE_FORMA_SEGURA_2), (unsigned)s_br_prog);
             aviso(s_v_aviso, C_AMBAR, x);
         }
         return;
     }
     s_br_ticket = 0;
     if (!s_br_ok) {
-        aviso(s_v_aviso, C_ROJO, "No se pudo borrar de la microSD (¿se ha quitado?). La grabación sigue en la lista.");
+        aviso(s_v_aviso, C_ROJO, TXT(NO_SE_PUDO_BORRAR_DE_LA_MICROSD));
         return;
     }
     // El archivo ya no está: fuera del índice (así nunca queda un archivo sin nombre en la tarjeta).
@@ -1075,8 +1075,8 @@ static void borrar_cb(lv_event_t *)
     GrabacionBd *g = buscar(s_v_id);
     if (!g) return;
     char t[BD_MAX_NOMBRE_GRAB * 4 + 120];
-    snprintf(t, sizeof(t), "¿Borrar «%s»? Se sobrescribe con ceros y se borra. No se puede deshacer.", g->nombre.c());
-    dlg_abrir(t, LV_SYMBOL_TRASH "  Borrar", borrar_si, "Cancelar", nullptr, nullptr, nullptr);
+    snprintf(t, sizeof(t), TXT(BORRAR_SE_SOBRESCRIBE_CON_CEROS), g->nombre.c());
+    dlg_abrir(t, TXT(BORRAR_4), borrar_si, TXT(CANCELAR_2), nullptr, nullptr, nullptr);
 }
 
 static Texto s_nombre_antes;
@@ -1090,7 +1090,7 @@ static void renombrado(bool ok)
 {
     s_renombrando = false;
     s_nombre_antes.liberar();
-    aviso(s_v_aviso, ok ? C_VERDE : C_ROJO, ok ? "Nombre guardado." : "No se pudo guardar el nombre en la microSD.");
+    aviso(s_v_aviso, ok ? C_VERDE : C_ROJO, ok ? TXT(NOMBRE_GUARDADO) : TXT(NO_SE_PUDO_GUARDAR_EL_NOMBRE_EN));
     pintar_ver();
     pintar_lista();
 }
@@ -1110,14 +1110,14 @@ static bool guardar_nombre()
     for (const char *p = t; *p; p++)
         if (*p != ' ') vacio = false;
     if (vacio) {
-        aviso(s_v_aviso, C_AMBAR, "Escribe un nombre.");
+        aviso(s_v_aviso, C_AMBAR, TXT(ESCRIBE_UN_NOMBRE));
         return false;
     }
     if (!s_nombre_antes.poner(g->nombre.c(), BD_MAX_NOMBRE_GRAB) || !g->nombre.poner(t, BD_MAX_NOMBRE_GRAB)) return false;
     if (!ui_bd_guardar_util(deshacer_nombre, renombrado)) {
         deshacer_nombre();
         s_nombre_antes.liberar();
-        aviso(s_v_aviso, C_AMBAR, "Guardando otra cosa: vuelve a intentarlo en un momento.");
+        aviso(s_v_aviso, C_AMBAR, TXT(GUARDANDO_OTRA_COSA_VUELVE_A));
         return false;
     }
     s_renombrando = true;
@@ -1159,7 +1159,7 @@ static void pintar_grab()
     bool g = grabando(), terminando = s_fase == G_TERMINANDO || s_fase == G_GUARDAR || s_fase == G_GUARDANDO;
     if (g) lv_obj_clear_flag(s_g_aviso_rec, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_g_aviso_rec, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s_g_btn_txt, g ? "Parar y guardar" : terminando ? "Guardando…" : "Grabar");
+    lv_label_set_text(s_g_btn_txt, g ? TXT(PARAR_Y_GUARDAR) : terminando ? TXT(GUARDANDO_2) : TXT(GRABAR));
     lv_label_set_text(s_g_btn_ico, g ? LV_SYMBOL_STOP : ICO_MICRO);
     lv_obj_set_style_text_font(s_g_btn_ico, g ? fuente(T_CAMPO) : &font_iconos_26, 0);
     lv_obj_set_style_bg_color(s_g_btn, g ? C_ROJO : lv_color_hex(0xB71C1C), 0);
@@ -1182,20 +1182,19 @@ static void pintar_grab()
     }
     char t[200], d[16];
     if (!g && !terminando) {
-        if (!s_espacio_sabido) snprintf(t, sizeof(t), "Tecla del micrófono: empieza y para. Hasta 2 minutos.");
+        if (!s_espacio_sabido) snprintf(t, sizeof(t), TXT(TECLA_DEL_MICROFONO_EMPIEZA_Y_2));
         else if (s_espacio_seg < GRAB_MIN_S)
-            snprintf(t, sizeof(t), "Tecla del micrófono: empieza y para. Queda muy poco espacio en la microSD.");
+            snprintf(t, sizeof(t), TXT(TECLA_DEL_MICROFONO_EMPIEZA_Y_3));
         else {
             grab_tiempo(s_espacio_seg * 1000u, d, sizeof(d));
             if (s_espacio_seg >= GRAB_MAX_S)
-                snprintf(t, sizeof(t), "Tecla del micrófono: empieza y para. Hasta 2 minutos por grabación.");
+                snprintf(t, sizeof(t), TXT(TECLA_DEL_MICROFONO_EMPIEZA_Y_4));
             else
-                snprintf(t, sizeof(t), "Tecla del micrófono: empieza y para. Hasta %s (lo que cabe en la microSD).", d);
+                snprintf(t, sizeof(t), TXT(TECLA_DEL_MICROFONO_EMPIEZA_Y_5), d);
         }
         lv_label_set_text(s_g_info, t);
     } else {
-        lv_label_set_text(s_g_info, "Cifrado mientras graba. Bloquear, salir o la tecla del micrófono lo paran y "
-                                    "lo guardan.");
+        lv_label_set_text(s_g_info, TXT(CIFRADO_MIENTRAS_GRABA_BLOQUEAR));
     }
 }
 
@@ -1207,7 +1206,7 @@ static void pintar_progreso_grab()
     if (bytes > s_esc.limite) bytes = s_esc.limite;
     grab_tiempo(grab_ms(bytes), a, sizeof(a));
     grab_tiempo(grab_ms(s_esc.limite), b, sizeof(b));
-    snprintf(t, sizeof(t), "GRABANDO  %s / %s", a, b);
+    snprintf(t, sizeof(t), TXT(GRABANDO_TIEMPO), a, b);
     if (strcmp(lv_label_get_text(s_g_rec_txt), t) != 0) lv_label_set_text(s_g_rec_txt, t);   // (una vez por segundo)
     uint16_t p = mic_tomar_pico();
     // Nivel en escala de decibelios: de -60 dBFS (nada) a 0 dBFS (tope).
@@ -1293,7 +1292,7 @@ static void pintar_lista()
     if (!bd) {
         parrafo(s_g_lista, T_PEQ, C_TEXTO2, ui_bd_por_que_no());
     } else if (bd->grabaciones.empty()) {
-        parrafo(s_g_lista, T_PEQ, C_TEXTO2, "Aún no hay grabaciones.");
+        parrafo(s_g_lista, T_PEQ, C_TEXTO2, TXT(AUN_NO_HAY_GRABACIONES));
     } else {
         for (size_t i = bd->grabaciones.size(); i-- > 0;) fila_grab(s_g_lista, p.grp, bd->grabaciones[i]);
     }
@@ -1330,7 +1329,7 @@ static void al_mostrar_grab()
 static void crear_grab()
 {
     Pantalla &p = nueva_pantalla(P_UT_GRAB, P_UTILIDADES);
-    s_g_atras = cabecera(p, ICO_MICRO, "Grabadora", C_ROJO);
+    s_g_atras = cabecera(p, ICO_MICRO, TXT(GRABADORA), C_ROJO);
     lv_obj_t *c = cuerpo(p, false);
     // Aviso rojo grande mientras graba.
     s_g_aviso_rec = lv_obj_create(c);
@@ -1348,7 +1347,7 @@ static void crear_grab()
     lv_obj_set_style_text_font(s_g_rec_txt, fuente(T_CAMPO), 0);
     lv_obj_set_style_text_color(s_g_rec_txt, lv_color_white(), 0);
     lv_obj_set_style_text_align(s_g_rec_txt, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text(s_g_rec_txt, "GRABANDO  0:00");
+    lv_label_set_text(s_g_rec_txt, TXT(GRABANDO_0_00));
     s_g_rec_nivel = lv_bar_create(s_g_aviso_rec);
     lv_obj_set_size(s_g_rec_nivel, LV_PCT(100), 12);
     lv_bar_set_range(s_g_rec_nivel, 0, 100);
@@ -1370,7 +1369,7 @@ static void crear_grab()
     s_g_btn_txt = lv_label_create(s_g_btn);
     lv_obj_set_style_text_font(s_g_btn_txt, fuente(T_CAMPO), 0);
     lv_obj_set_style_text_color(s_g_btn_txt, lv_color_white(), 0);
-    lv_label_set_text(s_g_btn_txt, "Grabar");
+    lv_label_set_text(s_g_btn_txt, TXT(GRABAR));
     lv_obj_add_event_cb(s_g_btn, grabar_cb, LV_EVENT_CLICKED, nullptr);
     lv_group_add_obj(p.grp, s_g_btn);
     s_g_aviso = parrafo(c, T_NORMAL, C_TEXTO2, "");
@@ -1381,7 +1380,7 @@ static void crear_grab()
     lv_obj_t *ls = lv_label_create(s_g_sens_fila);
     lv_obj_set_style_text_font(ls, fuente(T_PEQ), 0);
     lv_obj_set_style_text_color(ls, C_TEXTO2, 0);
-    lv_label_set_text(ls, "Micrófono:");
+    lv_label_set_text(ls, TXT(MICROFONO_2));
     static lv_style_t st_marcado;
     static bool estilo = false;
     if (!estilo) {
@@ -1395,7 +1394,7 @@ static void crear_grab()
         lv_obj_add_flag(s_g_sens[i], LV_OBJ_FLAG_CHECKABLE);
         lv_obj_add_style(s_g_sens[i], &st_marcado, LV_STATE_CHECKED);
     }
-    s_g_tit_lista = parrafo(c, T_NORMAL, C_TURQUESA, "Grabaciones");
+    s_g_tit_lista = parrafo(c, T_NORMAL, C_TURQUESA, TXT(GRABACIONES));
     s_g_lista = lv_obj_create(c);
     lv_obj_remove_style_all(s_g_lista);
     lv_obj_set_size(s_g_lista, LV_PCT(100), LV_SIZE_CONTENT);
@@ -1415,7 +1414,7 @@ static void pintar_ver()
     if (!s_v_nombre) return;
     GrabacionBd *g = buscar(s_v_id);
     if (!g) {
-        lv_label_set_text(s_v_nombre, "(ya no está)");
+        lv_label_set_text(s_v_nombre, TXT(YA_NO_ESTA));
         return;
     }
     lv_label_set_text(s_v_nombre, g->nombre.c());
@@ -1429,9 +1428,9 @@ static void pintar_ver()
     lv_label_set_text(s_v_tiempo, t);
     lv_bar_set_value(s_v_barra, g->bytes ? (int32_t)((uint64_t)pos * 1000u / g->bytes) : 0, LV_ANIM_OFF);
     bool suena = (s_rep_sonando || s_rep_reanudar_pendiente) && s_rep_id == s_v_id;
-    texto_boton(s_v_play, suena ? LV_SYMBOL_PAUSE "  Pausa" : LV_SYMBOL_PLAY "  Escuchar");
+    texto_boton(s_v_play, suena ? TXT(PAUSA) : TXT(ESCUCHAR));
     BaseDatos *bd = ui_bd_datos();
-    snprintf(t, sizeof(t), "Volumen %u", bd ? (unsigned)bd->grab_vol : 0u);
+    snprintf(t, sizeof(t), TXT(VOLUMEN), bd ? (unsigned)bd->grab_vol : 0u);
     lv_label_set_text(s_v_vol, t);
 }
 
@@ -1525,8 +1524,8 @@ static bool ver_puede_salir(PantallaId destino)
 {
     if (s_renombrando || !nombre_cambiado()) return true;
     s_v_destino = destino;
-    dlg_abrir("¿Guardar o descartar cambios? Has cambiado el nombre de la grabación.", LV_SYMBOL_SAVE "  Guardar",
-              ver_guardar_y_salir, "Descartar", ver_descartar_y_salir, "Seguir aquí", nullptr);
+    dlg_abrir(TXT(GUARDAR_O_DESCARTAR_CAMBIOS_HAS), TXT(GUARDAR),
+              ver_guardar_y_salir, TXT(DESCARTAR), ver_descartar_y_salir, TXT(SEGUIR_AQUI), nullptr);
     return false;
 }
 
@@ -1558,7 +1557,7 @@ static void al_ocultar_ver()
 static void crear_ver()
 {
     Pantalla &p = nueva_pantalla(P_UT_GRAB_VER, P_UT_GRAB);
-    lv_obj_t *atras = cabecera(p, ICO_MICRO, "Escuchar", C_ROJO);
+    lv_obj_t *atras = cabecera(p, ICO_MICRO, TXT(ESCUCHAR_2), C_ROJO);
     lv_obj_t *c = cuerpo(p, true);
     s_v_nombre = lv_label_create(c);
     lv_obj_set_width(s_v_nombre, LV_PCT(100));
@@ -1576,7 +1575,7 @@ static void crear_ver()
     lv_obj_set_style_text_align(s_v_tiempo, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_t *f = fila_botones(c);
     s_v_atras10 = boton(f, p.grp, LV_SYMBOL_PREV " 10 s", atras10_cb, nullptr);
-    s_v_play = boton(f, p.grp, LV_SYMBOL_PLAY "  Escuchar", play_cb, nullptr);
+    s_v_play = boton(f, p.grp, TXT(ESCUCHAR), play_cb, nullptr);
     s_v_mas10 = boton(f, p.grp, "10 s " LV_SYMBOL_NEXT, mas10_cb, nullptr);
     f = fila_botones(c);
     boton(f, p.grp, LV_SYMBOL_MINUS, vol_cb, (void *)(intptr_t)-1);
@@ -1585,16 +1584,16 @@ static void crear_ver()
     lv_obj_set_style_text_color(s_v_vol, C_TEXTO, 0);
     lv_obj_set_style_text_align(s_v_vol, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_flex_grow(s_v_vol, 2);
-    lv_label_set_text(s_v_vol, "Volumen");
+    lv_label_set_text(s_v_vol, TXT(VOLUMEN_2));
     boton(f, p.grp, LV_SYMBOL_PLUS, vol_cb, (void *)(intptr_t)1);
     s_v_aviso = parrafo(c, T_NORMAL, C_TEXTO2, "");
     lv_obj_add_flag(s_v_aviso, LV_OBJ_FLAG_HIDDEN);
-    parrafo(c, T_PEQ, C_TEXTO2, "Nombre:");
-    s_v_campo = crear_campo(c, p.grp, false, "Nombre de la grabación", BD_MAX_NOMBRE_GRAB);
-    s_v_guardar_nombre = boton_texto(c, p.grp, LV_SYMBOL_SAVE "  Guardar nombre", guardar_nombre_cb);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(NOMBRE));
+    s_v_campo = crear_campo(c, p.grp, false, TXT(NOMBRE_DE_LA_GRABACION), BD_MAX_NOMBRE_GRAB);
+    s_v_guardar_nombre = boton_texto(c, p.grp, TXT(GUARDAR_NOMBRE), guardar_nombre_cb);
     lv_obj_set_width(s_v_guardar_nombre, LV_PCT(100));
     lv_obj_set_height(s_v_guardar_nombre, alto_fila() + 2);
-    s_v_borrar = boton_texto(c, p.grp, LV_SYMBOL_TRASH "  Borrar (borrado seguro)", borrar_cb);
+    s_v_borrar = boton_texto(c, p.grp, TXT(BORRAR_BORRADO_SEGURO), borrar_cb);
     lv_obj_set_width(s_v_borrar, LV_PCT(100));
     lv_obj_set_height(s_v_borrar, alto_fila() + 2);
     lv_obj_set_style_bg_color(s_v_borrar, lv_color_hex(0x8E1B1B), 0);
@@ -1631,13 +1630,13 @@ static void grab_paso()
             parar_micro();
             s_fase = G_TERMINANDO;
         } else if (s_esc.lleno) {
-            grab_parar(s_esc.limite >= GRAB_MAX_BYTES ? "Ya van 2 minutos (lo máximo): se ha parado y guardado."
-                                                       : "No cabe más en la microSD: se ha parado y guardado.");
+            grab_parar(s_esc.limite >= GRAB_MAX_BYTES ? TXT(YA_VAN_2_MINUTOS_LO_MAXIMO_SE_HA)
+                                                       : TXT(NO_CABE_MAS_EN_LA_MICROSD_SE_HA));
         } else if (!s_falso && millis() - s_t_bateria > 10000) {
             s_t_bateria = millis();
             uint32_t mv = 0;
             if (bateria_leer_mv(&mv) && mv < BATERIA_MIN) {
-                if (++s_bateria_baja >= 3) grab_parar("Batería muy baja: se ha parado y guardado lo grabado.");
+                if (++s_bateria_baja >= 3) grab_parar(TXT(BATERIA_MUY_BAJA_SE_HA_PARADO_Y));
             } else {
                 s_bateria_baja = 0;
             }
@@ -1651,7 +1650,7 @@ static void grab_paso()
                 if (mic_cambiar_ruta(otra)) ajustes_set_micro(otra);
             } else if (!s_aviso_mudo) {
                 s_aviso_mudo = true;
-                aviso(s_g_aviso, C_ROJO, "No llega sonido del micrófono (por ninguna de sus dos parejas).");
+                aviso(s_g_aviso, C_ROJO, TXT(NO_LLEGA_SONIDO_DEL_MICROFONO));
             }
         }
         if (grabando() && millis() - s_t_pintado > 250) {
@@ -1686,7 +1685,7 @@ void ui_grab_loop() { grab_paso(); }
 bool ui_grab_listo_para_bloquear()
 {
     // Al bloquear (a mano o por tiempo) se para y se guarda lo grabado hasta ese momento (6.2.10).
-    if (grabando()) grab_parar("Se bloqueó el T-Deck: se ha parado y guardado lo grabado.");
+    if (grabando()) grab_parar(TXT(SE_BLOQUEO_EL_T_DECK_SE_HA));
     s_rep_reanudar_pendiente = false;
     rep_parar(false);
     copia_soltar();   // la copia descifrada, a cero antes de borrar la DEK
@@ -1826,43 +1825,43 @@ static bool gp_preparar(char *d, size_t n)
     s_rep_reanudar_pendiente = false;
     rep_parar(false);
     if (!pasos_hasta([] { return !ui_grab_ocupada() && !ui_bd_ocupada() && !cripto_ocupado(); }, 30000))
-        return mal_g(d, n, "la Grabadora sigue ocupada (guardando, recuperando o borrando) tras 30 s");
+        return mal_g(d, n, TXT(LA_GRABADORA_SIGUE_OCUPADA));
     if (!ui_bd_prueba_preparar(d, n)) return false;
     s_apartado_grab = true;
     s_v_id = s_rep_id = s_rep_pos = s_rep_bytes = 0;
     s_pr_id = 0;
     BaseDatos *bd = ui_bd_datos();
-    if (!bd) return mal_g(d, n, "la bóveda de prueba no está lista");
+    if (!bd) return mal_g(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_ESTA_2));
     bd->grab_vol = 0;   // el audio falso no se oye
     bd->grab_sens = GRAB_SENS_DEF;
-    snprintf(d, n, "bóveda de prueba en %s", ui_bd_carpeta());
+    snprintf(d, n, TXT(BOVEDA_DE_PRUEBA_EN), ui_bd_carpeta());
     return true;
 }
 
 template <bool (*prueba)(char *, size_t)> static bool en_prueba_g(char *d, size_t n)
 {
     if (!ui_bd_en_prueba() || !s_apartado_grab || !ui_bd_datos())
-        return mal_g(d, n, "la prueba se cortó (¿se bloqueó la bóveda?): no se ha tocado nada");
+        return mal_g(d, n, TXT(LA_PRUEBA_SE_CORTO_SE_BLOQUEO_LA));
     bool ok = prueba(d, n);
     parar_todo_prueba();
-    if (ok && ui_grab_ocupada()) ok = mal_g(d, n, "al terminar, la Grabadora se queda ocupada");
+    if (ok && ui_grab_ocupada()) ok = mal_g(d, n, TXT(AL_TERMINAR_LA_GRABADORA_SE));
     return ok;
 }
 
 // Graba 'ms' de audio falso como con «Grabar» y «Parar y guardar». '*id' = la grabación.
 static bool grabar_falso(uint32_t ms, uint32_t *id, char *d, size_t n)
 {
-    if (!grab_empezar(true)) return mal_g(d, n, "no empieza a grabar: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(NO_EMPIEZA_A_GRABAR), lv_label_get_text(s_g_aviso));
     uint32_t rid = s_rec_id;
     if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000))
-        return mal_g(d, n, "no llega a grabar (paso %d)", (int)s_fase);
+        return mal_g(d, n, TXT(NO_LLEGA_A_GRABAR_PASO), (int)s_fase);
     pasos_durante(ms);
     grab_parar("");
     if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000))
-        return mal_g(d, n, "no termina de guardar (paso %d)", (int)s_fase);
+        return mal_g(d, n, TXT(NO_TERMINA_DE_GUARDAR_PASO), (int)s_fase);
     GrabacionBd *g = buscar(rid);
-    if (!g) return mal_g(d, n, "no está en la lista");
-    if (g->estado != GRAB_LISTA) return mal_g(d, n, "sigue «grabando» en la lista");
+    if (!g) return mal_g(d, n, TXT(NO_ESTA_EN_LA_LISTA_2));
+    if (g->estado != GRAB_LISTA) return mal_g(d, n, TXT(SIGUE_GRABANDO_EN_LA_LISTA));
     *id = rid;
     return true;
 }
@@ -1872,15 +1871,15 @@ static bool grabar_falso(uint32_t ms, uint32_t *id, char *d, size_t n)
 static bool comprobar_wav(uint32_t id, char *d, size_t n)
 {
     GrabacionBd *g = buscar(id);
-    if (!g) return mal_g(d, n, "la grabación no está en la lista");
+    if (!g) return mal_g(d, n, TXT(LA_GRABACION_NO_ESTA_EN_LA_LISTA));
     char ruta[SS_RUTA_MAX];
     ui_grab_ruta(g->fid, ruta, sizeof(ruta));
     uint32_t bytes = 0;
     LectorWav *l = wav_abrir(ruta, ui_bd_dek(), &bytes);
-    if (!l) return mal_g(d, n, "el .wav no se abre (¿no descifra o le falta el final?)");
+    if (!l) return mal_g(d, n, TXT(EL_WAV_NO_SE_ABRE_NO_DESCIFRA_O));
     if (bytes != g->bytes) {
         wav_cerrar(l);
-        return mal_g(d, n, "la lista dice %lu bytes y el archivo %lu", (unsigned long)g->bytes, (unsigned long)bytes);
+        return mal_g(d, n, TXT(LA_LISTA_DICE_BYTES_Y_EL_ARCHIVO), (unsigned long)g->bytes, (unsigned long)bytes);
     }
     uint8_t cab[GRAB_WAV_CAB], bajo = 0;
     bool hay_bajo = false, error = false, iguales = true;
@@ -1909,14 +1908,14 @@ static bool comprobar_wav(uint32_t id, char *d, size_t n)
         }
     }
     wav_cerrar(l);
-    if (error) return mal_g(d, n, "un bloque no descifra (a partir del byte %lu del .wav)", (unsigned long)total);
+    if (error) return mal_g(d, n, TXT(UN_BLOQUE_NO_DESCIFRA_A_PARTIR), (unsigned long)total);
     if (total != GRAB_WAV_CAB + (uint64_t)bytes)
-        return mal_g(d, n, "el .wav tiene %lu bytes y debería tener %lu", (unsigned long)total,
+        return mal_g(d, n, TXT(EL_WAV_TIENE_BYTES_Y_DEBERIA), (unsigned long)total,
                      (unsigned long)(GRAB_WAV_CAB + bytes));
     uint8_t esperada[GRAB_WAV_CAB];
     grab_cabecera_wav(esperada, bytes);
-    if (memcmp(cab, esperada, GRAB_WAV_CAB) != 0) return mal_g(d, n, "la cabecera del .wav no es la esperada");
-    if (!iguales) return mal_g(d, n, "la muestra %lu no es la que se grabó", (unsigned long)mala);
+    if (memcmp(cab, esperada, GRAB_WAV_CAB) != 0) return mal_g(d, n, TXT(LA_CABECERA_DEL_WAV_NO_ES_LA));
+    if (!iguales) return mal_g(d, n, TXT(LA_MUESTRA_NO_ES_LA_QUE_SE_GRABO), (unsigned long)mala);
     return true;
 }
 
@@ -1932,58 +1931,58 @@ static bool gp_grabar(char *d, size_t n)
 {
     BaseDatos *bd = ui_bd_datos();
     size_t n0 = bd->grabaciones.size();
-    if (!grab_empezar(true)) return mal_g(d, n, "no empieza a grabar: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(NO_EMPIEZA_A_GRABAR), lv_label_get_text(s_g_aviso));
     uint32_t rid = s_rec_id;
     if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000))
-        return mal_g(d, n, "no llega a grabar (paso %d)", (int)s_fase);
+        return mal_g(d, n, TXT(NO_LLEGA_A_GRABAR_PASO), (int)s_fase);
     // Ya está apuntada como «grabando» (por si se va la luz) y el aviso rojo se ve.
     GrabacionBd *g = buscar(rid);
     bool apuntada = g && g->estado == GRAB_GRABANDO;
     pasos_durante(600);
     pintar_progreso_grab();
     bool aviso_visto = !lv_obj_has_flag(s_g_aviso_rec, LV_OBJ_FLAG_HIDDEN) &&
-                       !strncmp(lv_label_get_text(s_g_rec_txt), "GRABANDO", 8);
-    bool boton_parar = !strcmp(lv_label_get_text(s_g_btn_txt), "Parar y guardar");
+                       !strncmp(lv_label_get_text(s_g_rec_txt), TXT(GRABANDO), strlen(TXT(GRABANDO)));
+    bool boton_parar = !strcmp(lv_label_get_text(s_g_btn_txt), TXT(PARAR_Y_GUARDAR));
     pasos_durante(900);
     grab_parar("");
     if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000))
-        return mal_g(d, n, "no termina de guardar (paso %d)", (int)s_fase);
-    if (!apuntada) return mal_g(d, n, "mientras graba no está apuntada como «grabando» en la lista");
-    if (!aviso_visto) return mal_g(d, n, "mientras graba no se ve el aviso «GRABANDO»");
-    if (!boton_parar) return mal_g(d, n, "mientras graba el botón no dice «Parar y guardar»");
-    if (!lv_obj_has_flag(s_g_aviso_rec, LV_OBJ_FLAG_HIDDEN)) return mal_g(d, n, "al parar sigue el aviso «GRABANDO»");
-    if (bd->grabaciones.size() != n0 + 1) return mal_g(d, n, "hay %u grabaciones nuevas en vez de 1",
+        return mal_g(d, n, TXT(NO_TERMINA_DE_GUARDAR_PASO), (int)s_fase);
+    if (!apuntada) return mal_g(d, n, TXT(MIENTRAS_GRABA_NO_ESTA_APUNTADA));
+    if (!aviso_visto) return mal_g(d, n, TXT(MIENTRAS_GRABA_NO_SE_VE_EL_AVISO));
+    if (!boton_parar) return mal_g(d, n, TXT(MIENTRAS_GRABA_EL_BOTON_NO_DICE));
+    if (!lv_obj_has_flag(s_g_aviso_rec, LV_OBJ_FLAG_HIDDEN)) return mal_g(d, n, TXT(AL_PARAR_SIGUE_EL_AVISO_GRABANDO));
+    if (bd->grabaciones.size() != n0 + 1) return mal_g(d, n, TXT(HAY_GRABACIONES_NUEVAS_EN_VEZ_DE),
                                                        (unsigned)(bd->grabaciones.size() - n0));
     g = buscar(rid);
-    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, "no queda como guardada en la lista");
+    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, TXT(NO_QUEDA_COMO_GUARDADA_EN_LA));
     if (g->bytes < 45000 || g->bytes > 5u * GRAB_BYTES_S || (g->bytes & 1))
-        return mal_g(d, n, "tiene %lu bytes de audio (esperaba ~1,5–3 s)", (unsigned long)g->bytes);
-    if (s_perdidos_fin) return mal_g(d, n, "se perdieron %lu bytes de audio", (unsigned long)s_perdidos_fin);
+        return mal_g(d, n, TXT(TIENE_BYTES_DE_AUDIO_ESPERABA_1), (unsigned long)g->bytes);
+    if (s_perdidos_fin) return mal_g(d, n, TXT(SE_PERDIERON_BYTES_DE_AUDIO), (unsigned long)s_perdidos_fin);
     char ruta[SS_RUTA_MAX];
     ui_grab_ruta(g->fid, ruta, sizeof(ruta));
     long tam = ss_tamano(ruta);
     if (tam < 0 || (uint64_t)tam != flujo_tam(g->bytes))
-        return mal_g(d, n, "el archivo mide %ld bytes y debería medir %lu", tam, (unsigned long)flujo_tam(g->bytes));
+        return mal_g(d, n, TXT(EL_ARCHIVO_MIDE_BYTES_Y_DEBERIA), tam, (unsigned long)flujo_tam(g->bytes));
     // En la microSD no se lee el sonido: 32 muestras seguidas del audio falso no aparecen en el archivo.
     size_t nl = 0;
     uint8_t *arch = ss_leer(ruta, &nl, 1024u * 1024u);
-    if (!arch) return mal_g(d, n, "no se puede leer el archivo");
+    if (!arch) return mal_g(d, n, TXT(NO_SE_PUEDE_LEER_EL_ARCHIVO));
     uint8_t claro[64];
     for (uint32_t i = 0; i < 32; i++) {
         int16_t m = grab_muestra_falsa(1000 + i, SEMILLA_PRUEBA);
         claro[2 * i] = (uint8_t)(m & 0xFF);
         claro[2 * i + 1] = (uint8_t)((uint16_t)m >> 8);
     }
-    bool cab_ok = nl >= CONT_CAB && !memcmp(arch, "BVDA", 4) && arch[5] == CONT_GRABACION;
+    bool cab_ok = nl >= CONT_CAB && !memcmp(arch, NO_T("BVDA"), 4) && arch[5] == CONT_GRABACION;
     bool en_claro = contiene(arch, nl, claro, sizeof(claro));
     free(arch);
-    if (!cab_ok) return mal_g(d, n, "la cabecera del archivo no es la de una grabación cifrada");
-    if (en_claro) return mal_g(d, n, "¡el sonido se lee sin cifrar en la microSD!");
+    if (!cab_ok) return mal_g(d, n, TXT(LA_CABECERA_DEL_ARCHIVO_NO_ES_LA));
+    if (en_claro) return mal_g(d, n, TXT(EL_SONIDO_SE_LEE_SIN_CIFRAR_EN));
     if (!comprobar_wav(rid, d, n)) return false;
     s_pr_id = rid;
     char t[16];
     grab_tiempo(grab_ms(g->bytes), t, sizeof(t));
-    snprintf(d, n, "%s cifrados en %lu bloques; aviso rojo visible; descifra igual, sin nada en claro", t,
+    snprintf(d, n, TXT(CIFRADOS_EN_BLOQUES_AVISO_ROJO), t,
              (unsigned long)(g->bytes / FLUJO_BLOQUE + 1));
     return true;
 }
@@ -1992,46 +1991,45 @@ static bool gp_grabar(char *d, size_t n)
 static bool gp_escuchar(char *d, size_t n)
 {
     GrabacionBd *g = buscar(s_pr_id);
-    if (!g) return mal_g(d, n, "falta la grabación de la prueba anterior");
+    if (!g) return mal_g(d, n, TXT(FALTA_LA_GRABACION_DE_LA_PRUEBA));
     uint32_t bytes = g->bytes;
     s_v_id = s_pr_id;   // como al abrirla en la lista
     al_mostrar_ver();
     size_t r0 = ram_interna();
     uint32_t t0 = millis();
     play_cb(nullptr);
-    if (!s_rep_sonando) return mal_g(d, n, "no empieza a sonar: %s", lv_label_get_text(s_v_aviso));
-    if (s_rep_modo != REP_COPIA || !s_cp.id) return mal_g(d, n, "no usa la copia de la PSRAM (¿no hay memoria?)");
-    if (!strstr(lv_label_get_text(lv_obj_get_child(s_v_play, 0)), "Pausa"))
-        return mal_g(d, n, "mientras suena, el botón no dice «Pausa»");
+    if (!s_rep_sonando) return mal_g(d, n, TXT(NO_EMPIEZA_A_SONAR), lv_label_get_text(s_v_aviso));
+    if (s_rep_modo != REP_COPIA || !s_cp.id) return mal_g(d, n, TXT(NO_USA_LA_COPIA_DE_LA_PSRAM_NO));
+    if (!strstr(lv_label_get_text(lv_obj_get_child(s_v_play, 0)), TXT(PAUSA_2)))
+        return mal_g(d, n, TXT(MIENTRAS_SUENA_EL_BOTON_NO_DICE));
     // Que suene enseguida: el primer sonido sale antes de medio segundo.
-    if (!pasos_hasta([] { return audio_bytes() > 0; }, 500)) return mal_g(d, n, "tarda más de 0,5 s en empezar a sonar");
+    if (!pasos_hasta([] { return audio_bytes() > 0; }, 500)) return mal_g(d, n, TXT(TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A));
     uint32_t t_empieza = millis() - t0;
     pasos_durante(450);
     uint32_t pos = rep_pos_bytes();
     play_cb(nullptr);   // Pausa
-    if (s_rep_sonando) return mal_g(d, n, "«Pausa» no para");
-    if (!s_cp.id) return mal_g(d, n, "con la pausa se suelta la copia (debe quedarse hasta terminar o salir)");
+    if (s_rep_sonando) return mal_g(d, n, TXT(PAUSA_NO_PARA));
+    if (!s_cp.id) return mal_g(d, n, TXT(CON_LA_PAUSA_SE_SUELTA_LA_COPIA));
     uint32_t pausa = s_rep_pos;
     if (pausa > pos + 2048u || pausa + 8192u < pos)
-        return mal_g(d, n, "la pausa no recuerda por dónde iba (byte %lu; iba por el %lu)", (unsigned long)pausa,
+        return mal_g(d, n, TXT(LA_PAUSA_NO_RECUERDA_POR_DONDE), (unsigned long)pausa,
                      (unsigned long)pos);
     s_carga = true;     // sigue por donde iba, hasta el final, con la pantalla redibujándose entera
     play_cb(nullptr);
     if (!pasos_hasta([] { return !s_rep_sonando && !s_rep_reanudar_pendiente && !ui_grab_ocupada(); },
                      bytes / 32u + 8000u))
-        return mal_g(d, n, "no termina de sonar");
+        return mal_g(d, n, TXT(NO_TERMINA_DE_SONAR));
     s_carga = false;
-    if (!s_rep_fin_ok) return mal_g(d, n, "no llega al final: %s", lv_label_get_text(s_v_aviso));
+    if (!s_rep_fin_ok) return mal_g(d, n, TXT(NO_LLEGA_AL_FINAL), lv_label_get_text(s_v_aviso));
     if (s_cal_rep.cortes || s_cal_rep.vacios)
-        return mal_g(d, n, "al sonar se cortó %lu veces (%lu sin sonido a tiempo)", (unsigned long)s_cal_rep.cortes,
+        return mal_g(d, n, TXT(AL_SONAR_SE_CORTO_VECES_SIN_2), (unsigned long)s_cal_rep.cortes,
                      (unsigned long)s_cal_rep.vacios);
-    if (s_rep_pos != 0) return mal_g(d, n, "al terminar no vuelve al principio");
-    if (s_cp.id) return mal_g(d, n, "al terminar no se suelta la copia de la PSRAM");
+    if (s_rep_pos != 0) return mal_g(d, n, TXT(AL_TERMINAR_NO_VUELVE_AL));
+    if (s_cp.id) return mal_g(d, n, TXT(AL_TERMINAR_NO_SE_SUELTA_LA));
     long fuga = (long)r0 - (long)ram_interna();
     al_ocultar_ver();
-    if (fuga > 1024) return mal_g(d, n, "tras escuchar faltan %ld B de RAM interna", fuga);
-    snprintf(d, n, "empieza en %lu ms; entera sin cortes desde la copia de la PSRAM (redibujando la pantalla); pausa "
-             "y sigue en el byte %lu; copia soltada al final", (unsigned long)t_empieza, (unsigned long)pausa);
+    if (fuga > 1024) return mal_g(d, n, TXT(TRAS_ESCUCHAR_FALTAN_B_DE_RAM), fuga);
+    snprintf(d, n, TXT(EMPIEZA_EN_MS_ENTERA_SIN_CORTES), (unsigned long)t_empieza, (unsigned long)pausa);
     return true;
 }
 
@@ -2039,28 +2037,27 @@ static bool gp_escuchar(char *d, size_t n)
 static bool gp_escuchar_flujo(char *d, size_t n)
 {
     GrabacionBd *g = buscar(s_pr_id);
-    if (!g) return mal_g(d, n, "falta la grabación de la primera prueba");
+    if (!g) return mal_g(d, n, TXT(FALTA_LA_GRABACION_DE_LA_PRIMERA));
     uint32_t bytes = g->bytes;
     s_forzar_flujo = true;
     s_v_id = s_pr_id;
     al_mostrar_ver();
     play_cb(nullptr);
-    if (!s_rep_sonando) return mal_g(d, n, "no empieza a sonar: %s", lv_label_get_text(s_v_aviso));
-    if (s_rep_modo != REP_FLUJO || s_cp.id) return mal_g(d, n, "usa la copia aunque se pidió sin ella");
+    if (!s_rep_sonando) return mal_g(d, n, TXT(NO_EMPIEZA_A_SONAR), lv_label_get_text(s_v_aviso));
+    if (s_rep_modo != REP_FLUJO || s_cp.id) return mal_g(d, n, TXT(USA_LA_COPIA_AUNQUE_SE_PIDIO_SIN));
     s_carga = true;
     if (!pasos_hasta([] { return !s_rep_sonando && !s_rep_cerrando && !s_rep_ticket && !s_rep_reanudar_pendiente; },
                      bytes / 32u + 8000u))
-        return mal_g(d, n, "no termina de sonar");
+        return mal_g(d, n, TXT(NO_TERMINA_DE_SONAR));
     s_carga = false;
     s_forzar_flujo = false;
-    if (!s_rep_fin_ok) return mal_g(d, n, "no llega al final: %s", lv_label_get_text(s_v_aviso));
+    if (!s_rep_fin_ok) return mal_g(d, n, TXT(NO_LLEGA_AL_FINAL), lv_label_get_text(s_v_aviso));
     if (s_cal_rep.cortes || s_cal_rep.vacios)
-        return mal_g(d, n, "al sonar se cortó %lu veces (%lu sin sonido a tiempo)", (unsigned long)s_cal_rep.cortes,
+        return mal_g(d, n, TXT(AL_SONAR_SE_CORTO_VECES_SIN_2), (unsigned long)s_cal_rep.cortes,
                      (unsigned long)s_cal_rep.vacios);
-    if (s_rep_pos != 0) return mal_g(d, n, "al terminar no vuelve al principio");
+    if (s_rep_pos != 0) return mal_g(d, n, TXT(AL_TERMINAR_NO_VUELVE_AL));
     al_ocultar_ver();
-    snprintf(d, n, "sin copia (como las grabaciones de más de 2 min): descifrando de la microSD por trozos, entera "
-                   "y sin cortes, redibujando la pantalla");
+    snprintf(d, n, TXT(SIN_COPIA_COMO_LAS_GRABACIONES));
     return true;
 }
 
@@ -2072,7 +2069,7 @@ static bool crear_falsa(uint32_t bytes, uint32_t *id, char *ruta, size_t nr, cha
     const uint8_t *dek = ui_bd_dek();
     uint8_t r[8];
     char fid[BD_ARCH_FID + 1], carpeta[SS_RUTA_MAX];
-    if (!bd || !dek || !trng_llenar(r, sizeof(r))) return mal_g(d, n, "la bóveda de prueba no está lista");
+    if (!bd || !dek || !trng_llenar(r, sizeof(r))) return mal_g(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_ESTA_2));
     for (int i = 0; i < 8; i++) snprintf(fid + 2 * i, 3, "%02x", r[i]);
     ui_grab_ruta(fid, ruta, nr);
     snprintf(carpeta, sizeof(carpeta), "%s/grabaciones", ui_bd_carpeta());
@@ -2099,14 +2096,14 @@ static bool crear_falsa(uint32_t bytes, uint32_t *id, char *ruta, size_t nr, cha
     if (claro) cripto_borrar(claro, FLUJO_BLOQUE);
     free(claro);
     free(cif);
-    if (!ok) return mal_g(d, n, "no se pudo escribir la grabación de prueba en la microSD");
+    if (!ok) return mal_g(d, n, TXT(NO_SE_PUDO_ESCRIBIR_LA_GRABACION));
     GrabacionBd g;
     g.id = bd->nuevo_id();
     g.fecha = ui_bd_ahora();
     g.bytes = bytes;
     g.estado = GRAB_LISTA;
     memcpy(g.fid, fid, sizeof(g.fid));
-    if (!g.nombre.poner("Prueba larga", BD_MAX_NOMBRE_GRAB)) return mal_g(d, n, "sin memoria");
+    if (!g.nombre.poner(TXT(PRUEBA_LARGA), BD_MAX_NOMBRE_GRAB)) return mal_g(d, n, TXT(SIN_MEMORIA));
     *id = g.id;
     bd->grabaciones.push_back(std::move(g));
     return true;
@@ -2141,9 +2138,9 @@ static bool gp_escuchar_larga(char *d, size_t n)
     uint32_t t0 = millis();
     s_carga = true;   // la pantalla, redibujándose entera todo el rato
     play_cb(nullptr);
-    if (!s_rep_sonando || s_rep_modo != REP_COPIA) return mal_g(d, n, "no empieza a sonar con la copia: %s",
+    if (!s_rep_sonando || s_rep_modo != REP_COPIA) return mal_g(d, n, TXT(NO_EMPIEZA_A_SONAR_CON_LA_COPIA),
                                                                  lv_label_get_text(s_v_aviso));
-    if (!pasos_hasta([] { return audio_bytes() > 0; }, 500)) return mal_g(d, n, "tarda más de 0,5 s en empezar a sonar");
+    if (!pasos_hasta([] { return audio_bytes() > 0; }, 500)) return mal_g(d, n, TXT(TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A));
     uint32_t t_empieza = millis() - t0, t_entera = 0;
     bool igual = true;
     auto mirar = [&]() {   // en cuanto está entera en la PSRAM: cada muestra, la que se grabó
@@ -2158,60 +2155,59 @@ static bool gp_escuchar_larga(char *d, size_t n)
         mirar();
     }
     saltar(-SALTO_S);
-    if (!s_rep_sonando) return mal_g(d, n, "el salto atrás para el sonido");
-    if (rep_pos_bytes() > 4096u) return mal_g(d, n, "−10 s no vuelve al principio (byte %lu)", (unsigned long)rep_pos_bytes());
+    if (!s_rep_sonando) return mal_g(d, n, TXT(EL_SALTO_ATRAS_PARA_EL_SONIDO));
+    if (rep_pos_bytes() > 4096u) return mal_g(d, n, TXT(N_10_S_NO_VUELVE_AL_PRINCIPIO_BYTE), (unsigned long)rep_pos_bytes());
     while (s_rep_sonando && millis() - t0 < 20000) {
         paso_prueba();
         mirar();
     }
     s_carga = false;
-    if (!igual) return mal_g(d, n, "lo descifrado en la PSRAM no es lo que se grabó");
-    if (!pasos_hasta([] { return !s_rep_sonando && !ui_grab_ocupada(); }, 5000)) return mal_g(d, n, "no termina de sonar");
-    if (!s_rep_fin_ok) return mal_g(d, n, "no llega al final: %s", lv_label_get_text(s_v_aviso));
-    if (!t_entera) return mal_g(d, n, "la copia no llega a estar entera mientras suena");
+    if (!igual) return mal_g(d, n, TXT(LO_DESCIFRADO_EN_LA_PSRAM_NO_ES));
+    if (!pasos_hasta([] { return !s_rep_sonando && !ui_grab_ocupada(); }, 5000)) return mal_g(d, n, TXT(NO_TERMINA_DE_SONAR));
+    if (!s_rep_fin_ok) return mal_g(d, n, TXT(NO_LLEGA_AL_FINAL), lv_label_get_text(s_v_aviso));
+    if (!t_entera) return mal_g(d, n, TXT(LA_COPIA_NO_LLEGA_A_ESTAR_ENTERA));
     if (s_cal_rep.cortes || s_cal_rep.vacios)
-        return mal_g(d, n, "al sonar se cortó %lu veces (%lu sin sonido a tiempo)", (unsigned long)s_cal_rep.cortes,
+        return mal_g(d, n, TXT(AL_SONAR_SE_CORTO_VECES_SIN_2), (unsigned long)s_cal_rep.cortes,
                      (unsigned long)s_cal_rep.vacios);
     long fuga = (long)r0 - (long)ram_interna();
     al_ocultar_ver();
-    if (fuga > 1024) return mal_g(d, n, "tras escuchar faltan %ld B de RAM interna", fuga);
-    snprintf(d, n, "8 s: empieza en %lu ms, descifrada entera en %lu ms mientras suena (cada muestra bien); −10 s al "
-             "momento; sin cortes", (unsigned long)t_empieza, (unsigned long)t_entera);
+    if (fuga > 1024) return mal_g(d, n, TXT(TRAS_ESCUCHAR_FALTAN_B_DE_RAM), fuga);
+    snprintf(d, n, TXT(N_8_S_EMPIEZA_EN_MS_DESCIFRADA), (unsigned long)t_empieza, (unsigned long)t_entera);
     return true;
 }
 
 // --- 2d. La copia descifrada se pone a cero al salir, al bloquear y al borrar --------------------------------------
 static bool gp_copia_cero(char *d, size_t n)
 {
-    if (!buscar(s_pr_id)) return mal_g(d, n, "falta la grabación de la primera prueba");
+    if (!buscar(s_pr_id)) return mal_g(d, n, TXT(FALTA_LA_GRABACION_DE_LA_PRIMERA));
     size_t libre0 = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     s_cp_mirar = true;   // al soltarla se cuentan, byte a byte, los ceros
     // a) Salir de la pantalla mientras suena.
     s_v_id = s_pr_id;
     al_mostrar_ver();
     play_cb(nullptr);
-    if (!s_rep_sonando || !s_cp.id) return mal_g(d, n, "no suena con la copia: %s", lv_label_get_text(s_v_aviso));
+    if (!s_rep_sonando || !s_cp.id) return mal_g(d, n, TXT(NO_SUENA_CON_LA_COPIA), lv_label_get_text(s_v_aviso));
     uint32_t tam = s_cp.tam;
     pasos_durante(300);
     s_cp_ceros = 0;
     al_ocultar_ver();
-    if (!pasos_hasta([] { return !ui_grab_ocupada(); }, 5000)) return mal_g(d, n, "al salir, la copia no se suelta");
+    if (!pasos_hasta([] { return !ui_grab_ocupada(); }, 5000)) return mal_g(d, n, TXT(AL_SALIR_LA_COPIA_NO_SE_SUELTA));
     if (s_cp_ceros != tam)
-        return mal_g(d, n, "al salir, la copia no queda a cero (%lu de %lu bytes)", (unsigned long)s_cp_ceros,
+        return mal_g(d, n, TXT(AL_SALIR_LA_COPIA_NO_QUEDA_A), (unsigned long)s_cp_ceros,
                      (unsigned long)tam);
     // b) Bloquear con la copia en pausa.
     al_mostrar_ver();
     play_cb(nullptr);
     pasos_durante(300);
     play_cb(nullptr);   // pausa: la copia se queda
-    if (s_rep_sonando || !s_cp.id) return mal_g(d, n, "en la pausa no se queda la copia");
+    if (s_rep_sonando || !s_cp.id) return mal_g(d, n, TXT(EN_LA_PAUSA_NO_SE_QUEDA_LA_COPIA));
     s_cp_ceros = 0;
     uint32_t t0 = millis();
     bool listo = false;
     while (!(listo = ui_grab_listo_para_bloquear()) && millis() - t0 < 5000) paso_prueba();
-    if (!listo || s_cp.id) return mal_g(d, n, "al bloquear, la copia no se suelta");
+    if (!listo || s_cp.id) return mal_g(d, n, TXT(AL_BLOQUEAR_LA_COPIA_NO_SE));
     if (s_cp_ceros != tam)
-        return mal_g(d, n, "al bloquear, la copia no queda a cero (%lu de %lu bytes)", (unsigned long)s_cp_ceros,
+        return mal_g(d, n, TXT(AL_BLOQUEAR_LA_COPIA_NO_QUEDA_A), (unsigned long)s_cp_ceros,
                      (unsigned long)tam);
     // c) Borrar la grabación que está sonando.
     uint32_t id2 = 0;
@@ -2219,22 +2215,21 @@ static bool gp_copia_cero(char *d, size_t n)
     s_v_id = id2;
     al_mostrar_ver();
     play_cb(nullptr);
-    if (!s_rep_sonando || !s_cp.id) return mal_g(d, n, "la segunda no suena con la copia");
+    if (!s_rep_sonando || !s_cp.id) return mal_g(d, n, TXT(LA_SEGUNDA_NO_SUENA_CON_LA_COPIA));
     uint32_t tam2 = s_cp.tam;
     s_cp_ceros = 0;
     borrar_empezar(id2);
     if (!pasos_hasta([] { return !s_br_ticket && !s_br_guardando && !s_br_pendiente && !s_cp.id; }, 30000))
-        return mal_g(d, n, "el borrado no termina");
+        return mal_g(d, n, TXT(EL_BORRADO_NO_TERMINA));
     if (s_cp_ceros != tam2)
-        return mal_g(d, n, "al borrarla, la copia no queda a cero (%lu de %lu bytes)", (unsigned long)s_cp_ceros,
+        return mal_g(d, n, TXT(AL_BORRARLA_LA_COPIA_NO_QUEDA_A), (unsigned long)s_cp_ceros,
                      (unsigned long)tam2);
-    if (buscar(id2)) return mal_g(d, n, "la grabación borrada sigue en la lista");
+    if (buscar(id2)) return mal_g(d, n, TXT(LA_GRABACION_BORRADA_SIGUE_EN_LA));
     s_cp_mirar = false;
     size_t libre1 = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     if (libre1 + 65536u < libre0)
-        return mal_g(d, n, "faltan %ld B de PSRAM tras soltar las copias", (long)libre0 - (long)libre1);
-    snprintf(d, n, "a cero (comprobado byte a byte: %lu bytes) y soltada al salir, al bloquear y al borrar la que "
-             "suena", (unsigned long)tam);
+        return mal_g(d, n, TXT(FALTAN_B_DE_PSRAM_TRAS_SOLTAR), (long)libre0 - (long)libre1);
+    snprintf(d, n, TXT(A_CERO_COMPROBADO_BYTE_A_BYTE), (unsigned long)tam);
     return true;
 }
 
@@ -2242,9 +2237,9 @@ static bool gp_copia_cero(char *d, size_t n)
 static bool gp_wav(char *d, size_t n)
 {
     GrabacionBd *g = buscar(s_pr_id);
-    if (!g) return mal_g(d, n, "falta la grabación de la prueba anterior");
+    if (!g) return mal_g(d, n, TXT(FALTA_LA_GRABACION_DE_LA_PRUEBA));
     if (!comprobar_wav(s_pr_id, d, n)) return false;
-    snprintf(d, n, ".wav de %lu bytes (16 kHz, mono): cabecera bien y cada muestra igual, descifrado por trozos",
+    snprintf(d, n, TXT(WAV_DE_BYTES_16_KHZ_MONO),
              (unsigned long)(g->bytes + GRAB_WAV_CAB));
     return true;
 }
@@ -2256,21 +2251,21 @@ static bool gp_tecla(char *d, size_t n)
     size_t n0 = bd->grabaciones.size();
     entrada_simular_micro();   // fuera de la pantalla de la Grabadora: nada
     pasos_durante(100);
-    if (s_fase != G_PARADA) return mal_g(d, n, "fuera de la Grabadora, la tecla del micrófono se pone a grabar");
+    if (s_fase != G_PARADA) return mal_g(d, n, TXT(FUERA_DE_LA_GRABADORA_LA_TECLA));
     s_micro_prueba = true;   // como si se viera la pantalla de la Grabadora
     entrada_simular_micro();
     if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000))
-        return mal_g(d, n, "la tecla no empieza a grabar: %s", lv_label_get_text(s_g_aviso));
+        return mal_g(d, n, TXT(LA_TECLA_NO_EMPIEZA_A_GRABAR), lv_label_get_text(s_g_aviso));
     pasos_durante(700);
     entrada_simular_micro();
-    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, "la tecla no para la grabación");
+    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, TXT(LA_TECLA_NO_PARA_LA_GRABACION));
     s_micro_prueba = false;
-    if (bd->grabaciones.size() != n0 + 1) return mal_g(d, n, "no aparece la grabación nueva en la lista");
+    if (bd->grabaciones.size() != n0 + 1) return mal_g(d, n, TXT(NO_APARECE_LA_GRABACION_NUEVA_EN));
     GrabacionBd &g = bd->grabaciones.back();
-    if (g.estado != GRAB_LISTA || g.bytes < 16000) return mal_g(d, n, "la grabación no se guardó bien");
+    if (g.estado != GRAB_LISTA || g.bytes < 16000) return mal_g(d, n, TXT(LA_GRABACION_NO_SE_GUARDO_BIEN));
     char t[16];
     grab_tiempo(grab_ms(g.bytes), t, sizeof(t));
-    snprintf(d, n, "empieza y para con la tecla (%s); fuera de su pantalla no hace nada", t);
+    snprintf(d, n, TXT(EMPIEZA_Y_PARA_CON_LA_TECLA), t);
     return true;
 }
 
@@ -2281,84 +2276,84 @@ static bool gp_espacio(char *d, size_t n)
     size_t n0 = bd->grabaciones.size();
     // a) Casi llena (caben 5 s): no empieza y lo dice.
     s_libres_prueba = GRAB_MARGEN_SD + 5ull * 32064u;
-    if (grab_empezar(true)) return mal_g(d, n, "con la microSD casi llena se pone a grabar");
-    if (!strstr(lv_label_get_text(s_g_aviso), "muy poco espacio"))
-        return mal_g(d, n, "con la microSD casi llena no avisa (dice «%s»)", lv_label_get_text(s_g_aviso));
-    if (bd->grabaciones.size() != n0) return mal_g(d, n, "con la microSD casi llena apunta una grabación");
+    if (grab_empezar(true)) return mal_g(d, n, TXT(CON_LA_MICROSD_CASI_LLENA_SE));
+    if (!strstr(lv_label_get_text(s_g_aviso), TXT(MUY_POCO_ESPACIO)))
+        return mal_g(d, n, TXT(CON_LA_MICROSD_CASI_LLENA_NO), lv_label_get_text(s_g_aviso));
+    if (bd->grabaciones.size() != n0) return mal_g(d, n, TXT(CON_LA_MICROSD_CASI_LLENA_APUNTA));
     // b) Mucho sitio: hasta 2 minutos, sin aviso.
     s_libres_prueba = 1024ull * 1024u * 1024u;
-    if (!grab_empezar(true)) return mal_g(d, n, "con 1 GB libre no empieza: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(CON_1_GB_LIBRE_NO_EMPIEZA), lv_label_get_text(s_g_aviso));
     uint32_t lim = s_esc.limite;
     bool callado = lv_obj_has_flag(s_g_aviso, LV_OBJ_FLAG_HIDDEN);
     grab_parar("");   // (antes de que empiece a escribir: también se guarda)
-    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, "no termina de guardar");
-    if (lim != GRAB_MAX_BYTES) return mal_g(d, n, "con 1 GB libre el límite es %lu bytes, no 2 min", (unsigned long)lim);
-    if (!callado) return mal_g(d, n, "con 1 GB libre avisa de poco espacio");
+    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, TXT(NO_TERMINA_DE_GUARDAR));
+    if (lim != GRAB_MAX_BYTES) return mal_g(d, n, TXT(CON_1_GB_LIBRE_EL_LIMITE_ES), (unsigned long)lim);
+    if (!callado) return mal_g(d, n, TXT(CON_1_GB_LIBRE_AVISA_DE_POCO));
     // c) Caben 40 s: avisa y graba solo eso.
     s_libres_prueba = GRAB_MARGEN_SD + 40ull * 32064u;
-    if (!grab_empezar(true)) return mal_g(d, n, "con 40 s libres no empieza: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(CON_40_S_LIBRES_NO_EMPIEZA), lv_label_get_text(s_g_aviso));
     lim = s_esc.limite;
-    bool avisa = strstr(lv_label_get_text(s_g_aviso), "solo caben 0:40") != nullptr;
+    bool avisa = strstr(lv_label_get_text(s_g_aviso), TXT(SOLO_CABEN_0_40)) != nullptr;
     grab_parar("");
-    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, "no termina de guardar");
+    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, TXT(NO_TERMINA_DE_GUARDAR));
     s_libres_prueba = 0;
-    if (lim != 40u * GRAB_BYTES_S) return mal_g(d, n, "con 40 s libres el límite es %lu bytes", (unsigned long)lim);
-    if (!avisa) return mal_g(d, n, "con 40 s libres no avisa («%s»)", lv_label_get_text(s_g_aviso));
+    if (lim != 40u * GRAB_BYTES_S) return mal_g(d, n, TXT(CON_40_S_LIBRES_EL_LIMITE_ES), (unsigned long)lim);
+    if (!avisa) return mal_g(d, n, TXT(CON_40_S_LIBRES_NO_AVISA), lv_label_get_text(s_g_aviso));
     // d) Al llegar al límite se para sola y guarda justo hasta ahí.
     s_limite_prueba = 40000;   // 1,25 s
-    if (!grab_empezar(true)) return mal_g(d, n, "no empieza: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(NO_EMPIEZA), lv_label_get_text(s_g_aviso));
     uint32_t rid = s_rec_id;
-    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, "no se para sola al llegar al límite");
+    if (!pasos_hasta([] { return s_fase == G_PARADA; }, 20000)) return mal_g(d, n, TXT(NO_SE_PARA_SOLA_AL_LLEGAR_AL));
     s_limite_prueba = 0;
     GrabacionBd *g = buscar(rid);
-    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, "al llegar al límite no se guarda");
-    if (g->bytes != 40000) return mal_g(d, n, "al llegar al límite guarda %lu bytes en vez de 40000", (unsigned long)g->bytes);
+    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, TXT(AL_LLEGAR_AL_LIMITE_NO_SE_GUARDA));
+    if (g->bytes != 40000) return mal_g(d, n, TXT(AL_LLEGAR_AL_LIMITE_GUARDA_BYTES), (unsigned long)g->bytes);
     if (!comprobar_wav(rid, d, n)) return false;
-    snprintf(d, n, "casi llena: avisa y no graba; con 40 s: avisa y para ahí; el límite corta justo y guarda");
+    snprintf(d, n, TXT(CASI_LLENA_AVISA_Y_NO_GRABA_CON));
     return true;
 }
 
 // --- 6. Bloquear mientras graba ------------------------------------------------------------------------------------
 static bool gp_bloquear(char *d, size_t n)
 {
-    if (!grab_empezar(true)) return mal_g(d, n, "no empieza: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(NO_EMPIEZA), lv_label_get_text(s_g_aviso));
     uint32_t rid = s_rec_id;
-    if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000)) return mal_g(d, n, "no llega a grabar");
+    if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000)) return mal_g(d, n, TXT(NO_LLEGA_A_GRABAR));
     pasos_durante(800);
     // Lo que hace el bloqueo (a mano o por tiempo) antes de borrar la DEK: esperar a que esté lista.
     uint32_t t0 = millis();
     bool listo = false;
     while (!(listo = ui_grab_listo_para_bloquear()) && millis() - t0 < 20000) paso_prueba();
-    if (!listo) return mal_g(d, n, "el bloqueo se queda esperando a la Grabadora");
+    if (!listo) return mal_g(d, n, TXT(EL_BLOQUEO_SE_QUEDA_ESPERANDO_A));
     GrabacionBd *g = buscar(rid);
-    if (!g || g->estado != GRAB_LISTA || g->bytes < 16000) return mal_g(d, n, "al bloquear no se guarda lo grabado");
+    if (!g || g->estado != GRAB_LISTA || g->bytes < 16000) return mal_g(d, n, TXT(AL_BLOQUEAR_NO_SE_GUARDA_LO));
     if (!ui_bd_prueba_recargar(d, n)) return false;   // ¿y en la tarjeta?
     g = buscar(rid);
-    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, "tras releer la base de datos no está como guardada");
+    if (!g || g->estado != GRAB_LISTA) return mal_g(d, n, TXT(TRAS_RELEER_LA_BASE_DE_DATOS_NO));
     if (!comprobar_wav(rid, d, n)) return false;
     char t[16];
     grab_tiempo(grab_ms(g->bytes), t, sizeof(t));
-    snprintf(d, n, "al bloquear se para y se guarda lo grabado (%s)", t);
+    snprintf(d, n, TXT(AL_BLOQUEAR_SE_PARA_Y_SE_GUARDA), t);
     return true;
 }
 
 // --- 7. Corte de luz mientras graba --------------------------------------------------------------------------------
 static bool gp_corte(char *d, size_t n)
 {
-    if (!grab_empezar(true)) return mal_g(d, n, "no empieza: %s", lv_label_get_text(s_g_aviso));
+    if (!grab_empezar(true)) return mal_g(d, n, TXT(NO_EMPIEZA), lv_label_get_text(s_g_aviso));
     uint32_t rid = s_rec_id;
     char ruta[SS_RUTA_MAX];
     snprintf(ruta, sizeof(ruta), "%s", s_esc.ruta);
-    if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000)) return mal_g(d, n, "no llega a grabar");
+    if (!pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000)) return mal_g(d, n, TXT(NO_LLEGA_A_GRABAR));
     if (!pasos_hasta([] { return s_esc.escritos >= 6u * FLUJO_BLOQUE; }, 15000))
-        return mal_g(d, n, "no escribe en la microSD");
+        return mal_g(d, n, TXT(NO_ESCRIBE_EN_LA_MICROSD));
     // Se va la luz: no llega nada más a la tarjeta (ni el último bloque) y la lista sigue diciendo «grabando».
     // (Sin dar pasos mientras: la pantalla no debe enterarse, como si se hubiera apagado.)
     s_esc.cortar = true;
     mic_parar();
     uint32_t t0 = millis();
     while (!cripto_terminado(s_ticket_esc) && millis() - t0 < 10000) vTaskDelay(pdMS_TO_TICKS(5));
-    if (!cripto_terminado(s_ticket_esc)) return mal_g(d, n, "el escritor no para");
+    if (!cripto_terminado(s_ticket_esc)) return mal_g(d, n, TXT(EL_ESCRITOR_NO_PARA));
     uint32_t escritos = s_esc.escritos;
     soltar_escritor();
     s_fase = G_PARADA;
@@ -2368,17 +2363,17 @@ static bool gp_corte(char *d, size_t n)
     // Y un bloque a medio escribir al final, como si se cortara en mitad de una escritura.
     const size_t N_MEDIO = 3000;
     uint8_t *medio = (uint8_t *)mem_datos(N_MEDIO);   // PSRAM (antes, 3 KB fijos en la RAM interna)
-    if (!medio) return mal_g(d, n, "sin memoria");
+    if (!medio) return mal_g(d, n, TXT(SIN_MEMORIA));
     for (size_t i = 0; i < N_MEDIO; i++) medio[i] = (uint8_t)(i * 37u + 11u);
     SsArchivo *a = ss_abrir(ruta, SS_MODIFICAR);
     bool ok = a && ss_escribir_en(a, ss_tam_abierto(a), medio, N_MEDIO);
     ss_cerrar(a);
     free(medio);
-    if (!ok) return mal_g(d, n, "no se pudo preparar el corte en la tarjeta");
+    if (!ok) return mal_g(d, n, TXT(NO_SE_PUDO_PREPARAR_EL_CORTE_EN));
     // Al volver: se lee otra vez la base de datos de la tarjeta.
     if (!ui_bd_prueba_recargar(d, n)) return false;
     GrabacionBd *g = buscar(rid);
-    if (!g || g->estado != GRAB_GRABANDO) return mal_g(d, n, "tras el corte no está como «grabando» en la lista");
+    if (!g || g->estado != GRAB_GRABANDO) return mal_g(d, n, TXT(TRAS_EL_CORTE_NO_ESTA_COMO));
     s_rc_prueba = true;
     s_rc_t = 0;
     s_t_rc_mira = 0;
@@ -2390,18 +2385,18 @@ static bool gp_corte(char *d, size_t n)
     }
     s_rc_prueba = false;
     g = buscar(rid);
-    if (!g) return mal_g(d, n, "la grabación cortada se borró en vez de recuperarse");
-    if (g->estado != GRAB_LISTA) return mal_g(d, n, "la grabación cortada no se recupera");
-    if (!g->recuperada) return mal_g(d, n, "no queda marcada como «recuperada»");
+    if (!g) return mal_g(d, n, TXT(LA_GRABACION_CORTADA_SE_BORRO_EN));
+    if (g->estado != GRAB_LISTA) return mal_g(d, n, TXT(LA_GRABACION_CORTADA_NO_SE));
+    if (!g->recuperada) return mal_g(d, n, TXT(NO_QUEDA_MARCADA_COMO_RECUPERADA));
     if (g->bytes != escritos)
-        return mal_g(d, n, "recupera %lu bytes y había %lu enteros", (unsigned long)g->bytes, (unsigned long)escritos);
+        return mal_g(d, n, TXT(RECUPERA_BYTES_Y_HABIA_ENTEROS), (unsigned long)g->bytes, (unsigned long)escritos);
     if (!comprobar_wav(rid, d, n)) return false;
     if (!ui_bd_prueba_recargar(d, n)) return false;
     g = buscar(rid);
-    if (!g || g->estado != GRAB_LISTA || !g->recuperada) return mal_g(d, n, "lo recuperado no se guardó en la lista");
+    if (!g || g->estado != GRAB_LISTA || !g->recuperada) return mal_g(d, n, TXT(LO_RECUPERADO_NO_SE_GUARDO_EN_LA));
     char t[16];
     grab_tiempo(grab_ms(g->bytes), t, sizeof(t));
-    snprintf(d, n, "se cerró con lo grabado (%s, %lu bloques enteros); el trozo a medias, fuera", t,
+    snprintf(d, n, TXT(SE_CERRO_CON_LO_GRABADO_BLOQUES), t,
              (unsigned long)(g->bytes / FLUJO_BLOQUE));
     return true;
 }
@@ -2418,42 +2413,42 @@ static bool gp_renombrar_borrar(char *d, size_t n)
 {
     uint32_t id = s_pr_id;
     GrabacionBd *g = buscar(id);
-    if (!g) return mal_g(d, n, "falta la grabación de la primera prueba");
+    if (!g) return mal_g(d, n, TXT(FALTA_LA_GRABACION_DE_LA_PRIMERA));
     s_v_id = id;
     al_mostrar_ver();
-    static const char NUEVO[] = "Reunión del año: ñandú, ¿sí?";
+    static const char NUEVO[] = NO_T("Reunión del año: ñandú, ¿sí?");
     poner_en_campo(s_v_campo, NUEVO);
-    if (!nombre_cambiado()) return mal_g(d, n, "no nota que el nombre ha cambiado");
+    if (!nombre_cambiado()) return mal_g(d, n, TXT(NO_NOTA_QUE_EL_NOMBRE_HA));
     // Salir con el nombre cambiado: «¿Guardar o descartar cambios?»; «Descartar» deja el de antes.
-    if (ver_puede_salir(P_UT_GRAB) || !s_dlg_abierto) return mal_g(d, n, "sale sin preguntar «¿Guardar o descartar?»");
+    if (ver_puede_salir(P_UT_GRAB) || !s_dlg_abierto) return mal_g(d, n, TXT(SALE_SIN_PREGUNTAR_GUARDAR_O));
     dlg_elegir(1);
     g = buscar(id);
     if (!g || strcmp(lv_textarea_get_text(s_v_campo), g->nombre.c()) != 0)
-        return mal_g(d, n, "«Descartar» no deja el nombre de antes");
+        return mal_g(d, n, TXT(DESCARTAR_NO_DEJA_EL_NOMBRE_DE));
     // «Guardar» en la misma pregunta.
     poner_en_campo(s_v_campo, NUEVO);
-    if (ver_puede_salir(P_UT_GRAB) || !s_dlg_abierto) return mal_g(d, n, "la segunda vez sale sin preguntar");
+    if (ver_puede_salir(P_UT_GRAB) || !s_dlg_abierto) return mal_g(d, n, TXT(LA_SEGUNDA_VEZ_SALE_SIN));
     dlg_elegir(0);
-    if (!pasos_hasta([] { return !s_renombrando; }, 10000)) return mal_g(d, n, "el nombre no termina de guardarse");
+    if (!pasos_hasta([] { return !s_renombrando; }, 10000)) return mal_g(d, n, TXT(EL_NOMBRE_NO_TERMINA_DE));
     g = buscar(id);
-    if (!g || strcmp(g->nombre.c(), NUEVO) != 0) return mal_g(d, n, "«Guardar» no cambia el nombre");
+    if (!g || strcmp(g->nombre.c(), NUEVO) != 0) return mal_g(d, n, TXT(GUARDAR_NO_CAMBIA_EL_NOMBRE));
     if (!ui_bd_prueba_recargar(d, n)) return false;
     g = buscar(id);
-    if (!g || strcmp(g->nombre.c(), NUEVO) != 0) return mal_g(d, n, "el nombre nuevo no llegó a la tarjeta");
+    if (!g || strcmp(g->nombre.c(), NUEVO) != 0) return mal_g(d, n, TXT(EL_NOMBRE_NUEVO_NO_LLEGO_A_LA));
     // Borrar (borrado seguro), con su pregunta.
     char ruta[SS_RUTA_MAX];
     ui_grab_ruta(g->fid, ruta, sizeof(ruta));
     s_v_id = id;
     borrar_cb(nullptr);
-    if (!s_dlg_abierto || !strstr(lv_label_get_text(s_dlg_txt), "ceros")) return mal_g(d, n, "«Borrar» no pregunta antes");
+    if (!s_dlg_abierto || !strstr(lv_label_get_text(s_dlg_txt), "ceros")) return mal_g(d, n, TXT(BORRAR_NO_PREGUNTA_ANTES));
     dlg_elegir(0);
-    if (!pasos_hasta([] { return !s_br_ticket && !s_br_guardando; }, 60000)) return mal_g(d, n, "el borrado no termina");
-    if (ss_existe(ruta)) return mal_g(d, n, "el archivo sigue en la microSD");
-    if (buscar(id)) return mal_g(d, n, "sigue en la lista");
+    if (!pasos_hasta([] { return !s_br_ticket && !s_br_guardando; }, 60000)) return mal_g(d, n, TXT(EL_BORRADO_NO_TERMINA));
+    if (ss_existe(ruta)) return mal_g(d, n, TXT(EL_ARCHIVO_SIGUE_EN_LA_MICROSD));
+    if (buscar(id)) return mal_g(d, n, TXT(SIGUE_EN_LA_LISTA));
     if (!ui_bd_prueba_recargar(d, n)) return false;
-    if (buscar(id)) return mal_g(d, n, "tras releer la base de datos vuelve a salir");
+    if (buscar(id)) return mal_g(d, n, TXT(TRAS_RELEER_LA_BASE_DE_DATOS));
     s_pr_id = 0;
-    snprintf(d, n, "nombre con ñ y tildes guardado; pregunta al salir; borrada (con ceros) del índice y de la tarjeta");
+    snprintf(d, n, TXT(NOMBRE_CON_N_Y_TILDES_GUARDADO));
     return true;
 }
 
@@ -2467,15 +2462,15 @@ static bool gp_destruir(char *d, size_t n)
     const GrabacionBd *g = nullptr;
     for (const GrabacionBd &x : bd->grabaciones)
         if (x.estado == GRAB_LISTA) g = &x;
-    if (!g) return mal_g(d, n, "no queda ninguna grabación de prueba");
+    if (!g) return mal_g(d, n, TXT(NO_QUEDA_NINGUNA_GRABACION_DE));
     char ruta[SS_RUTA_MAX];
     ui_grab_ruta(g->fid, ruta, sizeof(ruta));
     size_t lc = strlen(ui_bd_carpeta());
     if (strncmp(ruta, ui_bd_carpeta(), lc) != 0 || ruta[lc] != '/')
-        return mal_g(d, n, "la grabación no está dentro de la carpeta de la bóveda");
+        return mal_g(d, n, TXT(LA_GRABACION_NO_ESTA_DENTRO_DE));
     size_t nl = 0;
     uint8_t *datos = ss_leer(ruta, &nl, 1024u * 1024u);
-    if (!datos) return mal_g(d, n, "no se puede leer la grabación");
+    if (!datos) return mal_g(d, n, TXT(NO_SE_PUEDE_LEER_LA_GRABACION));
     static const char DIR[] = DIR_PRUEBA_BOVEDA "/grab_destruir";
     static const char COPIA[] = DIR_PRUEBA_BOVEDA "/grab_destruir/grabaciones/0123456789abcdef.bvg";
     static const char APARTADA[] = DIR_PRUEBA_BOVEDA "/grab_destruir/borrando/grabaciones/0123456789abcdef.bvg";
@@ -2485,23 +2480,23 @@ static bool gp_destruir(char *d, size_t n)
         SsArchivo *a = ss_crear_carpeta(DIR_PRUEBA_BOVEDA "/grab_destruir/grabaciones") ? ss_abrir(COPIA, SS_CREAR) : nullptr;
         bool escrito = a && ss_escribir(a, datos, nl);
         if (!ss_cerrar(a) || !escrito) {
-            ok = mal_g(d, n, "no se pudo preparar la copia de prueba");
+            ok = mal_g(d, n, TXT(NO_SE_PUDO_PREPARAR_LA_COPIA_DE));
             break;
         }
         if (vez == 0) {   // autodestrucción: la carpeta entera
             if (!ss_borrar_arbol(DIR) || ss_existe(COPIA) || ss_existe(DIR))
-                ok = mal_g(d, n, "al borrar la carpeta de la bóveda queda la grabación");
+                ok = mal_g(d, n, TXT(AL_BORRAR_LA_CARPETA_DE_LA));
         } else {          // coacción: se aparta al momento y se borra después
             if (!ss_apartar(DIR, "borrando") || ss_existe(COPIA) || !ss_existe(APARTADA))
-                ok = mal_g(d, n, "al apartar la carpeta de la bóveda, la grabación no se va con ella");
+                ok = mal_g(d, n, TXT(AL_APARTAR_LA_CARPETA_DE_LA));
             else if (!ss_borrar_arbol(DIR_PRUEBA_BOVEDA "/grab_destruir/borrando") || ss_existe(APARTADA))
-                ok = mal_g(d, n, "al borrar lo apartado queda la grabación");
+                ok = mal_g(d, n, TXT(AL_BORRAR_LO_APARTADO_QUEDA_LA));
         }
     }
     free(datos);
     ss_borrar_arbol(DIR);
-    if (ok && ss_existe(DIR)) ok = mal_g(d, n, "no se pudo borrar la carpeta de prueba");
-    if (ok) snprintf(d, n, "están dentro de la carpeta de la bóveda: la autodestrucción y la coacción se las llevan");
+    if (ok && ss_existe(DIR)) ok = mal_g(d, n, TXT(NO_SE_PUDO_BORRAR_LA_CARPETA_DE));
+    if (ok) snprintf(d, n, TXT(ESTAN_DENTRO_DE_LA_CARPETA_DE_LA));
     return ok;
 }
 
@@ -2582,16 +2577,16 @@ static void hex_lista8(const uint8_t *v, size_t k, char *t, size_t nt)
 
 static bool gp_registros(char *d, size_t n)
 {
-    if (!mic_presente()) return mal_g(d, n, "el micrófono (ES7210) no responde por I2C");
+    if (!mic_presente()) return mal_g(d, n, TXT(EL_MICROFONO_ES7210_NO_RESPONDE_2));
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
-    if (!s_pr_buf) return mal_g(d, n, "no hay PSRAM para la prueba");
+    if (!s_pr_buf) return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     Es7210Lectura l[MIC_RUTA_N];
     const char *falla = nullptr;
     uint8_t r_falla = 0;
     for (uint8_t r = 0; r < MIC_RUTA_N && !falla; r++) {
         Anillo a;
         if (!anillo_preparar(&a, s_pr_buf, PR_ANILLO) || !mic_empezar_crudo(&a, GRAB_SENS_DEF, r)) {
-            falla = audio_error()[0] ? audio_error() : "no empieza";
+            falla = audio_error()[0] ? audio_error() : TXT(NO_EMPIEZA_2);
             r_falla = r;
             break;
         }
@@ -2602,7 +2597,7 @@ static bool gp_registros(char *d, size_t n)
     memset(s_pr_buf, 0, PR_ANILLO);   // (lo poco que entró era sonido de verdad: a cero)
     free(s_pr_buf);
     s_pr_buf = nullptr;
-    if (falla) return mal_g(d, n, "con la pareja %s el micrófono no empieza: %s", grab_ruta_texto(r_falla), falla);
+    if (falla) return mal_g(d, n, TXT(CON_LA_PAREJA_EL_MICROFONO_NO), grab_ruta_texto(r_falla), falla);
     char is[8], ic[8], ip[8];
     hex_lista(l[0].id_sin, 2, is, sizeof(is));
     hex_lista(l[0].id_con, 2, ic, sizeof(ic));
@@ -2612,12 +2607,11 @@ static bool gp_registros(char *d, size_t n)
         esc += l[r].escrituras;
         sin_ack += l[r].sin_ack;
     }
-    if (sin_ack) return mal_g(d, n, "el chip no confirmó %u de %u escrituras (id %s, con reloj %s, con STOP %s)", sin_ack, esc, is, ic, ip);
+    if (sin_ack) return mal_g(d, n, TXT(EL_CHIP_NO_CONFIRMO_DE), sin_ack, esc, is, ic, ip);
     char ge[16];
     hex_lista8(l[0].ganancia_esc, 4, ge, sizeof(ge));
     if (l[0].forma == 0) {
-        snprintf(d, n, "no se lee (id %s, con reloj %s, con STOP %s): se escribe entero; %u escrituras con ACK; ganancia %s, "
-                 "0x12 %02X", is, ic, ip, esc, ge, (unsigned)l[0].reg12);
+        snprintf(d, n, TXT(NO_SE_LEE_ID_CON_RELOJ_CON_STOP), is, ic, ip, esc, ge, (unsigned)l[0].reg12);
         return true;
     }
     // Se puede leer: con cada pareja (de la forma que funcione), la ganancia leída tiene que ser la escrita.
@@ -2631,13 +2625,13 @@ static bool gp_registros(char *d, size_t n)
                 char gl[16], gw[16];
                 hex_lista(l[r].ganancia, 4, gl, sizeof(gl));
                 hex_lista8(l[r].ganancia_esc, 4, gw, sizeof(gw));
-                return mal_g(d, n, "pareja %s: ganancia leída %s, escrita %s (id %s, con reloj %s, con STOP %s)",
+                return mal_g(d, n, TXT(PAREJA_GANANCIA_LEIDA_ESCRITA_ID),
                              grab_ruta_texto(r), gl, gw, is, ic, ip);
             }
         if (l[r].reg12_leido != l[r].reg12) se_queda = false;
     }
-    snprintf(d, n, "se lee %s (id %s/%s/%s); ganancia %s bien en %u parejas; 0x12 %s; %u escrituras con ACK",
-             l[0].forma == 1 ? "con reloj" : "con STOP", is, ic, ip, ge, vistas, se_queda ? "bien" : "no se queda", esc);
+    snprintf(d, n, TXT(SE_LEE_ID_GANANCIA_BIEN_EN),
+             l[0].forma == 1 ? TXT(CON_RELOJ) : TXT(CON_STOP), is, ic, ip, ge, vistas, se_queda ? TXT(BIEN) : TXT(NO_SE_QUEDA), esc);
     return true;
 }
 
@@ -2672,21 +2666,20 @@ static bool nivel_medido(uint8_t sens, int *db)
 
 static bool gp_ganancia(char *d, size_t n)
 {
-    if (!mic_presente()) return mal_g(d, n, "el micrófono (ES7210) no responde por I2C");
+    if (!mic_presente()) return mal_g(d, n, TXT(EL_MICROFONO_ES7210_NO_RESPONDE_2));
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
-    if (!s_pr_buf) return mal_g(d, n, "no hay PSRAM para la prueba");
+    if (!s_pr_buf) return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     const uint8_t BAJA = 0, ALTA = GRAB_SENS_N - 1;
     int b1 = 0, a1 = 0, b2 = 0, a2 = 0;
     bool ok = nivel_medido(BAJA, &b1) && nivel_medido(ALTA, &a1) && nivel_medido(BAJA, &b2) && nivel_medido(ALTA, &a2);
     memset(s_pr_buf, 0, PR_ANILLO);   // era sonido de verdad: a cero (7.5)
     free(s_pr_buf);
     s_pr_buf = nullptr;
-    if (!ok) return mal_g(d, n, "el micrófono no empieza o no llega sonido: %s", audio_error());
+    if (!ok) return mal_g(d, n, TXT(EL_MICROFONO_NO_EMPIEZA_O_NO), audio_error());
     int dif = (a1 + a2 - b1 - b2) / 2, gb = gan_db(grab_ganancia(BAJA)), ga = gan_db(grab_ganancia(ALTA));
     if (dif < 6)
-        return mal_g(d, n, "con Alta llega solo %d dB más que con Baja (Baja %d/%d, Alta %d/%d dBFS; ganancias %d y %d dB): "
-                     "la ganancia no cambia", dif, b1, b2, a1, a2, gb, ga);
-    snprintf(d, n, "Baja %d/%d dBFS, Alta %d/%d dBFS: Alta llega %d dB más fuerte (ganancias %d y %d dB)", b1, b2, a1, a2,
+        return mal_g(d, n, TXT(CON_ALTA_LLEGA_SOLO_DB_MAS_QUE), dif, b1, b2, a1, a2, gb, ga);
+    snprintf(d, n, TXT(BAJA_DBFS_ALTA_DBFS_ALTA_LLEGA), b1, b2, a1, a2,
              dif, gb, ga);
     return true;
 }
@@ -2727,7 +2720,7 @@ static bool grabar_silencio(uint32_t ms, const uint16_t zum[ZUM_MAX], int16_t *m
 
 static bool gp_zumbido(char *d, size_t n)
 {
-    if (!mic_presente()) return mal_g(d, n, "el micrófono (ES7210) no responde por I2C");
+    if (!mic_presente()) return mal_g(d, n, TXT(EL_MICROFONO_ES7210_NO_RESPONDE_2));
     const size_t MAXM = (size_t)GRAB_HZ * ZUM_GRAB_MS / 1000u;   // 32 000 muestras (64 KB)
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
     int16_t *m = (int16_t *)mem_datos(MAXM * 2u);
@@ -2744,7 +2737,7 @@ static bool gp_zumbido(char *d, size_t n)
     };
     if (!s_pr_buf || !m || !trabajo || !esp) {
         soltar();
-        return mal_g(d, n, "no hay PSRAM para la prueba");
+        return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     }
     float *da = esp, *db2 = esp + ZUM_BINS, *dc = esp + 2u * ZUM_BINS;
     const uint16_t ninguno[ZUM_MAX] = {0, 0};
@@ -2756,7 +2749,7 @@ static bool gp_zumbido(char *d, size_t n)
     if (ok) nt = zum_buscar(da, db2, 3.0f, t, 3);   // (también los flojos: para decir cuál es el que más sobresale)
     if (!ok) {
         soltar();
-        return mal_g(d, n, "no se pudo grabar el silencio (%u muestras): %s", (unsigned)k, audio_error());
+        return mal_g(d, n, TXT(NO_SE_PUDO_GRABAR_EL_SILENCIO), (unsigned)k, audio_error());
     }
     uint16_t hz[ZUM_MAX] = {0, 0};
     size_t nq = 0;
@@ -2767,11 +2760,11 @@ static bool gp_zumbido(char *d, size_t n)
     if (!nq) {
         bool g = ajustes_set_zumbido(hz);   // (sin tonos: fuera los que hubiera guardados)
         soltar();
-        if (!g) return mal_g(d, n, "no se pudo guardar en la NVS");
+        if (!g) return mal_g(d, n, TXT(NO_SE_PUDO_GUARDAR_EN_LA_NVS));
         if (nt)
-            snprintf(d, n, "sin tonos fijos (el que más: %d Hz, +%d dB; hacen falta %d): no hace falta filtro",
+            snprintf(d, n, TXT(SIN_TONOS_FIJOS_EL_QUE_MAS_HZ_DB),
                      (int)lroundf(t[0].hz), (int)lroundf(t[0].db), (int)ZUM_UMBRAL_DB);
-        else snprintf(d, n, "sin tonos fijos: no hace falta filtro");
+        else snprintf(d, n, TXT(SIN_TONOS_FIJOS_NO_HACE_FALTA));
         return true;
     }
     // Con los filtros puestos: ¿ya no sobresalen?
@@ -2787,41 +2780,41 @@ static bool gp_zumbido(char *d, size_t n)
     char txt[ZUM_MAX][32];
     for (size_t i = 0; i < ZUM_MAX; i++) {
         txt[i][0] = 0;
-        if (i < nq) snprintf(txt[i], sizeof(txt[i]), "%u Hz +%d→+%d dB", (unsigned)hz[i], antes[i], despues[i]);
+        if (i < nq) snprintf(txt[i], sizeof(txt[i]), NO_T("%u Hz +%d→+%d dB"), (unsigned)hz[i], antes[i], despues[i]);
     }
     if (!ok) {
         soltar();
-        return mal_g(d, n, "%s%s%s: no se pudo grabar con el filtro: %s", txt[0], nq > 1 ? ", " : "", txt[1], audio_error());
+        return mal_g(d, n, TXT(NO_SE_PUDO_GRABAR_CON_EL_FILTRO), txt[0], nq > 1 ? ", " : "", txt[1], audio_error());
     }
     if (!quita) {   // no se guarda: un filtro que no lo quita no sirve
         soltar();
-        return mal_g(d, n, "tono fijo %s%s%s: el filtro no lo quita (no se guarda)", txt[0], nq > 1 ? ", " : "", txt[1]);
+        return mal_g(d, n, TXT(TONO_FIJO_EL_FILTRO_NO_LO_QUITA), txt[0], nq > 1 ? ", " : "", txt[1]);
     }
     bool g = ajustes_set_zumbido(hz);
     soltar();
-    if (!g) return mal_g(d, n, "no se pudo guardar en la NVS");
-    snprintf(d, n, "%s fijo%s: %s%s%s con el filtro; guardado: la Grabadora lo quita", nq > 1 ? "2 tonos" : "1 tono",
-             nq > 1 ? "s" : "", txt[0], nq > 1 ? ", " : "", txt[1]);
+    if (!g) return mal_g(d, n, TXT(NO_SE_PUDO_GUARDAR_EN_LA_NVS));
+    if (nq > 1) snprintf(d, n, TXT(N_2_TONOS_FIJOS_CON_EL_FILTRO), txt[0], txt[1]);
+    else snprintf(d, n, TXT(N_1_TONO_FIJO_CON_EL_FILTRO), txt[0]);
     return true;
 }
 
 static bool gp_micros(char *d, size_t n)
 {
-    if (!mic_presente()) return mal_g(d, n, "el micrófono (ES7210) no responde por I2C");
+    if (!mic_presente()) return mal_g(d, n, TXT(EL_MICROFONO_ES7210_NO_RESPONDE_2));
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
-    if (!s_pr_buf) return mal_g(d, n, "no hay PSRAM para la prueba");
+    if (!s_pr_buf) return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     Canal c[MIC_RUTA_N][2];
     bool ok[MIC_RUTA_N];
     const char *por_que[MIC_RUTA_N];   // (el de cada pareja: audio_error() solo guarda el último)
     for (uint8_t r = 0; r < MIC_RUTA_N; r++) {
         ok[r] = pareja_medida(r, &c[r][0], &c[r][1]);
-        por_que[r] = audio_error()[0] ? audio_error() : "llegó menos de 0,25 s de sonido";
+        por_que[r] = audio_error()[0] ? audio_error() : TXT(LLEGO_MENOS_DE_0_25_S_DE_SONIDO);
     }
     memset(s_pr_buf, 0, PR_ANILLO);   // era sonido de verdad: a cero (7.5)
     free(s_pr_buf);
     s_pr_buf = nullptr;
     for (uint8_t r = 0; r < MIC_RUTA_N; r++)
-        if (!ok[r]) return mal_g(d, n, "la pareja %s no empieza o no llega a tiempo: %s", grab_ruta_texto(r), por_que[r]);
+        if (!ok[r]) return mal_g(d, n, TXT(LA_PAREJA_NO_EMPIEZA_O_NO_LLEGA), grab_ruta_texto(r), por_que[r]);
     // Elige: la que estaba, si por ella llega algo; si no, la otra. (Sin hablar no se sabe cuál oye mejor.)
     bool vivo12 = c[0][0].vivo || c[0][1].vivo, vivo34 = c[1][0].vivo || c[1][1].vivo;
     uint8_t antes = ajustes_micro(), elegida = antes;
@@ -2831,14 +2824,14 @@ static bool gp_micros(char *d, size_t n)
     char t[MIC_RUTA_N][40];
     for (uint8_t r = 0; r < MIC_RUTA_N; r++) {
         const Canal &x = c[r][0], &y = c[r][1];
-        if (!x.vivo && !y.vivo) snprintf(t[r], sizeof(t[r]), "%s: mudos", grab_ruta_texto(r));
+        if (!x.vivo && !y.vivo) snprintf(t[r], sizeof(t[r]), TXT(MUDOS), grab_ruta_texto(r));
         else if (x.saltos + y.saltos)
-            snprintf(t[r], sizeof(t[r]), "%s: %d/%d dB, %lu saltos", grab_ruta_texto(r), x.vivo ? x.db : -96,
+            snprintf(t[r], sizeof(t[r]), TXT(DB_SALTOS), grab_ruta_texto(r), x.vivo ? x.db : -96,
                      y.vivo ? y.db : -96, (unsigned long)(x.saltos + y.saltos));
-        else snprintf(t[r], sizeof(t[r]), "%s: %d/%d dB", grab_ruta_texto(r), x.vivo ? x.db : -96, y.vivo ? y.db : -96);
+        else snprintf(t[r], sizeof(t[r]), NO_T("%s: %d/%d dB"), grab_ruta_texto(r), x.vivo ? x.db : -96, y.vivo ? y.db : -96);
     }
-    if (!vivo12 && !vivo34) return mal_g(d, n, "no llega nada por ninguna pareja (%s; %s)", t[0], t[1]);
-    snprintf(d, n, "%s; %s; %s. Se usa la %s", t[0], t[1], t[2], grab_ruta_texto(elegida));
+    if (!vivo12 && !vivo34) return mal_g(d, n, TXT(NO_LLEGA_NADA_POR_NINGUNA_PAREJA), t[0], t[1]);
+    snprintf(d, n, TXT(SE_USA_LA), t[0], t[1], t[2], grab_ruta_texto(elegida));
     return true;
 }
 
@@ -2916,9 +2909,9 @@ static bool mic_medido(uint32_t ms, bool carga, uint32_t *bps, size_t *antes, si
 
 static bool gp_microfono(char *d, size_t n)
 {
-    if (!mic_presente()) return mal_g(d, n, "el micrófono (ES7210) no responde por I2C");
+    if (!mic_presente()) return mal_g(d, n, TXT(EL_MICROFONO_ES7210_NO_RESPONDE_2));
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
-    if (!s_pr_buf) return mal_g(d, n, "no hay PSRAM para la prueba");
+    if (!s_pr_buf) return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     uint32_t v1 = 0, v2 = 0;
     size_t a1, u1, d1, a2, u2, d2;
     uint16_t p1 = 0, p2 = 0;
@@ -2929,24 +2922,23 @@ static bool gp_microfono(char *d, size_t n)
     bool ok2 = ok1 && mic_medido(1000, false, &v2, &a2, &u2, &d2, &p2, &c2, &sd2);
     free(s_pr_buf);
     s_pr_buf = nullptr;
-    if (!ok1) return mal_g(d, n, "el micrófono no empieza o no para: %s", audio_error());
-    if (!ok2) return mal_g(d, n, "la segunda vez el micrófono falla: %s", audio_error());
-    if (!sd1) return mal_g(d, n, "no se pudo escribir en la microSD a la vez (la carga de la prueba)");
-    if (c1.cortes) return mal_g(d, n, "con la pantalla y la microSD trabajando se perdieron %lu trozos de sonido",
+    if (!ok1) return mal_g(d, n, TXT(EL_MICROFONO_NO_EMPIEZA_O_NO_2), audio_error());
+    if (!ok2) return mal_g(d, n, TXT(LA_SEGUNDA_VEZ_EL_MICROFONO), audio_error());
+    if (!sd1) return mal_g(d, n, TXT(NO_SE_PUDO_ESCRIBIR_EN_LA));
+    if (c1.cortes) return mal_g(d, n, TXT(CON_LA_PANTALLA_Y_LA_MICROSD),
                                 (unsigned long)c1.cortes);
-    if (c2.cortes) return mal_g(d, n, "se perdieron %lu trozos de sonido", (unsigned long)c2.cortes);
+    if (c2.cortes) return mal_g(d, n, TXT(SE_PERDIERON_TROZOS_DE_SONIDO), (unsigned long)c2.cortes);
     if (v1 < GRAB_BYTES_S * 98u / 100u || v1 > GRAB_BYTES_S * 102u / 100u)
-        return mal_g(d, n, "llegan %lu bytes por segundo en vez de 32000 (16 kHz)", (unsigned long)v1);
+        return mal_g(d, n, TXT(LLEGAN_BYTES_POR_SEGUNDO_EN_VEZ), (unsigned long)v1);
     long usa = (long)a2 - (long)u2, fija = (long)a1 - (long)d1, fuga = (long)a2 - (long)d2;
-    if (usa > 7168) return mal_g(d, n, "mientras graba usa %ld B de RAM interna (lo acordado: unos 5 KB)", usa);
-    if (fija > 1024) return mal_g(d, n, "tras grabar la primera vez faltan %ld B de RAM interna", fija);
-    if (fuga > 128) return mal_g(d, n, "cada vez que graba se queda %ld B de RAM interna", fuga);
+    if (usa > 7168) return mal_g(d, n, TXT(MIENTRAS_GRABA_USA_B_DE_RAM), usa);
+    if (fija > 1024) return mal_g(d, n, TXT(TRAS_GRABAR_LA_PRIMERA_VEZ), fija);
+    if (fuga > 128) return mal_g(d, n, TXT(CADA_VEZ_QUE_GRABA_SE_QUEDA_B_DE), fuga);
     uint16_t p = p1 > p2 ? p1 : p2;
     int db = p > 0 ? (int)lroundf(20.0f * log10f((float)p / 32768.0f)) : -96;
     uint32_t sat_mil = c1.muestras ? (uint32_t)((uint64_t)c1.saturadas * 1000u / c1.muestras) : 0;
     // (Corto: el registro guarda 160 bytes de detalle; en la v0.7.9 se perdía el final.)
-    snprintf(d, n, "%lu B/s, 0 cortes con carga; RAM interna %ld B solo al grabar; pila libre %lu B; pico %d dBFS, "
-             "tope %lu/1000; micros %s",
+    snprintf(d, n, TXT(B_S_0_CORTES_CON_CARGA_RAM),
              (unsigned long)v1, usa, (unsigned long)audio_pila_min(), db, (unsigned long)sat_mil,
              grab_ruta_texto(mic_ruta()));
     return true;
@@ -2994,7 +2986,7 @@ static bool voz_medida(bool copia, size_t *antes, size_t *durante, size_t *despu
 static bool gp_altavoz(char *d, size_t n)
 {
     s_pr_buf = (uint8_t *)mem_datos(PR_ANILLO);
-    if (!s_pr_buf) return mal_g(d, n, "no hay PSRAM para la prueba");
+    if (!s_pr_buf) return mal_g(d, n, TXT(NO_HAY_PSRAM_PARA_LA_PRUEBA));
     size_t a1, u1, d1, a2, u2, d2;
     uint32_t m1 = 0, m2 = 0;
     AudioCalidad c1 = {}, c2 = {};
@@ -3002,21 +2994,20 @@ static bool gp_altavoz(char *d, size_t n)
     bool ok2 = ok1 && voz_medida(true, &a2, &u2, &d2, &m2, &c2);
     free(s_pr_buf);
     s_pr_buf = nullptr;
-    if (!ok1) return mal_g(d, n, "el altavoz no suena o no termina: %s", audio_error());
-    if (!ok2) return mal_g(d, n, "desde la copia, el altavoz falla: %s", audio_error());
+    if (!ok1) return mal_g(d, n, TXT(EL_ALTAVOZ_NO_SUENA_O_NO_TERMINA), audio_error());
+    if (!ok2) return mal_g(d, n, TXT(DESDE_LA_COPIA_EL_ALTAVOZ_FALLA), audio_error());
     long usa = (long)a2 - (long)u2, fija = (long)a1 - (long)d1, fuga = (long)a2 - (long)d2;
-    if (usa > 7168) return mal_g(d, n, "mientras suena usa %ld B de RAM interna (lo acordado: unos 5 KB)", usa);
-    if (fija > 1024) return mal_g(d, n, "tras sonar la primera vez faltan %ld B de RAM interna", fija);
-    if (fuga > 128) return mal_g(d, n, "cada vez que suena se queda %ld B de RAM interna", fuga);
+    if (usa > 7168) return mal_g(d, n, TXT(MIENTRAS_SUENA_USA_B_DE_RAM), usa);
+    if (fija > 1024) return mal_g(d, n, TXT(TRAS_SONAR_LA_PRIMERA_VEZ_FALTAN), fija);
+    if (fuga > 128) return mal_g(d, n, TXT(CADA_VEZ_QUE_SUENA_SE_QUEDA_B_DE), fuga);
     if (m1 < 400 || m1 > 2000 || m2 < 400 || m2 > 2000)
-        return mal_g(d, n, "0,5 s de sonido tardan %lu ms (anillo) y %lu ms (copia) en sonar", (unsigned long)m1,
+        return mal_g(d, n, TXT(N_0_5_S_DE_SONIDO_TARDAN_MS_ANILLO), (unsigned long)m1,
                      (unsigned long)m2);
-    if (c1.cortes + c1.vacios) return mal_g(d, n, "por el anillo, el sonido se cortó %lu veces (redibujando)",
+    if (c1.cortes + c1.vacios) return mal_g(d, n, TXT(POR_EL_ANILLO_EL_SONIDO_SE_CORTO),
                                             (unsigned long)(c1.cortes + c1.vacios));
-    if (c2.cortes + c2.vacios) return mal_g(d, n, "desde la copia, el sonido se cortó %lu veces (redibujando)",
+    if (c2.cortes + c2.vacios) return mal_g(d, n, TXT(DESDE_LA_COPIA_EL_SONIDO_SE),
                                             (unsigned long)(c2.cortes + c2.vacios));
-    snprintf(d, n, "0,5 s enteros en %lu ms (anillo) y %lu ms (copia), sin cortes redibujando; %ld B de RAM interna "
-             "solo mientras suena", (unsigned long)m1, (unsigned long)m2, usa);
+    snprintf(d, n, TXT(N_0_5_S_ENTEROS_EN_MS_ANILLO_Y_MS), (unsigned long)m1, (unsigned long)m2, usa);
     return true;
 }
 
@@ -3033,25 +3024,25 @@ static bool gp_devolver(char *d, size_t n)
 }
 
 const Prueba PRUEBAS_GRAB_EQUIPO[] = {
-    {"Apartar tus datos y preparar la prueba", PR_CRITICA, gp_preparar},
-    {"Grabar 1,5 s de audio falso: cifrado y aviso", 0, en_prueba_g<gp_grabar>},
-    {"Escuchar entera sin cortes, pausa y seguir", 0, en_prueba_g<gp_escuchar>},
-    {"Escuchar sin copia (por trozos de la microSD)", 0, en_prueba_g<gp_escuchar_flujo>},
-    {"Escuchar 8 s: empieza enseguida, salto y sin cortes", 0, en_prueba_g<gp_escuchar_larga>},
-    {"La copia descifrada, a cero al salir, bloquear y borrar", 0, en_prueba_g<gp_copia_cero>},
-    {"El .wav de la web: cabecera y cada muestra", 0, en_prueba_g<gp_wav>},
-    {"Tecla del micrófono: empieza y para", 0, en_prueba_g<gp_tecla>},
-    {"Poco espacio en la microSD y límite", 0, en_prueba_g<gp_espacio>},
-    {"Bloquear mientras graba: se guarda", 0, en_prueba_g<gp_bloquear>},
-    {"Corte de luz mientras graba: se recupera", 0, en_prueba_g<gp_corte>},
-    {"Renombrar y borrar (borrado seguro)", 0, en_prueba_g<gp_renombrar_borrar>},
-    {"Autodestrucción y coacción las borran", 0, en_prueba_g<gp_destruir>},
-    {"Micrófono: registros del ES7210 (escribir, leer, ganancia y pareja)", 0, en_prueba_g<gp_registros>},
-    {"Micrófonos: cada pareja por separado (sin guardar el sonido)", 0, en_prueba_g<gp_micros>},
-    {"Micrófono: Baja y Alta cambian el nivel (ruido de la sala)", 0, en_prueba_g<gp_ganancia>},
-    {"Micrófono: zumbido (2 s en silencio; si hay un tono fijo, filtro)", 0, en_prueba_g<gp_zumbido>},
-    {"Micrófono de verdad: 16 kHz, sin cortes, RAM interna", 0, en_prueba_g<gp_microfono>},
-    {"Altavoz de verdad: sin cortes, RAM interna", 0, en_prueba_g<gp_altavoz>},
-    {"Devolver tus datos y borrar la prueba", PR_SIEMPRE, gp_devolver},
+    {TX_APARTAR_TUS_DATOS_Y_PREPARAR_LA, PR_CRITICA, gp_preparar},
+    {TX_GRABAR_1_5_S_DE_AUDIO_FALSO, 0, en_prueba_g<gp_grabar>},
+    {TX_ESCUCHAR_ENTERA_SIN_CORTES_PAUSA, 0, en_prueba_g<gp_escuchar>},
+    {TX_ESCUCHAR_SIN_COPIA_POR_TROZOS_DE, 0, en_prueba_g<gp_escuchar_flujo>},
+    {TX_ESCUCHAR_8_S_EMPIEZA_ENSEGUIDA, 0, en_prueba_g<gp_escuchar_larga>},
+    {TX_LA_COPIA_DESCIFRADA_A_CERO_AL, 0, en_prueba_g<gp_copia_cero>},
+    {TX_EL_WAV_DE_LA_WEB_CABECERA_Y_CADA, 0, en_prueba_g<gp_wav>},
+    {TX_TECLA_DEL_MICROFONO_EMPIEZA_Y, 0, en_prueba_g<gp_tecla>},
+    {TX_POCO_ESPACIO_EN_LA_MICROSD_Y, 0, en_prueba_g<gp_espacio>},
+    {TX_BLOQUEAR_MIENTRAS_GRABA_SE, 0, en_prueba_g<gp_bloquear>},
+    {TX_CORTE_DE_LUZ_MIENTRAS_GRABA_SE, 0, en_prueba_g<gp_corte>},
+    {TX_RENOMBRAR_Y_BORRAR_BORRADO, 0, en_prueba_g<gp_renombrar_borrar>},
+    {TX_AUTODESTRUCCION_Y_COACCION_LAS, 0, en_prueba_g<gp_destruir>},
+    {TX_MICROFONO_REGISTROS_DEL_ES7210, 0, en_prueba_g<gp_registros>},
+    {TX_MICROFONOS_CADA_PAREJA_POR, 0, en_prueba_g<gp_micros>},
+    {TX_MICROFONO_BAJA_Y_ALTA_CAMBIAN_EL, 0, en_prueba_g<gp_ganancia>},
+    {TX_MICROFONO_ZUMBIDO_2_S_EN, 0, en_prueba_g<gp_zumbido>},
+    {TX_MICROFONO_DE_VERDAD_16_KHZ_SIN, 0, en_prueba_g<gp_microfono>},
+    {TX_ALTAVOZ_DE_VERDAD_SIN_CORTES_RAM, 0, en_prueba_g<gp_altavoz>},
+    {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, gp_devolver},
 };
 const size_t N_PRUEBAS_GRAB_EQUIPO = sizeof(PRUEBAS_GRAB_EQUIPO) / sizeof(PRUEBAS_GRAB_EQUIPO[0]);

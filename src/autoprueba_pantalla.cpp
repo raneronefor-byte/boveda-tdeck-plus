@@ -25,10 +25,11 @@
 #include "board.h"
 #include "crypto.h"
 #include "storage.h"
+#include "textos.h"
 #include "ui_interno.h"
 
 namespace {
-bool mal(char *d, size_t n, const char *fmt, ...)
+__attribute__((format(printf, 3, 4))) bool mal(char *d, size_t n, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -69,7 +70,7 @@ bool esperar_fondo(char *d, size_t n)
 {
     uint32_t t0 = millis();
     while (cripto_ocupado()) {
-        if (millis() - t0 > 10000) return mal(d, n, "la tarea de fondo sigue ocupada tras 10 s");
+        if (millis() - t0 > 10000) return mal(d, n, TXT(LA_TAREA_DE_FONDO_SIGUE_OCUPADA));
         delay(10);
     }
     return true;
@@ -77,15 +78,15 @@ bool esperar_fondo(char *d, size_t n)
 
 bool b_reloj(char *d, size_t n)
 {
-    if (!storage_sd_lista()) return mal(d, n, "no hay microSD: hace falta para probarlo");
+    if (!storage_sd_lista()) return mal(d, n, TXT(NO_HAY_MICROSD_HACE_FALTA_PARA));
     uint32_t hz = 0;
     uint8_t modo = 0;
     ui_spi_pantalla(&hz, &modo);
     if (modo != SPI_MODE3 && modo != SPI_MODE2)
-        return mal(d, n, "la pantalla va en modo SPI %u (se esperaba el 3, reloj en reposo en alto)", (unsigned)modo);
+        return mal(d, n, TXT(LA_PANTALLA_VA_EN_MODO_SPI_SE), (unsigned)modo);
     if (!esperar_fondo(d, n)) return false;
     Sector s;
-    if (!s.p) return mal(d, n, "sin memoria para leer un sector (512 B en la PSRAM)");
+    if (!s.p) return mal(d, n, TXT(SIN_MEMORIA_PARA_LEER_UN_SECTOR));
 
     bool leido = false;
     int tras_sd = -1, sin_preparar = -1, preparado = -1;
@@ -102,22 +103,21 @@ bool b_reloj(char *d, size_t n)
         ui_preparar_bus_pantalla();
         preparado = r.nivel();
     }
-    if (!leido) return mal(d, n, "no se pudo leer la microSD (sector 0)");
-    if (tras_sd != 0) return mal(d, n, "tras leer la microSD el reloj está en alto (se esperaba en bajo: modo 0)");
+    if (!leido) return mal(d, n, TXT(NO_SE_PUDO_LEER_LA_MICROSD));
+    if (tras_sd != 0) return mal(d, n, TXT(TRAS_LEER_LA_MICROSD_EL_RELOJ));
     if (sin_preparar != 0)
-        return mal(d, n, "el reloj ya sube sin preparar el bus: la causa no es la que creíamos (avisa abriendo una incidencia en GitHub y adjunta este archivo)");
-    if (preparado != 1) return mal(d, n, "con el bus preparado el reloj sigue en bajo: la pantalla perdería el primer envío");
-    snprintf(d, n, "Tras la microSD, reloj en bajo; sin preparar seguiría en bajo al elegir la pantalla (la causa); "
-                   "preparado, en alto");
+        return mal(d, n, TXT(EL_RELOJ_YA_SUBE_SIN_PREPARAR_EL));
+    if (preparado != 1) return mal(d, n, TXT(CON_EL_BUS_PREPARADO_EL_RELOJ));
+    snprintf(d, n, TXT(TRAS_LA_MICROSD_RELOJ_EN_BAJO));
     return true;
 }
 
 bool b_primer_dibujo(char *d, size_t n)
 {
-    if (!storage_sd_lista()) return mal(d, n, "no hay microSD: hace falta para probarlo");
+    if (!storage_sd_lista()) return mal(d, n, TXT(NO_HAY_MICROSD_HACE_FALTA_PARA));
     if (!esperar_fondo(d, n)) return false;
     Sector s;
-    if (!s.p) return mal(d, n, "sin memoria para leer un sector (512 B en la PSRAM)");
+    if (!s.p) return mal(d, n, TXT(SIN_MEMORIA_PARA_LEER_UN_SECTOR));
     lv_obj_t *scr = lv_scr_act();
     lv_obj_invalidate(scr);
     lv_refr_now(nullptr);   // la pantalla al día antes de empezar
@@ -127,7 +127,7 @@ bool b_primer_dibujo(char *d, size_t n)
         SpiLock l;   // como al leer la bóveda
         leido = SD.readRAW(s.p, 0);
     }
-    if (!leido) return mal(d, n, "no se pudo leer la microSD (sector 0)");
+    if (!leido) return mal(d, n, TXT(NO_SE_PUDO_LEER_LA_MICROSD));
     InfoBusPantalla a, b, c;
     ui_bus_info(&a);
     lv_obj_invalidate(scr);   // la pantalla entera, como al entrar en la bóveda
@@ -137,24 +137,23 @@ bool b_primer_dibujo(char *d, size_t n)
     lv_refr_now(nullptr);
     ui_bus_info(&c);
 
-    if (b.volcados == a.volcados) return mal(d, n, "no se dibujó nada tras usar la microSD");
+    if (b.volcados == a.volcados) return mal(d, n, TXT(NO_SE_DIBUJO_NADA_TRAS_USAR_LA));
     if (b.preparados != a.preparados + 1)
-        return mal(d, n, "tras la microSD el bus se preparó %lu veces (debía ser 1)",
+        return mal(d, n, TXT(TRAS_LA_MICROSD_EL_BUS_SE),
                    (unsigned long)(b.preparados - a.preparados));
     if (b.volcados_al_preparar != a.volcados)
-        return mal(d, n, "el bus se preparó tarde: tras %lu envíos a la pantalla",
+        return mal(d, n, TXT(EL_BUS_SE_PREPARO_TARDE_TRAS),
                    (unsigned long)(b.volcados_al_preparar - a.volcados));
-    if (c.volcados == b.volcados) return mal(d, n, "la segunda vez no se dibujó nada");
-    if (c.preparados != b.preparados) return mal(d, n, "sin usar la microSD se volvió a preparar el bus (no hacía falta)");
-    snprintf(d, n, "Tras la microSD, bus preparado antes del primero de %lu envíos; sin la microSD entre medias, "
-                   "%lu envíos sin preparar",
+    if (c.volcados == b.volcados) return mal(d, n, TXT(LA_SEGUNDA_VEZ_NO_SE_DIBUJO_NADA));
+    if (c.preparados != b.preparados) return mal(d, n, TXT(SIN_USAR_LA_MICROSD_SE_VOLVIO_A));
+    snprintf(d, n, TXT(TRAS_LA_MICROSD_BUS_PREPARADO),
              (unsigned long)(b.volcados - a.volcados), (unsigned long)(c.volcados - b.volcados));
     return true;
 }
 }   // namespace
 
 const Prueba PRUEBAS_PANTALLA[] = {
-    {"Bus: el reloj queda listo para la pantalla tras la microSD", 0, b_reloj},
-    {"Bus: el primer dibujo tras la microSD lo prepara antes", 0, b_primer_dibujo},
+    {TX_BUS_EL_RELOJ_QUEDA_LISTO_PARA_LA, 0, b_reloj},
+    {TX_BUS_EL_PRIMER_DIBUJO_TRAS_LA, 0, b_primer_dibujo},
 };
 const size_t N_PRUEBAS_PANTALLA = sizeof(PRUEBAS_PANTALLA) / sizeof(PRUEBAS_PANTALLA[0]);

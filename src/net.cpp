@@ -8,6 +8,7 @@
 #include <time.h>
 #include "memoria.h"
 #include "net.h"
+#include "textos.h"
 
 namespace {
 // El JSON de Open-Meteo, en la PSRAM del T-Deck (regla de memoria).
@@ -41,18 +42,18 @@ IconoTiempo net_icono_wmo(int c)
 
 const char *net_texto_wmo(int c)
 {
-    if (c == 0) return "Despejado";
-    if (c == 1) return "Casi despejado";
-    if (c == 2) return "Algunas nubes";
-    if (c == 3) return "Nublado";
-    if (c == 45 || c == 48) return "Niebla";
-    if (c >= 51 && c <= 57) return "Llovizna";
-    if (c >= 61 && c <= 67) return "Lluvia";
-    if (c >= 71 && c <= 77) return "Nieve";
-    if (c >= 80 && c <= 82) return "Chubascos";
-    if (c == 85 || c == 86) return "Chubascos de nieve";
-    if (c >= 95 && c <= 99) return "Tormenta";
-    return "Tiempo variable";
+    if (c == 0) return TXT(DESPEJADO);
+    if (c == 1) return TXT(CASI_DESPEJADO);
+    if (c == 2) return TXT(ALGUNAS_NUBES);
+    if (c == 3) return TXT(NUBLADO);
+    if (c == 45 || c == 48) return TXT(NIEBLA);
+    if (c >= 51 && c <= 57) return TXT(LLOVIZNA);
+    if (c >= 61 && c <= 67) return TXT(LLUVIA);
+    if (c >= 71 && c <= 77) return TXT(NIEVE);
+    if (c >= 80 && c <= 82) return TXT(CHUBASCOS);
+    if (c == 85 || c == 86) return TXT(CHUBASCOS_DE_NIEVE);
+    if (c >= 95 && c <= 99) return TXT(TORMENTA);
+    return TXT(TIEMPO_VARIABLE);
 }
 
 int32_t net_decimas(double g)
@@ -101,7 +102,7 @@ bool net_leer_tiempo(const char *json, size_t n, float *temp, int *codigo)
 
 bool net_http(const char *r, size_t n, int *estado, size_t *cuerpo)
 {
-    if (!r || n < 12 || strncmp(r, "HTTP/1.", 7) != 0 || r[8] != ' ') return false;
+    if (!r || n < 12 || strncmp(r, NO_T("HTTP/1."), 7) != 0 || r[8] != ' ') return false;
     int e = 0;
     for (int i = 9; i < 12; i++) {
         if (r[i] < '0' || r[i] > '9') return false;
@@ -153,15 +154,15 @@ ResultadoNtp ntp_respuesta(const uint8_t *p, size_t n, const uint8_t galleta[8],
 const char *ntp_texto(ResultadoNtp r)
 {
     switch (r) {
-    case NTP_BIEN: return "bien";
-    case NTP_CORTO: return "respuesta cortada";
-    case NTP_MODO: return "no es una respuesta de servidor";
-    case NTP_GALLETA: return "no responde a nuestra pregunta (descartada)";
-    case NTP_ESTRATO: return "el servidor pide que no le pregunten";
-    case NTP_SIN_SINCRONIZAR: return "el servidor no sabe la hora";
-    case NTP_HORA_RARA: return "da una fecha imposible";
-    case NTP_SIN_RESPUESTA: return "no contesta";
-    case NTP_SIN_DNS: return "no se encuentra el servidor (DNS)";
+    case NTP_BIEN: return TXT(BIEN);
+    case NTP_CORTO: return TXT(RESPUESTA_CORTADA_NTP);
+    case NTP_MODO: return TXT(NO_ES_UNA_RESPUESTA_DE_SERVIDOR);
+    case NTP_GALLETA: return TXT(NO_RESPONDE_A_NUESTRA_PREGUNTA);
+    case NTP_ESTRATO: return TXT(EL_SERVIDOR_PIDE_QUE_NO_LE);
+    case NTP_SIN_SINCRONIZAR: return TXT(EL_SERVIDOR_NO_SABE_LA_HORA);
+    case NTP_HORA_RARA: return TXT(DA_UNA_FECHA_IMPOSIBLE);
+    case NTP_SIN_RESPUESTA: return TXT(NO_CONTESTA);
+    case NTP_SIN_DNS: return TXT(NO_SE_ENCUENTRA_EL_SERVIDOR_DNS);
     }
     return "?";
 }
@@ -212,21 +213,21 @@ const char *net_texto_error_red(ErrorRed e)
 {
     switch (e) {
     case RED_VALIDA: return "";
-    case RED_SIN_NOMBRE: return "Falta el nombre de la red.";
-    case RED_NOMBRE_LARGO: return "El nombre de la red es demasiado largo (32 letras sin tilde como mucho).";
-    case RED_CLAVE_CORTA: return "La contraseña del Wi-Fi tiene al menos 8 caracteres (o déjala vacía si la red es abierta).";
-    case RED_CLAVE_LARGA: return "La contraseña del Wi-Fi tiene como mucho 63 caracteres.";
-    case RED_CLAVE_RARA: return "La contraseña del Wi-Fi no puede llevar ñ ni tildes.";
+    case RED_SIN_NOMBRE: return TXT(FALTA_EL_NOMBRE_DE_LA_RED);
+    case RED_NOMBRE_LARGO: return TXT(EL_NOMBRE_DE_LA_RED_ES_DEMASIADO);
+    case RED_CLAVE_CORTA: return TXT(LA_CONTRASENA_DEL_WI_FI_TIENE_AL);
+    case RED_CLAVE_LARGA: return TXT(LA_CONTRASENA_DEL_WI_FI_TIENE);
+    case RED_CLAVE_RARA: return TXT(LA_CONTRASENA_DEL_WI_FI_NO_PUEDE);
     }
     return "";
 }
 
 const char *net_senal(int8_t rssi)
 {
-    if (rssi >= -55) return "excelente";
-    if (rssi >= -67) return "buena";
-    if (rssi >= -78) return "regular";
-    return "débil";
+    if (rssi >= -55) return TXT(EXCELENTE);
+    if (rssi >= -67) return TXT(BUENA);
+    if (rssi >= -78) return TXT(REGULAR);
+    return TXT(DEBIL);
 }
 
 // =====================================================================================================
@@ -243,9 +244,9 @@ bool hora_fuente_fiable(FuenteHora f) { return f == FUENTE_GPS || f == FUENTE_NT
 const char *hora_texto_origen(OrigenHora o)
 {
     switch (o) {
-    case HORA_GPS: return "GPS";
-    case HORA_NTP: return "Internet (NTP)";
-    case HORA_MANUAL: return "Manual";
+    case HORA_GPS: return NO_T("GPS");
+    case HORA_NTP: return NO_T("Internet (NTP)");
+    case HORA_MANUAL: return NO_T("Manual");
     default: return "?";
     }
 }
@@ -253,24 +254,24 @@ const char *hora_texto_origen(OrigenHora o)
 const char *hora_texto_fuente(FuenteHora f)
 {
     switch (f) {
-    case FUENTE_GPS: return "el GPS";
-    case FUENTE_NTP: return "Internet (NTP)";
-    case FUENTE_MANUAL: return "a mano";
-    default: return "nadie todavía";
+    case FUENTE_GPS: return TXT(EL_GPS);
+    case FUENTE_NTP: return NO_T("Internet (NTP)");
+    case FUENTE_MANUAL: return TXT(A_MANO);
+    default: return TXT(NADIE_TODAVIA);
     }
 }
 
 const ZonaHoraria ZONAS[] = {
-    {"Península, Baleares, Ceuta y Melilla", "CET-1CEST,M3.5.0,M10.5.0/3"},   // Europe/Madrid (por defecto)
-    {"Canarias (y Portugal, Reino Unido)", "WET0WEST,M3.5.0/1,M10.5.0"},
-    {"Europa del este (Grecia, Finlandia)", "EET-2EEST,M3.5.0/3,M10.5.0/4"},
-    {"UTC (sin cambio de hora)", "UTC0"},
-    {"México (centro)", "CST6"},
-    {"Colombia, Perú y Ecuador", "COT5"},
-    {"Venezuela y Bolivia", "VET4"},
-    {"Argentina y Uruguay", "ART3"},
-    {"Nueva York (EE. UU., este)", "EST5EDT,M3.2.0,M11.1.0"},
-    {"Los Ángeles (EE. UU., oeste)", "PST8PDT,M3.2.0,M11.1.0"},
+    {TX_PENINSULA_BALEARES_CEUTA_Y, NO_T("CET-1CEST,M3.5.0,M10.5.0/3")},   // Europe/Madrid (por defecto)
+    {TX_CANARIAS_Y_PORTUGAL_REINO_UNIDO, NO_T("WET0WEST,M3.5.0/1,M10.5.0")},
+    {TX_EUROPA_DEL_ESTE_GRECIA_FINLANDIA, NO_T("EET-2EEST,M3.5.0/3,M10.5.0/4")},
+    {TX_UTC_SIN_CAMBIO_DE_HORA, NO_T("UTC0")},
+    {TX_MEXICO_CENTRO, NO_T("CST6")},
+    {TX_COLOMBIA_PERU_Y_ECUADOR, NO_T("COT5")},
+    {TX_VENEZUELA_Y_BOLIVIA, NO_T("VET4")},
+    {TX_ARGENTINA_Y_URUGUAY, NO_T("ART3")},
+    {TX_NUEVA_YORK_EE_UU_ESTE, NO_T("EST5EDT,M3.2.0,M11.1.0")},
+    {TX_LOS_ANGELES_EE_UU_OESTE, NO_T("PST8PDT,M3.2.0,M11.1.0")},
 };
 const size_t N_ZONAS = sizeof(ZONAS) / sizeof(ZONAS[0]);
 

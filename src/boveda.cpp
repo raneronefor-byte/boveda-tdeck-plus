@@ -6,12 +6,13 @@
 #include "boveda.h"
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 
 static const uint8_t CAB_MAGIA[4] = {'B', 'V', 'D', 'K'};
 static const uint8_t CONT_MAGIA[4] = {'B', 'V', 'D', 'A'};
 static const char ETIQ_COACCION[] = "coaccion";
-static const char INFO_CABECERA[] = "BVDK v1 cabecera";
-static const char INFO_CONTENEDOR[] = "BVDA v1";
+static const char INFO_CABECERA[] = NO_T("BVDK v1 cabecera");
+static const char INFO_CONTENEDOR[] = NO_T("BVDA v1");
 
 static void poner32(uint8_t *p, uint32_t v)
 {

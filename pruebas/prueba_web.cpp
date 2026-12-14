@@ -8,6 +8,7 @@
 #include <ctime>
 #include <sys/random.h>
 #include "../src/autoprueba.h"
+#include "pasar_pruebas.h"
 #include "../src/crypto.h"
 
 // --- Lo que en el T-Deck pone crypto_esp.cpp --------------------------------------------------------
@@ -33,13 +34,8 @@ uint32_t cripto_ms()
 int main()
 {
     printf("Transferir por la web (Fase 7): cálculos\n");
-    int fallos = 0;
-    for (size_t i = 0; i < N_PRUEBAS_WEB; i++) {
-        char d[240] = "";
-        bool ok = PRUEBAS_WEB[i].fn(d, sizeof(d));
-        if (!ok) fallos++;
-        printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", PRUEBAS_WEB[i].nombre, d[0] ? " — " : "", d);
-    }
-    printf("\n%s: %u pruebas, %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", (unsigned)N_PRUEBAS_WEB, fallos);
+    int total = 0;
+    int fallos = pasar_pruebas(PRUEBAS_WEB, N_PRUEBAS_WEB, &total);
+    printf("\n%s: %d pruebas (en español y en inglés), %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", total, fallos);
     return fallos ? 1 : 0;
 }

@@ -16,6 +16,7 @@
 #include "errores.h"
 #include "lv_mem_seguro.h"
 #include "registro.h"
+#include "textos.h"
 
 // Lo que debe quedar libre en la RAM interna. El cifrado necesita poco (unos cientos de
 // bytes por operación), pero la tarjeta, las tareas y las fases siguientes (Wi-Fi, HTTPS)
@@ -36,7 +37,7 @@ static bool t_lvgl_psram(char *d, size_t n)
     LvMemUso u;
     lv_mem_seguro_uso(&u);
     char a[24], b[24];
-    snprintf(d, n, "LVGL: %s B en PSRAM (%u bloques) · %s B en RAM interna (%u bloques)",
+    snprintf(d, n, TXT(LVGL_B_EN_PSRAM_BLOQUES_B_EN_RAM),
              registro_miles((uint32_t)u.bytes_psram, a, sizeof(a)), (unsigned)u.bloques_psram,
              registro_miles((uint32_t)u.bytes_interna, b, sizeof(b)), (unsigned)u.bloques_interna);
     // pico_interna: ni un solo bloque de LVGL ha ido a la RAM interna desde el arranque.
@@ -63,12 +64,12 @@ static bool t_ram_interna(char *d, size_t n)
     bool llenada = false;
     uint32_t minima = memoria_minima_real(&llenada);
     char a[24], b[24], c[24];
-    snprintf(d, n, "libre %s B · bloque para DMA %s B · lo menos desde el arranque %s B%s",
+    snprintf(d, n, TXT(LIBRE_B_BLOQUE_PARA_DMA_B_LO),
              registro_miles(m.interna, a, sizeof(a)), registro_miles(m.dma_bloque, b, sizeof(b)),
-             registro_miles(minima, c, sizeof(c)), llenada ? " (sin contar la prueba que la llena)" : "");
+             registro_miles(minima, c, sizeof(c)), llenada ? TXT(SIN_CONTAR_LA_PRUEBA_QUE_LA) : "");
     if (m.interna < MIN_LIBRE || m.dma_bloque < MIN_DMA || minima < MIN_DESDE_ARRANQUE) {
         size_t l = strlen(d);
-        if (l < n) snprintf(d + l, n - l, " (hacen falta 48 KB, 16 KB y 16 KB)");
+        if (l < n) snprintf(d + l, n - l, TXT(HACEN_FALTA_48_KB_16_KB_Y_16_KB));
         return false;
     }
     return true;
@@ -130,13 +131,13 @@ static bool t_sin_ram_interna(char *d, size_t n)
     bool vuelve14 = gcm_cifrar(k, iv, nullptr, 0, p, sizeof(p), c, t) && !memcmp(c, C14, 16) && !memcmp(t, T14, 16);
     bool vuelve13 = gcm_cifrar(k, iv, nullptr, 0, p, 0, c, t) && !memcmp(t, T13, 16);
 
-    if (queda >= 64) return mal(d, n, "no se pudo llenar la RAM interna (quedó un bloque de %u B): repítela", (unsigned)queda);
+    if (queda >= 64) return mal(d, n, TXT(NO_SE_PUDO_LLENAR_LA_RAM_INTERNA), (unsigned)queda);
     if (cifra || cifra_vacio)
-        return mal(d, n, "¡el AES cifró sin RAM interna para el DMA!: la causa del fallo de la v0.4.2 sería otra");
-    if (r1 == r0) return mal(d, n, "el AES falló, pero sin apuntar ninguna reserva de memoria fallida");
-    if (!vuelve14 || !vuelve13) return mal(d, n, "al soltar la RAM interna, el AES no volvió a funcionar");
+        return mal(d, n, TXT(EL_AES_CIFRO_SIN_RAM_INTERNA));
+    if (r1 == r0) return mal(d, n, TXT(EL_AES_FALLO_PERO_SIN_APUNTAR));
+    if (!vuelve14 || !vuelve13) return mal(d, n, TXT(AL_SOLTAR_LA_RAM_INTERNA_EL_AES));
     if (libre_despues + 1024 < libre_antes)   // (otras tareas pueden haber pedido algo)
-        return mal(d, n, "no se devolvió toda la RAM interna (faltan %u B)", (unsigned)(libre_antes - libre_despues));
+        return mal(d, n, TXT(NO_SE_DEVOLVIO_TODA_LA_RAM), (unsigned)(libre_antes - libre_despues));
 
     // Detalle: el primer aviso de memoria y el código de mbedTLS que dio el cifrado.
     const ErrorTecnico *em = nullptr, *ec = nullptr;
@@ -145,17 +146,17 @@ static bool t_sin_ram_interna(char *d, size_t n)
         if (!ec && lista[i].tipo == ERR_MBEDTLS) ec = &lista[i];
     }
     if (ec && ec->codigo < 0)
-        snprintf(d, n, "sin RAM interna: falla y avisa (%ld B de DMA sin sitio; mbedTLS -0x%04lX); al soltarla: bien",
+        snprintf(d, n, TXT(SIN_RAM_INTERNA_FALLA_Y_AVISA_B),
                  em ? (long)em->codigo : 0L, (unsigned long)(-(long)ec->codigo));
     else
-        snprintf(d, n, "sin RAM interna: falla y avisa (%ld B de DMA sin sitio); al soltarla: bien",
+        snprintf(d, n, TXT(SIN_RAM_INTERNA_FALLA_Y_AVISA_B_2),
                  em ? (long)em->codigo : 0L);
     return true;
 }
 
 const Prueba PRUEBAS_MEMORIA[] = {
-    {"La pantalla (LVGL) usa la PSRAM, no la RAM interna", 0, t_lvgl_psram},
-    {"Queda RAM interna libre para el cifrado", 0, t_ram_interna},
-    {"Sin RAM interna el AES falla y avisa; con RAM, vuelve", 0, t_sin_ram_interna},
+    {TX_LA_PANTALLA_LVGL_USA_LA_PSRAM_NO, 0, t_lvgl_psram},
+    {TX_QUEDA_RAM_INTERNA_LIBRE_PARA_EL, 0, t_ram_interna},
+    {TX_SIN_RAM_INTERNA_EL_AES_FALLA_Y, 0, t_sin_ram_interna},
 };
 const size_t N_PRUEBAS_MEMORIA = sizeof(PRUEBAS_MEMORIA) / sizeof(PRUEBAS_MEMORIA[0]);

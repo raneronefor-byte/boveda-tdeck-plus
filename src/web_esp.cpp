@@ -19,6 +19,7 @@ extern "C" {
 #include "mbedtls/pk.h"
 #include "mbedtls/platform.h"
 #include "mbedtls/x509_crt.h"
+#include "textos.h"
 #include "web_esp.h"
 
 // Lo que usa mbedTLS para reservar memoria desde el arranque: las funciones de ESP-IDF (esp_mem.c; son las
@@ -75,9 +76,9 @@ bool web_cert_crear(CertWeb *c)
         mbedtls_x509write_crt_set_md_alg(&crt, MBEDTLS_MD_SHA256);
         mbedtls_x509write_crt_set_subject_key(&crt, &pk);
         mbedtls_x509write_crt_set_issuer_key(&crt, &pk);
-        r = mbedtls_x509write_crt_set_subject_name(&crt, "CN=192.168.4.1,O=Boveda T-Deck");
+        r = mbedtls_x509write_crt_set_subject_name(&crt, NO_T("CN=192.168.4.1,O=Boveda T-Deck"));
     }
-    if (!r) r = mbedtls_x509write_crt_set_issuer_name(&crt, "CN=192.168.4.1,O=Boveda T-Deck");
+    if (!r) r = mbedtls_x509write_crt_set_issuer_name(&crt, NO_T("CN=192.168.4.1,O=Boveda T-Deck"));
     if (!r) r = mbedtls_x509write_crt_set_serial(&crt, &serie);
     // Desde 2019: los requisitos de iOS para certificados de después del 1-7-2019 (825 días como mucho) no
     // le afectan, así que vale muchos años (el T-Deck no siempre tiene la hora). Se cambia en Configuración.
@@ -117,7 +118,7 @@ bool web_cert_crear(CertWeb *c)
     mbedtls_pk_free(&pk);
     mbedtls_ctr_drbg_free(&drbg);
     if (r) {
-        err_apuntar(ERR_MBEDTLS, "Transferir: crear el certificado", r);
+        err_apuntar(ERR_MBEDTLS, TX_TRANSFERIR_CREAR_EL_CERTIFICADO, r);
         cripto_borrar(c, sizeof(*c));
         return false;
     }
@@ -146,7 +147,7 @@ bool web_cert_comprobar(CertWeb *c)
     ok = ok && dns && ip;
     mbedtls_pk_free(&pk);
     mbedtls_x509_crt_free(&crt);
-    if (r) err_apuntar(ERR_MBEDTLS, "Transferir: leer el certificado", r);
+    if (r) err_apuntar(ERR_MBEDTLS, TX_TRANSFERIR_LEER_EL_CERTIFICADO, r);
     return ok && sha256(c->cert, c->n_cert, c->huella);
 }
 
@@ -177,7 +178,7 @@ bool web_cert_a_bd(const CertWeb &c, BaseDatos &bd)
 
 bool web_cert_pem(const CertWeb &c, char *out, size_t n)
 {
-    static const char INI[] = "-----BEGIN CERTIFICATE-----\n", FIN[] = "-----END CERTIFICATE-----\n";
+    static const char INI[] = NO_T("-----BEGIN CERTIFICATE-----\n"), FIN[] = NO_T("-----END CERTIFICATE-----\n");
     size_t b = web_b64_tam(c.n_cert);
     size_t total = strlen(INI) + b + b / 64 + 1 + strlen(FIN) + 1;
     char *t = (char *)mem_reservar(b + 1);
@@ -360,37 +361,37 @@ bool web_srv_atendiendo() { return s_puente == PU_EN_CURSO || s_puente == PU_ABA
 
 // --- Respuestas ---------------------------------------------------------------------------------------------
 // (media-src blob: desde la 0.7.8: «Escuchar» una grabación descargada con fetch en el propio navegador)
-static const char CSP[] = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+static const char CSP[] = NO_T("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                           "media-src blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; "
-                          "base-uri 'none'";
+                          "base-uri 'none'");
 
 static void cabeceras(httpd_req_t *req)
 {
     // Nada se guarda en el navegador (7.6) y la página no se puede meter en otra.
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Pragma", "no-cache");
-    httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
-    httpd_resp_set_hdr(req, "Referrer-Policy", "no-referrer");
-    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
-    httpd_resp_set_hdr(req, "Content-Security-Policy", CSP);
-    httpd_resp_set_hdr(req, "Cross-Origin-Opener-Policy", "same-origin");
-    httpd_resp_set_hdr(req, "Cross-Origin-Resource-Policy", "same-origin");
+    httpd_resp_set_hdr(req, NO_T("Cache-Control"), "no-store");
+    httpd_resp_set_hdr(req, NO_T("Pragma"), "no-cache");
+    httpd_resp_set_hdr(req, NO_T("X-Content-Type-Options"), "nosniff");
+    httpd_resp_set_hdr(req, NO_T("Referrer-Policy"), "no-referrer");
+    httpd_resp_set_hdr(req, NO_T("X-Frame-Options"), NO_T("DENY"));
+    httpd_resp_set_hdr(req, NO_T("Content-Security-Policy"), CSP);
+    httpd_resp_set_hdr(req, NO_T("Cross-Origin-Opener-Policy"), "same-origin");
+    httpd_resp_set_hdr(req, NO_T("Cross-Origin-Resource-Policy"), "same-origin");
 }
 
 static const char *estado_txt(int e)
 {
     switch (e) {
-    case 200: return "200 OK";
-    case 400: return "400 Bad Request";
-    case 401: return "401 Unauthorized";
-    case 403: return "403 Forbidden";
-    case 404: return "404 Not Found";
-    case 409: return "409 Conflict";
-    case 413: return "413 Payload Too Large";
-    case 414: return "414 URI Too Long";
-    case 429: return "429 Too Many Requests";
-    case 500: return "500 Internal Server Error";
-    default: return "503 Service Unavailable";
+    case 200: return NO_T("200 OK");
+    case 400: return NO_T("400 Bad Request");
+    case 401: return NO_T("401 Unauthorized");
+    case 403: return NO_T("403 Forbidden");
+    case 404: return NO_T("404 Not Found");
+    case 409: return NO_T("409 Conflict");
+    case 413: return NO_T("413 Payload Too Large");
+    case 414: return NO_T("414 URI Too Long");
+    case 429: return NO_T("429 Too Many Requests");
+    case 500: return NO_T("500 Internal Server Error");
+    default: return NO_T("503 Service Unavailable");
     }
 }
 
@@ -398,7 +399,7 @@ static esp_err_t enviar_json(httpd_req_t *req, int estado, const char *json)
 {
     cabeceras(req);
     httpd_resp_set_status(req, estado_txt(estado));
-    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_type(req, NO_T("application/json; charset=utf-8"));
     return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }
 
@@ -435,7 +436,7 @@ static esp_err_t enviar_trozos(httpd_req_t *req)
     cabeceras(req);
     httpd_resp_set_status(req, estado_txt(200));
     httpd_resp_set_type(req, s_pet.tipo ? s_pet.tipo : "application/octet-stream");
-    if (s_pet.disposicion[0]) httpd_resp_set_hdr(req, "Content-Disposition", s_pet.disposicion);
+    if (s_pet.disposicion[0]) httpd_resp_set_hdr(req, NO_T("Content-Disposition"), s_pet.disposicion);
     esp_err_t e = ESP_OK;
     for (;;) {
         if (s_parando) {
@@ -467,29 +468,29 @@ static esp_err_t enviar_trozos(httpd_req_t *req)
 
 static esp_err_t atender_api(httpd_req_t *req, bool post, const char *ruta, const char *query)
 {
-    if (s_parando) return enviar_json(req, 503, "{\"error\":\"Transferir se está apagando.\"}");
+    if (s_parando) return enviar_json(req, 503, TXT(ERROR_TRANSFERIR_SE_ESTA));
     size_t max = limite_cuerpo(post, ruta);
     if (req->content_len > max) {
-        httpd_resp_set_hdr(req, "Connection", "close");
-        return enviar_json(req, 413, "{\"error\":\"Es demasiado grande.\"}");
+        httpd_resp_set_hdr(req, NO_T("Connection"), "close");
+        return enviar_json(req, 413, TXT(ERROR_ES_DEMASIADO_GRANDE));
     }
     // El servidor no coge otra hasta terminar esta: el puente está libre (salvo una abandonada).
-    if (s_puente != PU_LIBRE) return enviar_json(req, 503, "{\"error\":\"El T-Deck está ocupado: vuelve a intentarlo.\"}");
+    if (s_puente != PU_LIBRE) return enviar_json(req, 503, TXT(ERROR_EL_T_DECK_ESTA_OCUPADO));
     soltar_peticion();
     memset(&s_pet, 0, sizeof(s_pet));
     s_pet.post = post;
     snprintf(s_pet.ruta, sizeof(s_pet.ruta), "%s", ruta);
     snprintf(s_pet.query, sizeof(s_pet.query), "%s", query);
     char auth[96];
-    if (httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) == ESP_OK)
+    if (httpd_req_get_hdr_value_str(req, NO_T("Authorization"), auth, sizeof(auth)) == ESP_OK)
         s_pet.con_token = web_bearer(auth, s_pet.token);
     cripto_borrar(auth, sizeof(auth));
     size_t n = req->content_len;
     if (n) {
         s_pet.cuerpo = (char *)mem_reservar(n + 1);
         if (!s_pet.cuerpo) {
-            err_apuntar(ERR_MEMORIA, "Transferir: cuerpo de la petición", (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
-            return enviar_json(req, 503, "{\"error\":\"No hay memoria en el T-Deck.\"}");
+            err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_CUERPO_DE_LA_PETICION, (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
+            return enviar_json(req, 503, TXT(ERROR_NO_HAY_MEMORIA_EN_EL_T));
         }
         size_t hecho = 0;
         int esperas = 0;
@@ -526,20 +527,20 @@ static esp_err_t atender_api(httpd_req_t *req, bool post, const char *ruta, cons
         if (hecha) break;
         if (cancelada) {
             soltar_peticion();
-            return enviar_json(req, 503, "{\"error\":\"El T-Deck está ocupado: vuelve a intentarlo.\"}");
+            return enviar_json(req, 503, TXT(ERROR_EL_T_DECK_ESTA_OCUPADO));
         }
-        if (abandonada) return enviar_json(req, 503, "{\"error\":\"El T-Deck no contesta.\"}");
+        if (abandonada) return enviar_json(req, 503, TXT(ERROR_EL_T_DECK_NO_CONTESTA));
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     // Enviar lo que preparó la pantalla.
     if (s_pet.trozo && s_pet.estado == 200) return enviar_trozos(req);
     cabeceras(req);
     httpd_resp_set_status(req, estado_txt(s_pet.estado));
-    httpd_resp_set_type(req, s_pet.texto ? "text/plain; charset=utf-8" : "application/json; charset=utf-8");
-    if (s_pet.disposicion[0]) httpd_resp_set_hdr(req, "Content-Disposition", s_pet.disposicion);
+    httpd_resp_set_type(req, s_pet.texto ? NO_T("text/plain; charset=utf-8") : NO_T("application/json; charset=utf-8"));
+    if (s_pet.disposicion[0]) httpd_resp_set_hdr(req, NO_T("Content-Disposition"), s_pet.disposicion);
     esp_err_t e = s_pet.resp ? httpd_resp_send(req, s_pet.resp, s_pet.n_resp)
                              : (httpd_resp_set_status(req, estado_txt(503)),
-                                httpd_resp_send(req, "{\"error\":\"No hay memoria en el T-Deck.\"}", HTTPD_RESP_USE_STRLEN));
+                                httpd_resp_send(req, TXT(ERROR_NO_HAY_MEMORIA_EN_EL_T), HTTPD_RESP_USE_STRLEN));
     soltar_peticion();
     taskENTER_CRITICAL(&s_mux);
     s_puente = PU_LIBRE;
@@ -556,13 +557,13 @@ static esp_err_t manejar(httpd_req_t *req)
     s_peticiones = s_peticiones + 1;
     char ruta[64], query[128];
     if (!separar(req->uri, ruta, sizeof(ruta), query, sizeof(query)))
-        return enviar_json(req, 414, "{\"error\":\"Dirección demasiado larga.\"}");
+        return enviar_json(req, 414, TXT(ERROR_DIRECCION_DEMASIADO_LARGA));
     if (!strncmp(ruta, "/api/", 5)) return atender_api(req, post, ruta, query);
-    if (post) return enviar_json(req, 404, "{\"error\":\"No existe.\"}");
+    if (post) return enviar_json(req, 404, TXT(ERROR_NO_EXISTE));
     size_t n = 0;
     const char *tipo = nullptr;
     const uint8_t *d = web_archivo_pagina(ruta, &n, &tipo);
-    if (!d) return enviar_json(req, 404, "{\"error\":\"No existe.\"}");
+    if (!d) return enviar_json(req, 404, TXT(ERROR_NO_EXISTE));
     cabeceras(req);
     httpd_resp_set_type(req, tipo);
     return httpd_resp_send(req, (const char *)d, (ssize_t)n);
@@ -586,7 +587,7 @@ static void tarea_control(void *)
     bool drbg = false, radio = false, memoria = false;
     // 1. La semilla del generador, del TRNG, con la radio APAGADA.
     drbg = cripto_drbg_armar();
-    if (!drbg) fallo("No se pudo preparar el generador aleatorio.");
+    if (!drbg) fallo(TXT(NO_SE_PUDO_PREPARAR_EL_GENERADOR));
     // 2. Los búferes grandes de mbedTLS, a la PSRAM (solo con https: con http no hay TLS).
     if (!s_error[0] && s_cfg->https) {
         mbedtls_platform_set_calloc_free(calloc_transferir, free_transferir);
@@ -598,12 +599,12 @@ static void tarea_control(void *)
         radio = true;
         WiFi.persistent(false);
         if (!WiFi.mode(WIFI_AP)) {
-            fallo("No se pudo encender el Wi-Fi.");
+            fallo(TXT(NO_SE_PUDO_ENCENDER_EL_WI_FI));
         } else {
             anotar_ram();
             IPAddress ip(192, 168, 4, 1), mascara(255, 255, 255, 0);
             if (!WiFi.softAPConfig(ip, ip, mascara) || !WiFi.softAP(s_cfg->ssid, s_cfg->wpa, 6, 0, 1))
-                fallo("No se pudo crear la red Wi-Fi.");
+                fallo(TXT(NO_SE_PUDO_CREAR_LA_RED_WI_FI));
         }
         anotar_ram();
         anotar_pila(s_pila_control);
@@ -635,7 +636,7 @@ static void tarea_control(void *)
         hc.uri_match_fn = httpd_uri_match_wildcard;
         if (httpd_start(&s_httpd, &hc) != ESP_OK) {
             s_httpd = nullptr;
-            fallo(s_cfg->https ? "No se pudo encender el servidor HTTPS." : "No se pudo encender el servidor web.");
+            fallo(s_cfg->https ? TXT(NO_SE_PUDO_ENCENDER_EL_SERVIDOR) : TXT(NO_SE_PUDO_ENCENDER_EL_SERVIDOR_2));
         } else {
             httpd_uri_t u;
             memset(&u, 0, sizeof(u));   // (sin WebSocket)
@@ -692,7 +693,7 @@ bool web_srv_encender(const ConfigServidor &c)
     if (!s_cfg) s_cfg = (ConfigServidor *)mem_datos(sizeof(ConfigServidor));
     if (!s_cert) s_cert = (CertWeb *)mem_datos(sizeof(CertWeb));
     if (!s_cfg || !s_cert) {
-        err_apuntar(ERR_MEMORIA, "Transferir: configuración (PSRAM)", (int32_t)(sizeof(ConfigServidor) + sizeof(CertWeb)),
+        err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_CONFIGURACION_PSRAM, (int32_t)(sizeof(ConfigServidor) + sizeof(CertWeb)),
                     MALLOC_CAP_SPIRAM);
         return false;
     }
@@ -712,7 +713,7 @@ bool web_srv_encender(const ConfigServidor &c)
         s_estado = SRV_APAGADO;
         cripto_borrar(s_cfg, sizeof(*s_cfg));
         cripto_borrar(s_cert, sizeof(*s_cert));
-        err_apuntar(ERR_MEMORIA, "Transferir: pila de su tarea (RAM interna)", PILA_CONTROL, MALLOC_CAP_INTERNAL);
+        err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_PILA_DE_SU_TAREA_RAM, PILA_CONTROL, MALLOC_CAP_INTERNAL);
         return false;
     }
     return true;

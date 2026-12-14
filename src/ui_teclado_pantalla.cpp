@@ -18,6 +18,7 @@
 #include <lvgl.h>
 #include <string.h>
 #include "entrada.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 
@@ -28,29 +29,27 @@ enum AccTp : uint8_t {
     TA_A_MIN, TA_A_MAY, TA_A_SIM, TA_A_ENE, TA_BLOQ,
 };
 
-#define T_BLOQ "Bloq Mayús"
-
 // Las cuatro capas, en el formato de LVGL ("\n" separa las filas; "" al final). La tecla
 // «ñá» (para ir a la capa nueva) va en la fila de abajo, junto a la X.
 const char *MAPA_MIN[] = {
     "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
-    "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ", LV_SYMBOL_NEW_LINE, "\n",
+    NO_T("ABC"), "a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-    LV_SYMBOL_CLOSE, "ñá", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+    LV_SYMBOL_CLOSE, NO_T("ñá"), LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
 const char *MAPA_MAY[] = {
     "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ñ", LV_SYMBOL_NEW_LINE, "\n",
     "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-    LV_SYMBOL_CLOSE, "ñá", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+    LV_SYMBOL_CLOSE, NO_T("ñá"), LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
 const char *MAPA_SIM[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
     "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
     "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-    LV_SYMBOL_CLOSE, "ñá", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+    LV_SYMBOL_CLOSE, NO_T("ñá"), LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
 const char *MAPA_ENE[] = {
     "á", "é", "í", "ó", "ú", "ü", LV_SYMBOL_BACKSPACE, "\n",
     "Á", "É", "Í", "Ó", "Ú", "Ü", LV_SYMBOL_NEW_LINE, "\n",
-    "abc", "ñ", "Ñ", "¿", "¡", "€", "°", T_BLOQ, "\n",
+    "abc", "ñ", "Ñ", "¿", "¡", "€", "°", "?", "\n",   // "?": poner_tecla_bloq() pone «Bloq Mayús» · «Caps Lock»
     LV_SYMBOL_CLOSE, "1#", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
 const char **const MAPAS[TP_CAPAS] = {MAPA_MIN, MAPA_MAY, MAPA_SIM, MAPA_ENE};
 const lv_keyboard_mode_t MODO[TP_CAPAS] = {LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_TEXT_UPPER,
@@ -69,6 +68,17 @@ lv_coord_t s_sc_pad = 0, s_sc_y = 0;
 lv_obj_t *s_enc = nullptr;   // campo de varias líneas encogido
 lv_coord_t s_enc_alto = 0;
 
+// La tecla Bloq Mayús va justo detrás de «°» en la capa «ñá». Su texto es del idioma («Bloq Mayús» · «Caps Lock»):
+// se pone al crear el teclado y, al cambiar de idioma, en tp_idioma().
+void poner_tecla_bloq()
+{
+    for (size_t i = 0; MAPA_ENE[i][0]; i++)
+        if (!strcmp(MAPA_ENE[i], "°")) {
+            MAPA_ENE[i + 1] = TXT(BLOQ_MAYUS);
+            return;
+        }
+}
+
 AccTp accion_de(const char *t)
 {
     if (!strcmp(t, LV_SYMBOL_BACKSPACE)) return TA_BORRAR;
@@ -78,10 +88,10 @@ AccTp accion_de(const char *t)
     if (!strcmp(t, LV_SYMBOL_LEFT)) return TA_IZQ;
     if (!strcmp(t, LV_SYMBOL_RIGHT)) return TA_DER;
     if (!strcmp(t, "abc")) return TA_A_MIN;
-    if (!strcmp(t, "ABC")) return TA_A_MAY;
+    if (!strcmp(t, NO_T("ABC"))) return TA_A_MAY;
     if (!strcmp(t, "1#")) return TA_A_SIM;
-    if (!strcmp(t, "ñá")) return TA_A_ENE;
-    if (!strcmp(t, T_BLOQ)) return TA_BLOQ;
+    if (!strcmp(t, NO_T("ñá"))) return TA_A_ENE;
+    if (!strcmp(t, TXT(BLOQ_MAYUS))) return TA_BLOQ;
     return TA_ESCRIBIR;
 }
 
@@ -258,8 +268,18 @@ const lv_font_t *tp_fuente_tecla(const char *t, bool burbuja, lv_coord_t ancho)
     }
 }
 
+// Al cambiar de idioma (ui.cpp, al rehacer las pantallas): el teclado no se rehace, solo la tecla Bloq Mayús de la
+// capa «ñá» («Bloq Mayús» · «Caps Lock») y los anchos de esa capa.
+void tp_idioma()
+{
+    poner_tecla_bloq();
+    construir_ctrl(TP_ENE);
+    if (s_kb) lv_keyboard_set_map(s_kb, MODO[TP_ENE], MAPAS[TP_ENE], s_ctrl[TP_ENE]);
+}
+
 void tp_crear()
 {
+    poner_tecla_bloq();   // antes de los anchos: la tecla Bloq Mayús es ancha
     for (uint8_t c = 0; c < TP_CAPAS; c++) construir_ctrl(c);
     s_kb = lv_keyboard_create(lv_layer_top());
     lv_obj_remove_event_cb(s_kb, lv_keyboard_def_event_cb);   // las teclas las atiende tp_pulsar
@@ -297,10 +317,38 @@ void tp_crear()
     lv_obj_move_background(s_kb);   // por debajo de los avisos de la capa de encima (alarma, Mayús…)
 }
 
+// Con la contraseña a la vista (varias líneas), Intro no hace un salto de línea: acepta, como en una línea.
+// Se atiende antes que LVGL (PREPROCESS) y se para ahí; y una contraseña nunca lleva saltos de línea.
+static void pwd_intro_cb(lv_event_t *e)
+{
+    lv_obj_t *ta = lv_event_get_target(e);
+    if (lv_event_get_key(e) != LV_KEY_ENTER || lv_textarea_get_one_line(ta)) return;
+    lv_event_stop_processing(e);
+    if (!lv_obj_has_flag(ta, FLAG_SOLO_LEER)) lv_event_send(ta, LV_EVENT_READY, nullptr);
+}
+
+static void pwd_insertar_cb(lv_event_t *e)
+{
+    const char *t = (const char *)lv_event_get_param(e);
+    if (t && (strchr(t, '\n') || strchr(t, '\r'))) lv_textarea_set_insert_replace(lv_event_get_target(e), "");
+}
+
+// Oculta: una línea con puntos. A la vista: en varias líneas, para leerla entera sin moverse por ella.
+void tp_ver_campo(lv_obj_t *ta, bool ver)
+{
+    lv_textarea_set_password_mode(ta, !ver);
+    lv_textarea_set_one_line(ta, !ver);
+    if (ver) lv_obj_set_height(ta, LV_SIZE_CONTENT);
+}
+
 void tp_preparar_campo(lv_obj_t *fila, lv_obj_t *ta, bool contrasena)
 {
     lv_obj_add_flag(ta, FLAG_CAMPO);
-    if (contrasena) lv_obj_add_flag(ta, FLAG_CONTRASENA);
+    if (contrasena) {
+        lv_obj_add_flag(ta, FLAG_CONTRASENA);
+        lv_obj_add_event_cb(ta, pwd_insertar_cb, LV_EVENT_INSERT, nullptr);
+        lv_obj_add_event_cb(ta, pwd_intro_cb, (lv_event_code_t)(LV_EVENT_KEY | LV_EVENT_PREPROCESS), nullptr);
+    }
     lv_obj_add_event_cb(ta, campo_borrado_cb, LV_EVENT_DELETE, nullptr);
     if (!ajustes_acc().teclado_pantalla) return;
     // El icono: pequeño, a la derecha. No está en el grupo de foco (W/S no se paran en él) ni coge el foco al
@@ -406,7 +454,8 @@ bool tp_pulsar(uint16_t id)
     case TA_DER: k = LV_KEY_RIGHT; break;
     case TA_INTRO: k = LV_KEY_ENTER; break;        // una línea: aceptar y pasar al siguiente; varias: salto
     case TA_ACEPTAR:
-        if (!lv_textarea_get_one_line(ta)) {   // en una nota, ✓ = ya está (Intro es el salto de línea)
+        // En una nota, ✓ = ya está (Intro es el salto de línea). Una contraseña a la vista (varias líneas) acepta.
+        if (!lv_textarea_get_one_line(ta) && !lv_obj_has_flag(ta, FLAG_CONTRASENA)) {
             tp_cerrar();
             return true;
         }

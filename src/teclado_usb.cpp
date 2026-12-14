@@ -16,13 +16,15 @@
 #include "crypto.h"
 #include "memoria.h"
 #include "teclado_usb.h"
+#include "textos.h"
 #include "utf8.h"
 
 static const uint8_t S = HIDM_MAYUS, AG = HIDM_ALTGR;
 
-const char TU_TEXTO_PRUEBA_ES[] =
-    "Prueba de la Bóveda: ñ Ñ á é í ó ú ü ç ¿? ¡! @ # € | \\ [ ] { } < > º ª · 0123456789";
-const char TU_TEXTO_PRUEBA_US[] = "Prueba de la Boveda: abc ABC 0123456789 !@#$%^&*()-_=+[]{};:'\",.<>/?\\|`~";
+const char *tu_texto_prueba(DistUsb d)
+{
+    return d == DIST_US ? TXT(TEXTO_PRUEBA_USB_US) : TXT(TEXTO_PRUEBA_USB_ES);
+}
 
 // --- Inglés (EE. UU.): ASCII de 0x20 a 0x7E -----------------------------------------------------------------
 static const TeclaUsb US[95] = {
@@ -271,6 +273,20 @@ void tu_soltar_plan(PlanUsb &p)
 uint32_t tu_pausa_tecla(VelUsb v) { return v == VEL_LENTA ? 30 : 10; }
 uint32_t tu_pausa_entre(VelUsb v) { return v == VEL_LENTA ? 60 : 20; }
 
+// La pausa hasta la siguiente tecla. Con el ritmo natural, al azar (repartida por igual) de la normal al doble:
+// nunca más corta que sin ritmo (así el ordenador no se come teclas) y, de media, la mitad más.
+static uint32_t pausa_entre(EscritorUsb &e)
+{
+    uint32_t b = tu_pausa_entre(e.vel);
+    if (!e.natural) return b;
+    uint32_t x = e.azar ? e.azar : 0x9E3779B9u;   // xorshift32 (nunca puede valer 0)
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    e.azar = x;
+    return b + x % (b + 1);
+}
+
 // Pulsa y suelta una tecla con sus modificadores: [mod] → [mod+tecla] → [mod] → [nada]. Todo seguido (con pausas
 // cortas), para que una tecla nunca se quede pulsada mientras el T-Deck hace otra cosa (el ordenador la
 // repetiría). Nunca Intro.
@@ -305,13 +321,14 @@ static void terminar(EscritorUsb &e, const SalidaUsb &s, EstadoEsc fin)
     e.bloq_quitado = false;
     tu_soltar_plan(e.plan);
     e.i = 0;
+    e.azar = 0;
     e.estado = fin;
 }
 
 // Falló un envío: si es porque se quitó el cable (o el ordenador se durmió), se dice eso.
 static EstadoEsc motivo_fallo(const SalidaUsb &s) { return s.conectado(s.ctx) ? ESC_FALLO_ENVIO : ESC_DESCONECTADO; }
 
-bool tu_empezar(EscritorUsb &e, PlanUsb &p, VelUsb v, uint32_t ahora)
+bool tu_empezar(EscritorUsb &e, PlanUsb &p, VelUsb v, bool natural, uint32_t ahora)
 {
     if (tu_activo(e) || p.n == 0 || p.imposibles) {
         tu_soltar_plan(p);
@@ -323,6 +340,10 @@ bool tu_empezar(EscritorUsb &e, PlanUsb &p, VelUsb v, uint32_t ahora)
     e.i = 0;
     e.escritas = 0;
     e.vel = v;
+    e.natural = natural;
+    e.azar = 0;
+    if (natural && (!trng_llenar(&e.azar, sizeof(e.azar)) || !e.azar))
+        e.azar = (ahora * 2654435761u) | 1;   // (el TRNG no respondió: con el reloj; no es un secreto)
     e.bloq_quitado = false;
     e.t0 = ahora;
     e.t_sig = ahora;
@@ -356,7 +377,7 @@ EstadoEsc tu_paso(EscritorUsb &e, const SalidaUsb &s, uint32_t ahora)
     case ESC_BLOQ_QUITAR:
         if (s.bloq_mayus(s.ctx) == 0) {
             e.estado = ESC_ESCRIBIENDO;
-            e.t_sig = ahora + tu_pausa_entre(e.vel);
+            e.t_sig = ahora + pausa_entre(e);
         } else if ((int32_t)(ahora - e.t0) > 1000) {
             terminar(e, s, ESC_FALLO_BLOQ);   // (no se ha escrito nada)
         }
@@ -371,7 +392,7 @@ EstadoEsc tu_paso(EscritorUsb &e, const SalidaUsb &s, uint32_t ahora)
             e.plan.teclas[e.i] = {0, 0};   // ya escrita: fuera de la RAM
             e.i++;
             e.escritas++;
-            e.t_sig = s.ms(s.ctx) + tu_pausa_entre(e.vel);
+            e.t_sig = s.ms(s.ctx) + pausa_entre(e);
             if (e.i < e.plan.n) break;
         }
         // Todo escrito.

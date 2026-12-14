@@ -17,9 +17,10 @@ void azar_borrar();   // pone a cero la reserva (al terminar de generar)
 // Evalúa una expresión: + - * / × ÷ ^ (potencia, por la derecha), paréntesis, % (por ciento),
 // ! (factorial), menos delante, funciones sqrt √ sin cos tan asin acos atan log (base 10) ln exp
 // abs y las constantes pi π e. Decimales con coma o con punto. 'grados': ángulos en grados.
-// false con 'error' explicado en español (p. ej. "división por cero").
+// false con 'error' explicado en el idioma elegido (p. ej. "división por cero" · "division by zero").
 bool calc_evaluar(const char *expr, bool grados, double *res, char *error, size_t n);
-// Resultado con coma decimal y como mucho 10 cifras significativas ("0,3333333333", "1,5e20").
+// Resultado con el separador decimal del idioma y como mucho 10 cifras significativas ("0,3333333333",
+// "1,5e20" · "0.3333333333", "1.5e20").
 void calc_formatear(double v, char *out, size_t n);
 
 // --- 2. Calendario --------------------------------------------------------------------------------
@@ -31,8 +32,8 @@ void cal_pascua(int y, int *m, int *d);         // Domingo de Resurrección (cal
 // Santo, Fiesta del Trabajo, Asunción de la Virgen, Fiesta Nacional de España, Todos los Santos,
 // Día de la Constitución, Inmaculada Concepción y Navidad.
 const char *cal_festivo(int y, int m, int d);
-const char *cal_nombre_mes(int m);              // "enero"…
-const char *cal_nombre_dia(int dia_semana);     // "lunes"…
+const char *cal_nombre_mes(int m);              // "enero"… · "January"… (según el idioma)
+const char *cal_nombre_dia(int dia_semana);     // "lunes"… · "Monday"… (0 = lunes)
 uint32_t cal_fecha(int y, int m, int d);        // AAAAMMDD (así se guardan las notas por día)
 bool cal_desde_fecha(uint32_t f, int *y, int *m, int *d);
 void cal_sumar_dias(int *y, int *m, int *d, int dias);
@@ -40,9 +41,9 @@ void cal_sumar_dias(int *y, int *m, int *d, int dias);
 // --- 3. GPS: distancias y direcciones ----------------------------------------------------------------
 double geo_distancia_m(double lat1, double lon1, double lat2, double lon2);   // haversine
 double geo_rumbo(double lat1, double lon1, double lat2, double lon2);         // 0..360 (0 = norte)
-const char *geo_cardinal(double grados);        // N NE E SE S SO O NO
+const char *geo_cardinal(double grados);        // N NE E SE S SO O NO · N NE E SE S SW W NW
 void geo_texto_distancia(double m, char *out, size_t n);   // "850 m", "12,3 km", "505 km"
-void geo_texto_coord(double lat, double lon, char *out, size_t n);   // "40,41680° N  3,70380° O"
+void geo_texto_coord(double lat, double lon, char *out, size_t n);   // "40,41680° N  3,70380° O" · "40.41680° N  3.70380° W"
 // Lee una coordenada escrita a mano: "40.4168", "40,4168", "-3,7038", "3,7038 O", "40.4 N".
 bool geo_leer(const char *s, bool es_latitud, double *v);
 
@@ -60,19 +61,20 @@ bool gen_clave(char *out, size_t largo, uint8_t juegos, bool sin_parecidos, cons
 double gen_bits_clave(size_t largo, uint8_t juegos, bool sin_parecidos, const char *simbolos = nullptr);
 size_t gen_alfabeto(uint8_t juegos, bool sin_parecidos, char *out, size_t n,
                     const char *simbolos = nullptr);   // los caracteres posibles
-// Frase de 'palabras' palabras en español (sin tildes ni ñ: se teclean en cualquier teclado),
-// separadas por 'sep'; con 'mayus', la primera letra de cada una en mayúscula; con 'numero',
-// dos cifras al final. false si no cabe en 'n' o el TRNG falla.
+// Frase de 'palabras' palabras en el idioma de la Bóveda (gen_palabras(): español sin tildes ni ñ, o inglés; se
+// teclean en cualquier teclado), separadas por 'sep'; con 'mayus', la primera letra de cada una en mayúscula; con
+// 'numero', dos cifras al final. false si no cabe en 'n' o el TRNG falla.
 bool gen_frase(char *out, size_t n, int palabras, char sep, bool mayus, bool numero);
 double gen_bits_frase(int palabras, bool numero);
 // «Fácil de recordar» [V3]: GEN_FACIL_PALABRAS palabras con la
-// primera letra en mayúscula, separadas por puntos, y dos cifras al final (como Caballo.Puerta.Nube.Lento.Mar.27).
-// Solo letras, cifras y puntos: sale igual con teclado español o inglés. Con 2048 palabras, 61,6 bits.
+// primera letra en mayúscula, separadas por puntos, y dos cifras al final (como Caballo.Puerta.Nube.Lento.Mar.27, o
+// en inglés Horse.Door.Cloud.Slow.Sea.27). Solo letras, cifras y puntos: sale igual con teclado español o inglés.
+// Con 2048 palabras (las dos listas), 61,6 bits.
 #define GEN_FACIL_PALABRAS 5
 bool gen_facil(char *out, size_t n);
 bool gen_facil_valida(const char *f);   // ¿es como Caballo.Puerta.Nube.Lento.Mar.27, con palabras de la lista?
 double gen_bits_facil();
-const char *gen_fuerza(double bits);   // "débil", "aceptable", "fuerte", "muy fuerte"
+const char *gen_fuerza(double bits);   // "débil", "aceptable", "fuerte", "muy fuerte" (en el idioma elegido)
 
 // Opciones del generador: las mismas en Utilidades → Generador, en «Sugerir»
 // del editor de contraseñas y en la web de Transferir. Se recuerdan dentro de la bóveda cifrada
@@ -110,6 +112,11 @@ bool gen_con_opciones(char *out, size_t n, const OpcionesGen &o);
 double gen_bits_opciones(const OpcionesGen &o);
 extern const char *const PALABRAS_ES[];
 extern const uint16_t N_PALABRAS_ES;
+// La lista inglesa (V4): la de BIP-0039 tal cual (licencia MIT; src/palabras_en.cpp).
+extern const char *const PALABRAS_EN[];
+extern const uint16_t N_PALABRAS_EN;
+// La lista del idioma de la Bóveda: las frases y «Fácil de recordar» salen en ese idioma (las dos tienen 2048).
+const char *const *gen_palabras(uint16_t *n);
 
 // --- 5. Códigos de verificación (TOTP, RFC 6238; HOTP, RFC 4226) ------------------------------------------
 enum AlgOtp : uint8_t { OTP_SHA1 = 0, OTP_SHA256 = 1, OTP_SHA512 = 2 };
@@ -150,7 +157,7 @@ uint32_t temp_restante(const Temporizador &t, uint32_t ahora);
 // true UNA vez, cuando llega a cero (entonces 'sonando' = true hasta temp_callar).
 bool temp_comprobar(Temporizador &t, uint32_t ahora);
 void temp_callar(Temporizador &t);
-void texto_tiempo(uint32_t ms, bool decimas, char *out, size_t n);   // "1:02:03", "05:07,4"
+void texto_tiempo(uint32_t ms, bool decimas, char *out, size_t n);   // "1:02:03", "05:07,4" · "05:07.4"
 
 // --- 7. Salida y puesta de sol (NOAA) --------------------------------------------------------------------
 enum EstadoSol : uint8_t { SOL_NORMAL = 0, SOL_NOCHE_POLAR, SOL_MEDIANOCHE };
@@ -160,7 +167,7 @@ EstadoSol sol_horas(int y, int m, int d, double lat, double lon, double *salida,
 
 // --- 8. Estado del equipo -------------------------------------------------------------------------------
 int bateria_porcentaje(uint32_t mv);   // batería LiPo: 4200 mV = 100 %, 3300 mV = 0 %
-void texto_tamano(uint64_t bytes, char *out, size_t n);   // "512 MB", "29,7 GB"
+void texto_tamano(uint64_t bytes, char *out, size_t n);   // "512 MB", "29,7 GB" · "29.7 GB"
 
 // --- 9. Dados y moneda ---------------------------------------------------------------------------------
 bool azar_dado(uint32_t caras, uint32_t *r);   // 1..caras

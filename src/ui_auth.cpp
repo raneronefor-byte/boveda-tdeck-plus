@@ -13,22 +13,21 @@
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
+#include "ajustes.h"
 #include "auth.h"
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "registro.h"
 #include "storage.h"
+#include "teclado_usb.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 
 LV_FONT_DECLARE(font_iconos_26);
-
-#define ICO_CANDADO  "\xEF\x80\xA3"   // f023
-#define ICO_LLAVE    "\xEF\x82\x84"   // f084
-#define ICO_SD       "\xEF\x9F\x82"   // f7c2
-#define ICO_AVISO    "\xEF\x81\xB1"   // f071
-#define ICO_PREGUNTA "\xEF\x81\x99"   // f059
 
 static const lv_coord_t ANCHO = 320;
 
@@ -229,16 +228,16 @@ static void poner_texto_externo(lv_obj_t *l, const char *txt)
 static void duracion(uint32_t ms, char *b, size_t n)
 {
     uint32_t s = (ms + 999) / 1000;
-    if (s >= 60) snprintf(b, n, "%lu min %02lu s", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    if (s >= 60) snprintf(b, n, NO_T("%lu min %02lu s"), (unsigned long)(s / 60), (unsigned long)(s % 60));
     else snprintf(b, n, "%lu s", (unsigned long)s);
 }
 
 static const char *texto_error_clave(ErrorClave e)
 {
     switch (e) {
-    case CLAVE_CORTA: return "Tiene que tener al menos 12 caracteres.";
-    case CLAVE_LARGA: return "Es demasiado larga (64 caracteres como mucho).";
-    case CLAVE_NO_COINCIDEN: return "Las dos no coinciden: vuelve a escribirlas.";
+    case CLAVE_CORTA: return TXT(TIENE_QUE_TENER_AL_MENOS_12);
+    case CLAVE_LARGA: return TXT(ES_DEMASIADO_LARGA_64_CARACTERES);
+    case CLAVE_NO_COINCIDEN: return TXT(LAS_DOS_NO_COINCIDEN_VUELVE_A);
     default: return "";
     }
 }
@@ -319,7 +318,7 @@ static void armar_retraso() { s_espera_hasta = millis() + auth_retraso_ms(auth_c
 static void autodestruir(const char *txt)
 {
     s_raiz = P_ESPERA;
-    espera(ICO_AVISO, C_ROJO, "Borrando la bóveda", txt);
+    espera(ICO_AVISO, C_ROJO, TXT(BORRANDO_LA_BOVEDA), txt);
     pedir(PED_AUTODESTRUIR);
 }
 
@@ -338,7 +337,7 @@ static void fallo_intento(Form &f, const char *que)
     }
     armar_retraso();
     char t[128];
-    snprintf(t, sizeof(t), "%s (fallos: %u de %u).", que, (unsigned)auth_contadores().fallos,
+    snprintf(t, sizeof(t), TXT(FALLOS_DE), que, (unsigned)auth_contadores().fallos,
              (unsigned)auth_config().limite_fallos);
     estado(f, C_ROJO, t);
     f.esperando = false;
@@ -350,8 +349,8 @@ static bool preparar_intento(Form &f)
 {
     if (ocupado_global() || esperando_retraso()) return false;
     if (!auth_contar_intento()) {
-        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (al entrar)", err_ultimo());
-        estado(f, C_ROJO, "No se pudo guardar el contador de intentos (NVS): no se comprueba nada.");
+        registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_2), err_ultimo());
+        estado(f, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_3));
         return false;
     }
     return true;
@@ -365,7 +364,7 @@ static void refrescar_retraso(Form &f)
     if (quedan > 0) {
         char d[24], t[200];
         duracion((uint32_t)quedan, d, sizeof(d));
-        snprintf(t, sizeof(t), "%s%sEspera %s para volver a intentarlo.", f.msg, f.msg[0] ? "\n" : "", d);
+        snprintf(t, sizeof(t), TXT(ESPERA_PARA_VOLVER_A_INTENTARLO), f.msg, f.msg[0] ? "\n" : "", d);
         lv_obj_set_style_text_color(f.estado, f.msg[0] ? f.color : C_AMBAR, 0);
         lv_label_set_text(f.estado, t);
         lv_obj_add_state(f.btn, LV_STATE_DISABLED);
@@ -389,12 +388,12 @@ static void sin_sd_reintentar_cb(lv_event_t *e)
 static void crear_sin_sd()
 {
     Pantalla &p = nueva_pantalla(P_SIN_SD, P_SIN_SD);
-    cabecera_fija(p, ICO_SD, "Falta la microSD", C_AMBAR);
+    cabecera_fija(p, ICO_SD, TXT(FALTA_LA_MICROSD), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
-    parrafo(c, T_NORMAL, C_TEXTO, "La bóveda vive en la microSD y no la encuentro.");
-    parrafo(c, T_PEQ, C_TEXTO2, "Pon la tarjeta (con el T-Deck encendido vale) y pulsa Reintentar.");
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(LA_BOVEDA_VIVE_EN_LA_MICROSD_Y));
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(PON_LA_TARJETA_CON_EL_T_DECK));
     lv_obj_t *f = fila_botones(c);
-    boton_texto(f, p.grp, LV_SYMBOL_REFRESH "  Reintentar", sin_sd_reintentar_cb);
+    boton_texto(f, p.grp, TXT(REINTENTAR), sin_sd_reintentar_cb);
 }
 
 // --- Cabecera dañada ------------------------------------------------------------------------
@@ -410,35 +409,33 @@ static void de_cero_cb(lv_event_t *e)
     // Se pide pulsar dos veces: borra /carpeta_segura entera (nada más de la tarjeta).
     if (millis() - s_de_cero_t > 5000 || !s_de_cero_t) {
         s_de_cero_t = millis();
-        lv_label_set_text(lv_obj_get_child(s_cab_mal_btn, 0), LV_SYMBOL_WARNING "  ¿Seguro? Pulsa otra vez");
+        lv_label_set_text(lv_obj_get_child(s_cab_mal_btn, 0), TXT(SEGURO_PULSA_OTRA_VEZ));
         return;
     }
     s_de_cero_t = 0;
     s_raiz = P_ESPERA;
-    espera(ICO_AVISO, C_ROJO, "Empezar de cero", "Borrando /carpeta_segura (nada más de la tarjeta)…");
+    espera(ICO_AVISO, C_ROJO, TXT(EMPEZAR_DE_CERO), TXT(BORRANDO_CARPETA_SEGURA_NADA_MAS));
     pedir(PED_DE_CERO);
 }
 
 static void al_mostrar_cab_mal()
 {
     s_de_cero_t = 0;
-    lv_label_set_text(lv_obj_get_child(s_cab_mal_btn, 0), LV_SYMBOL_TRASH "  Empezar de cero");
+    lv_label_set_text(lv_obj_get_child(s_cab_mal_btn, 0), TXT(EMPEZAR_DE_CERO_2));
 }
 
 static void crear_cab_mal()
 {
     Pantalla &p = nueva_pantalla(P_CABECERA_MAL, P_CABECERA_MAL);
-    cabecera_fija(p, ICO_AVISO, "No se puede abrir la bóveda", C_ROJO);
+    cabecera_fija(p, ICO_AVISO, TXT(NO_SE_PUEDE_ABRIR_LA_BOVEDA), C_ROJO);
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_NORMAL, C_TEXTO,
-            "En /carpeta_segura falta la cabecera de claves (claves.bvk y su copia) o está dañada. "
-            "Sin ella, lo que hay en esa carpeta no se puede descifrar.");
+            TXT(EN_CARPETA_SEGURA_FALTA_LA));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Si tienes una copia de la carpeta en el ordenador, cópiala a la microSD y pulsa Reintentar.\n"
-            "Si no, «Empezar de cero» borra /carpeta_segura (nada más de la tarjeta) y crea una bóveda nueva.");
+            TXT(SI_TIENES_UNA_COPIA_DE_LA));
     lv_obj_t *f = fila_botones(c);
-    boton_texto(f, p.grp, LV_SYMBOL_REFRESH "  Reintentar", cab_mal_reintentar_cb);
-    s_cab_mal_btn = boton_texto(f, p.grp, LV_SYMBOL_TRASH "  Empezar de cero", de_cero_cb);
+    boton_texto(f, p.grp, TXT(REINTENTAR), cab_mal_reintentar_cb);
+    s_cab_mal_btn = boton_texto(f, p.grp, TXT(EMPEZAR_DE_CERO_2), de_cero_cb);
     p.al_mostrar = al_mostrar_cab_mal;
 }
 
@@ -459,6 +456,78 @@ static void crear_espera()
     lv_obj_set_flex_align(f, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     s_espera_btn = boton_texto(f, p.grp, "", espera_btn_cb);
     lv_obj_add_flag(s_espera_btn, LV_OBJ_FLAG_HIDDEN);
+}
+
+// --- Primer arranque (V4): el idioma y el teclado del ordenador ----------------------------------------
+// Solo sin bóveda y sin idioma elegido (ui_auth_entrada). El idioma elegido se pone al momento (se rehacen todas
+// las pantallas en él), pero se guarda en la NVS al elegir el teclado del ordenador: si se apaga antes, la próxima
+// vez se vuelve a preguntar. Después, la bienvenida del asistente.
+static lv_obj_t *s_idi_btn[IDIOMA_N], *s_tec_btn[2];
+
+// Un botón grande, a todo lo ancho.
+static lv_obj_t *boton_ancho(lv_obj_t *c, lv_group_t *g, const char *txt, lv_event_cb_t cb, uintptr_t dato)
+{
+    lv_obj_t *f = lv_obj_create(c);
+    lv_obj_remove_style_all(f);
+    lv_obj_set_size(f, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_all(f, 4, 0);   // sitio para el marco de foco
+    lv_obj_clear_flag(f, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *b = boton_texto(f, g, txt, cb, (void *)dato);
+    lv_obj_set_size(b, LV_PCT(100), alto_fila() + 10);
+    return b;
+}
+
+static void idioma_inicial_cb(lv_event_t *e)
+{
+    Idioma i = (Idioma)(uintptr_t)lv_event_get_user_data(e);
+    if (i == idioma_actual()) {
+        mostrar(P_TECLADO_INICIAL);
+        return;
+    }
+    idioma_poner(i);
+    pedir_reconstruccion(P_TECLADO_INICIAL, -1);   // todas las pantallas, ya en el idioma elegido
+}
+
+static void al_mostrar_idioma_inicial() { lv_group_focus_obj(s_idi_btn[idioma_actual() == IDIOMA_EN ? 1 : 0]); }
+
+static void crear_idioma_inicial()
+{
+    // Antes de elegir: los textos, en los dos idiomas a la vez; cada idioma, con su nombre en ese idioma.
+    Pantalla &p = nueva_pantalla(P_IDIOMA_INICIAL, P_IDIOMA_INICIAL);
+    cabecera_fija(p, ICO_CANDADO, TXT(IDIOMA_LANGUAGE), C_TURQUESA);
+    lv_obj_t *c = cuerpo(p, false);
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(ELIGE_EL_IDIOMA_CHOOSE));
+    s_idi_btn[0] = boton_ancho(c, p.grp, NO_T("Español"), idioma_inicial_cb, IDIOMA_ES);
+    s_idi_btn[1] = boton_ancho(c, p.grp, NO_T("English"), idioma_inicial_cb, IDIOMA_EN);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(SE_PUEDE_CAMBIAR_DESPUES_IDIOMA));
+    p.al_mostrar = al_mostrar_idioma_inicial;
+}
+
+static void teclado_inicial_cb(lv_event_t *e)
+{
+    uint8_t dist = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+    // Si la NVS fallase, se sigue igual: el idioma se volvería a preguntar en el próximo arranque y el teclado se
+    // puede cambiar en Configuración → Teclado USB.
+    ajustes_set_usb(dist, ajustes_usb_vel(), ajustes_usb_natural());
+    ajustes_set_idioma(idioma_actual() == IDIOMA_EN ? AJ_IDIOMA_EN : AJ_IDIOMA_ES);
+    s_raiz = P_BIENVENIDA;
+    mostrar(P_BIENVENIDA);
+}
+
+// Marcado de entrada, el teclado que suele ir con el idioma elegido.
+static void al_mostrar_teclado_inicial() { lv_group_focus_obj(s_tec_btn[idioma_actual() == IDIOMA_EN ? 1 : 0]); }
+
+static void crear_teclado_inicial()
+{
+    Pantalla &p = nueva_pantalla(P_TECLADO_INICIAL, P_IDIOMA_INICIAL);   // Atrás: volver a elegir el idioma
+    lv_obj_t *atras = cabecera(p, ICO_TECLADO, TXT(TECLADO_DEL_ORDENADOR), C_TURQUESA);
+    lv_obj_t *c = cuerpo(p, false);
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(QUE_TECLADO_TIENE_TU_ORDENADOR));
+    s_tec_btn[0] = boton_ancho(c, p.grp, TXT(TECLADO_ESPANOL_ESPANA), teclado_inicial_cb, DIST_ES);
+    s_tec_btn[1] = boton_ancho(c, p.grp, TXT(TECLADO_INGLES_EE_UU), teclado_inicial_cb, DIST_US);
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(EL_T_DECK_PUEDE_ESCRIBIR_POR_USB));
+    lv_group_add_obj(p.grp, atras);
+    p.al_mostrar = al_mostrar_teclado_inicial;
 }
 
 // --- Asistente: bienvenida -------------------------------------------------------------------
@@ -492,15 +561,14 @@ static void al_mostrar_bienvenida()
 static void crear_bienvenida()
 {
     Pantalla &p = nueva_pantalla(P_BIENVENIDA, P_BIENVENIDA);
-    cabecera_fija(p, ICO_CANDADO, "Bóveda nueva", C_TURQUESA);
+    cabecera_fija(p, ICO_CANDADO, TXT(BOVEDA_NUEVA), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, false);
     s_bien_msg = parrafo(c, T_NORMAL, C_AMBAR, "");
-    parrafo(c, T_NORMAL, C_TEXTO, "No hay ninguna bóveda en esta microSD. Vamos a crearla en 4 pasos:");
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(NO_HAY_NINGUNA_BOVEDA_EN_ESTA));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "1. Contraseña maestra\n2. Preguntas de seguridad\n3. Código de coacción (opcional)\n"
-            "4. Código de recuperación: ten a mano papel y bolígrafo.");
+            TXT(N_1_CONTRASENA_MAESTRA_2_PREGUNTAS));
     lv_obj_t *f = fila_botones(c);
-    boton_texto(f, p.grp, LV_SYMBOL_PLAY "  Empezar", empezar_cb);
+    boton_texto(f, p.grp, TXT(EMPEZAR), empezar_cb);
     p.al_mostrar = al_mostrar_bienvenida;
 }
 
@@ -523,14 +591,13 @@ static void crear_asis_pwd()
     Form &f = F_PWD;
     f = Form();
     Pantalla &p = nueva_pantalla(P_ASIS_CONTRASENA, P_BIENVENIDA);
-    lv_obj_t *atras = cabecera(p, ICO_CANDADO, "1/4 Contraseña", C_TURQUESA);
+    lv_obj_t *atras = cabecera(p, ICO_CANDADO, TXT(N_1_4_CONTRASENA), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Mínimo 12 caracteres. Lo más seguro y fácil de recordar: 4 o 5 palabras al azar "
-            "separadas por espacios. Si la olvidas, solo podrás entrar con el código de recuperación.");
-    campo(f, c, p.grp, true, "Contraseña maestra", AUTH_MAX_CONTRASENA);
-    campo(f, c, p.grp, true, "Repítela", AUTH_MAX_CONTRASENA);
-    pie(f, c, p.grp, LV_SYMBOL_RIGHT "  Siguiente", pwd_enviar);
+            TXT(MINIMO_12_CARACTERES_LO_MAS));
+    campo(f, c, p.grp, true, TXT(CONTRASENA_MAESTRA), AUTH_MAX_CONTRASENA);
+    campo(f, c, p.grp, true, TXT(REPITELA), AUTH_MAX_CONTRASENA);
+    pie(f, c, p.grp, TXT(SIGUIENTE), pwd_enviar);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_pwd;
 }
@@ -539,7 +606,7 @@ static void crear_asis_pwd()
 static void texto_minusculas()
 {
     lv_label_set_text(lv_obj_get_child(s_preg_btn_min, 0),
-                      s_minusculas ? "Mayúsculas: dan igual" : "Mayúsculas: cuentan");
+                      s_minusculas ? TXT(MAYUSCULAS_DAN_IGUAL) : TXT(MAYUSCULAS_CUENTAN));
 }
 
 static void minusculas_cb(lv_event_t *e)
@@ -560,27 +627,27 @@ static bool tomar_preguntas(DatosPreguntas *d)
         bool hay_q = !solo_espacios(q), hay_r = !solo_espacios(r);
         if (!hay_q && !hay_r) {
             if (i == 0) {
-                estado(F_PREG, C_ROJO, "La pregunta 1 es obligatoria (con su respuesta).");
+                estado(F_PREG, C_ROJO, TXT(LA_PREGUNTA_1_ES_OBLIGATORIA_CON));
                 cripto_borrar(d, sizeof(*d));
                 return false;
             }
             continue;
         }
         if (!hay_q || !hay_r) {
-            snprintf(t, sizeof(t), "Pregunta %u: falta %s.", i + 1, hay_q ? "la respuesta" : "la pregunta");
+            snprintf(t, sizeof(t), TXT(PREGUNTA_FALTA), i + 1, hay_q ? TXT(LA_RESPUESTA) : TXT(LA_PREGUNTA));
             estado(F_PREG, C_ROJO, t);
             cripto_borrar(d, sizeof(*d));
             return false;
         }
         // La pregunta sin espacios sobrantes (sin pasarla a minúsculas).
         if (!auth_normalizar_respuesta(q, false, d->texto[d->num], CAB_TXT_PREGUNTA)) {
-            snprintf(t, sizeof(t), "La pregunta %u es demasiado larga.", i + 1);
+            snprintf(t, sizeof(t), TXT(LA_PREGUNTA_ES_DEMASIADO_LARGA), i + 1);
             estado(F_PREG, C_ROJO, t);
             cripto_borrar(d, sizeof(*d));
             return false;
         }
         if (!auth_normalizar_respuesta(r, d->minusculas, d->respuesta[d->num], AUTH_RESP_MAX)) {
-            snprintf(t, sizeof(t), "La respuesta %u es demasiado larga.", i + 1);
+            snprintf(t, sizeof(t), TXT(LA_RESPUESTA_ES_DEMASIADO_LARGA), i + 1);
             estado(F_PREG, C_ROJO, t);
             cripto_borrar(d, sizeof(*d));
             return false;
@@ -601,13 +668,10 @@ static void preg_enviar()
 static void al_mostrar_preg()
 {
     bool asis = s_flujo == FLUJO_ASISTENTE;
-    lv_label_set_text(F_PREG.titulo, asis ? "2/4 Preguntas" : "Preguntas nuevas");
+    lv_label_set_text(F_PREG.titulo, asis ? TXT(N_2_4_PREGUNTAS) : TXT(PREGUNTAS_NUEVAS));
     lv_label_set_text(s_preg_intro,
-                      asis ? "No abren la bóveda: sirven para comprobar que eres tú si fallas muchas veces "
-                             "o si la microSD pasa a otro T-Deck. La 1.ª es obligatoria; la 2.ª y la 3.ª, "
-                             "opcionales. Las tildes cuentan. Ejemplo: «¿Nombre de mi primera mascota?»"
-                           : "Vuelve a poner tus preguntas de seguridad (pueden ser las mismas de antes). "
-                             "La 1.ª es obligatoria; la 2.ª y la 3.ª, opcionales.");
+                      asis ? TXT(NO_ABREN_LA_BOVEDA_SIRVEN_PARA)
+                           : TXT(VUELVE_A_PONER_TUS_PREGUNTAS_DE));
     // En el asistente se vuelve a la contraseña; al reparar no hay paso anterior.
     pantalla(P_ASIS_PREGUNTAS).padre = asis ? P_ASIS_CONTRASENA : P_ASIS_PREGUNTAS;
     texto_minusculas();
@@ -622,16 +686,16 @@ static void crear_asis_preg()
     lv_obj_t *atras = cabecera(p, ICO_PREGUNTA, "", C_TURQUESA, &f.titulo);
     lv_obj_t *c = cuerpo(p, true);
     s_preg_intro = parrafo(c, T_PEQ, C_TEXTO2, "");
-    static const char *NUM[3] = {"Pregunta 1 (obligatoria)", "Pregunta 2 (opcional)", "Pregunta 3 (opcional)"};
+    const char *NUM[3] = {TXT(PREGUNTA_1_OBLIGATORIA), TXT(PREGUNTA_2_OPCIONAL), TXT(PREGUNTA_3_OPCIONAL)};
     for (int i = 0; i < 3; i++) {
         parrafo(c, T_NORMAL, C_TURQUESA, NUM[i]);
-        campo(f, c, p.grp, false, "Pregunta", AUTH_MAX_PREGUNTA);
-        campo(f, c, p.grp, false, "Respuesta", AUTH_MAX_RESPUESTA);
+        campo(f, c, p.grp, false, TXT(PREGUNTA), AUTH_MAX_PREGUNTA);
+        campo(f, c, p.grp, false, TXT(RESPUESTA), AUTH_MAX_RESPUESTA);
     }
-    parrafo(c, T_PEQ, C_TEXTO2, "En las respuestas, ¿«León» y «león» valen igual? Toca el botón para cambiarlo.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(EN_LAS_RESPUESTAS_LEON_Y_LEON));
     lv_obj_t *fm = fila_botones(c);
     s_preg_btn_min = boton_texto(fm, p.grp, "", minusculas_cb);
-    pie(f, c, p.grp, LV_SYMBOL_RIGHT "  Siguiente", preg_enviar);
+    pie(f, c, p.grp, TXT(SIGUIENTE), preg_enviar);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_preg;
 }
@@ -645,7 +709,7 @@ static void coa_enviar()
         ErrorClave e = auth_validar_nueva(a, b);
         if (e != CLAVE_VALIDA) {
             char t[160];
-            snprintf(t, sizeof(t), "Código de coacción: %s", texto_error_clave(e));
+            snprintf(t, sizeof(t), TXT(CODIGO_DE_COACCION_2), texto_error_clave(e));
             estado(F_COA, C_ROJO, t);
             return;
         }
@@ -653,7 +717,7 @@ static void coa_enviar()
     if (s_flujo == FLUJO_ASISTENTE) {
         const char *pwd = texto(F_PWD.campo[0]);
         if (hay && strcmp(pwd, a) == 0) {
-            estado(F_COA, C_ROJO, "El código de coacción no puede ser tu contraseña.");
+            estado(F_COA, C_ROJO, TXT(EL_CODIGO_DE_COACCION_NO_PUEDE));
             return;
         }
         auth_crear_borrar(&s_crear);
@@ -664,7 +728,7 @@ static void coa_enviar()
         vaciar_asistente();        // lo escrito ya está en s_crear: fuera de los campos
         estado(F_COA, C_TEXTO2, "");
         s_raiz = P_ESPERA;
-        espera(ICO_CANDADO, C_TURQUESA, "Creando la bóveda", "Midiendo la velocidad de este T-Deck…");
+        espera(ICO_CANDADO, C_TURQUESA, TXT(CREANDO_LA_BOVEDA), TXT(MIDIENDO_LA_VELOCIDAD_DE_ESTE_T));
         pedir(PED_CREAR);
         return;
     }
@@ -678,16 +742,16 @@ static void coa_enviar()
     vaciar(F_COA);
     vaciar(F_PREG);
     estado(F_COA, C_TEXTO2, "");
-    espera(ICO_CANDADO, C_TURQUESA, "Guardando", "Guardando las preguntas y el código de coacción…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(GUARDANDO), TXT(GUARDANDO_LAS_PREGUNTAS_Y_EL));
     pedir(PED_ACTUALIZAR);
 }
 
 static void al_mostrar_coa()
 {
     bool asis = s_flujo == FLUJO_ASISTENTE;
-    lv_label_set_text(F_COA.titulo, asis ? "3/4 Coacción" : "Coacción");
+    lv_label_set_text(F_COA.titulo, asis ? TXT(N_3_4_COACCION) : TXT(COACCION));
     lv_label_set_text(lv_obj_get_child(F_COA.btn, 0),
-                      asis ? LV_SYMBOL_RIGHT "  Crear la bóveda" : LV_SYMBOL_SAVE "  Guardar");
+                      asis ? TXT(CREAR_LA_BOVEDA) : TXT(GUARDAR));
     lv_group_focus_obj(F_COA.campo[0]);
 }
 
@@ -699,12 +763,9 @@ static void crear_asis_coa()
     lv_obj_t *atras = cabecera(p, ICO_AVISO, "", C_AMBAR, &f.titulo);
     lv_obj_t *c = cuerpo(p, true);
     s_coa_intro = parrafo(c, T_PEQ, C_TEXTO2,
-            "Opcional. Es una contraseña falsa para cuando alguien te obligue a abrir la bóveda: si la "
-            "escribes en lugar de la verdadera, se borra todo sin avisar y se ve una bóveda vacía.\n"
-            "Déjalo en blanco si no lo quieres. Mínimo 12 caracteres y que no se parezca a tu "
-            "contraseña: un error al teclear podría borrarlo todo.");
-    campo(f, c, p.grp, true, "Código de coacción (opcional)", AUTH_MAX_CONTRASENA);
-    campo(f, c, p.grp, true, "Repítelo", AUTH_MAX_CONTRASENA);
+            TXT(OPCIONAL_ES_UNA_CONTRASENA_FALSA));
+    campo(f, c, p.grp, true, TXT(CODIGO_DE_COACCION_OPCIONAL), AUTH_MAX_CONTRASENA);
+    campo(f, c, p.grp, true, TXT(REPITELO), AUTH_MAX_CONTRASENA);
     pie(f, c, p.grp, "", coa_enviar);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_coa;
@@ -743,11 +804,10 @@ static void ya_apuntado_cb(lv_event_t *e)
 static void crear_asis_codigo()
 {
     Pantalla &p = nueva_pantalla(P_ASIS_CODIGO, P_ASIS_CODIGO);
-    cabecera_fija(p, ICO_LLAVE, "4/4 Código de recuperación", C_AMBAR);
+    cabecera_fija(p, ICO_LLAVE, TXT(N_4_4_CODIGO_DE_RECUPERACION), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_PEQ, C_AMBAR,
-            "Apúntalo AHORA en papel, letra a letra. Solo se enseña esta vez. Sirve para entrar si "
-            "olvidas la contraseña. No lo guardes en el móvil ni en el ordenador.");
+            TXT(APUNTALO_AHORA_EN_PAPEL_LETRA_A));
     s_codigo_lbl = lv_label_create(c);
     lv_obj_set_style_text_font(s_codigo_lbl, &font_es_22, 0);
     lv_obj_set_style_text_color(s_codigo_lbl, C_TEXTO, 0);
@@ -755,9 +815,9 @@ static void crear_asis_codigo()
     lv_obj_set_style_text_line_space(s_codigo_lbl, 6, 0);
     lv_obj_set_style_pad_ver(s_codigo_lbl, 6, 0);
     lv_label_set_text(s_codigo_lbl, "");
-    parrafo(c, T_PEQ, C_TEXTO2, "Solo letras A-Z y números del 2 al 7 (no hay 0, 1, 8 ni 9).");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(SOLO_LETRAS_A_Z_Y_NUMEROS_DEL_2));
     lv_obj_t *f = fila_botones(c);
-    boton_texto(f, p.grp, LV_SYMBOL_OK "  Ya lo he apuntado", ya_apuntado_cb);
+    boton_texto(f, p.grp, TXT(YA_LO_HE_APUNTADO), ya_apuntado_cb);
     p.al_mostrar = al_mostrar_codigo;
 }
 
@@ -771,12 +831,12 @@ static void conf_enviar()
     cripto_borrar(a, sizeof(a));
     cripto_borrar(b, sizeof(b));
     if (!ok) {
-        estado(F_CONF, C_ROJO, "No coincide. Revisa el papel (con Atrás vuelves a ver el código).");
+        estado(F_CONF, C_ROJO, TXT(NO_COINCIDE_REVISA_EL_PAPEL_CON));
         return;
     }
     vaciar(F_CONF);
     estado(F_CONF, C_TEXTO2, "");
-    espera(ICO_CANDADO, C_TURQUESA, "Guardando la bóveda", "Guardando en la microSD…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(GUARDANDO_LA_BOVEDA), TXT(GUARDANDO_EN_LA_MICROSD));
     pedir(PED_GUARDAR_NUEVA);
 }
 
@@ -787,13 +847,12 @@ static void crear_asis_conf()
     Form &f = F_CONF;
     f = Form();
     Pantalla &p = nueva_pantalla(P_ASIS_CONFIRMAR, P_ASIS_CODIGO);
-    lv_obj_t *atras = cabecera(p, ICO_LLAVE, "Comprueba el código", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, ICO_LLAVE, TXT(COMPRUEBA_EL_CODIGO), C_AMBAR);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Escríbelo copiándolo de tu papel (da igual mayúsculas, espacios o guiones). Así sabemos "
-            "que está bien apuntado.");
-    campo(f, c, p.grp, false, "Código de recuperación", AUTH_CODIGO_MAX - 1);
-    pie(f, c, p.grp, LV_SYMBOL_OK "  Comprobar", conf_enviar);
+            TXT(ESCRIBELO_COPIANDOLO_DE_TU_PAPEL));
+    campo(f, c, p.grp, false, TXT(CODIGO_DE_RECUPERACION), AUTH_CODIGO_MAX - 1);
+    pie(f, c, p.grp, TXT(COMPROBAR), conf_enviar);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_conf;
 }
@@ -805,11 +864,11 @@ static void login_enviar()
     const char *t = texto(f.campo[0]);
     if (ocupado_global() || esperando_retraso()) return;
     if (!t[0]) {
-        estado(f, C_AMBAR, "Escribe la contraseña.");
+        estado(f, C_AMBAR, TXT(ESCRIBE_LA_CONTRASENA));
         return;
     }
     if (strlen(t) >= sizeof(s_entrar.entrada)) {
-        estado(f, C_ROJO, "Demasiado larga.");
+        estado(f, C_ROJO, TXT(DEMASIADO_LARGA));
         return;
     }
     // 5.2: el intento se cuenta y se guarda en la NVS ANTES de comprobarlo.
@@ -819,7 +878,7 @@ static void login_enviar()
     s_entrar.vincular = s_vincular;
     ocupado(f, true);
     lv_obj_set_style_text_color(f.estado, C_TEXTO2, 0);
-    lv_label_set_text(f.estado, "Comprobando…");
+    lv_label_set_text(f.estado, TXT(COMPROBANDO));
     pedir(PED_ENTRAR);
 }
 
@@ -841,7 +900,7 @@ static void al_mostrar_login()
             estado(f, C_AMBAR, s_msg_login);
         } else if (fallos) {
             char t[80];
-            snprintf(t, sizeof(t), "Fallos seguidos: %u de %u.", (unsigned)fallos, (unsigned)auth_config().limite_fallos);
+            snprintf(t, sizeof(t), TXT(FALLOS_SEGUIDOS_DE), (unsigned)fallos, (unsigned)auth_config().limite_fallos);
             estado(f, C_AMBAR, t);
         } else {
             estado(f, C_TEXTO2, "");
@@ -859,12 +918,12 @@ static void crear_login()
     Form &f = F_LOGIN;
     f = Form();
     Pantalla &p = nueva_pantalla(P_LOGIN, P_LOGIN);
-    cabecera_fija(p, ICO_CANDADO, "Bóveda", C_TURQUESA);
+    cabecera_fija(p, ICO_CANDADO, NO_T("Bóveda"), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
-    campo(f, c, p.grp, true, "Contraseña maestra", AUTH_MAX_CONTRASENA);
-    pie(f, c, p.grp, LV_SYMBOL_OK "  Entrar", login_enviar);
+    campo(f, c, p.grp, true, TXT(CONTRASENA_MAESTRA), AUTH_MAX_CONTRASENA);
+    pie(f, c, p.grp, TXT(ENTRAR), login_enviar);
     lv_obj_t *fo = fila_botones(c);
-    boton_texto(fo, p.grp, "He olvidado la contraseña", olvidada_cb);
+    boton_texto(fo, p.grp, TXT(HE_OLVIDADO_LA_CONTRASENA), olvidada_cb);
     p.al_mostrar = al_mostrar_login;
     p.al_ocultar = al_ocultar_login;
 }
@@ -880,7 +939,7 @@ static void rec_enviar()
     bool forma = codigo_rec_normalizar(t, norm);
     cripto_borrar(norm, sizeof(norm));
     if (!forma || strlen(t) >= sizeof(s_recuperar.codigo)) {
-        estado(f, C_AMBAR, "El código tiene 25 letras y números (A-Z y 2-7), en 5 grupos de 5.");
+        estado(f, C_AMBAR, TXT(EL_CODIGO_TIENE_25_LETRAS_Y));
         return;
     }
     if (!preparar_intento(f)) return;   // 5.2: cuenta como intento (también el código)
@@ -888,7 +947,7 @@ static void rec_enviar()
     borrar_campo(f.campo[0]);
     ocupado(f, true);
     lv_obj_set_style_text_color(f.estado, C_TEXTO2, 0);
-    lv_label_set_text(f.estado, "Comprobando…");
+    lv_label_set_text(f.estado, TXT(COMPROBANDO));
     pedir(PED_RECUPERAR);
 }
 
@@ -909,12 +968,12 @@ static void crear_recuperar()
     Form &f = F_REC;
     f = Form();
     Pantalla &p = nueva_pantalla(P_RECUPERAR, P_LOGIN);
-    lv_obj_t *atras = cabecera(p, ICO_LLAVE, "Recuperar", C_AMBAR);
+    lv_obj_t *atras = cabecera(p, ICO_LLAVE, TXT(RECUPERAR), C_AMBAR);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El código de 25 letras y números que apuntaste en papel. Si falla, cuenta como un intento.");
-    campo(f, c, p.grp, false, "Código de recuperación", AUTH_CODIGO_MAX - 1);
-    pie(f, c, p.grp, LV_SYMBOL_OK "  Comprobar", rec_enviar);
+            TXT(EL_CODIGO_DE_25_LETRAS_Y_NUMEROS));
+    campo(f, c, p.grp, false, TXT(CODIGO_DE_RECUPERACION), AUTH_CODIGO_MAX - 1);
+    pie(f, c, p.grp, TXT(COMPROBAR), rec_enviar);
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_rec;
     p.al_ocultar = al_ocultar_rec;
@@ -936,12 +995,12 @@ static void nueva_enviar()
         e = auth_validar_nueva(c, d);
         if (e != CLAVE_VALIDA) {
             char t[160];
-            snprintf(t, sizeof(t), "Código de coacción: %s", texto_error_clave(e));
+            snprintf(t, sizeof(t), TXT(CODIGO_DE_COACCION_2), texto_error_clave(e));
             estado(f, C_ROJO, t);
             return;
         }
         if (strcmp(a, c) == 0) {
-            estado(f, C_ROJO, "El código de coacción no puede ser la contraseña.");
+            estado(f, C_ROJO, TXT(EL_CODIGO_DE_COACCION_NO_PUEDE_2));
             return;
         }
     }
@@ -956,7 +1015,7 @@ static void nueva_enviar()
     vaciar(f);
     vaciar(F_PREG);
     estado(f, C_TEXTO2, "");
-    espera(ICO_CANDADO, C_TURQUESA, "Guardando", "Guardando la contraseña nueva…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(GUARDANDO), TXT(GUARDANDO_LA_CONTRASENA_NUEVA));
     pedir(PED_ACTUALIZAR);
 }
 
@@ -967,17 +1026,16 @@ static void crear_nueva()
     Form &f = F_NUEVA;
     f = Form();
     Pantalla &p = nueva_pantalla(P_NUEVA_CONTRASENA, P_NUEVA_CONTRASENA);
-    cabecera_fija(p, ICO_CANDADO, "Contraseña nueva", C_TURQUESA);
+    cabecera_fija(p, ICO_CANDADO, TXT(CONTRASENA_NUEVA), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
-    parrafo(c, T_PEQ, C_VERDE, "Código correcto. Pon una contraseña nueva (mínimo 12 caracteres).");
-    campo(f, c, p.grp, true, "Contraseña nueva", AUTH_MAX_CONTRASENA);
-    campo(f, c, p.grp, true, "Repítela", AUTH_MAX_CONTRASENA);
+    parrafo(c, T_PEQ, C_VERDE, TXT(CODIGO_CORRECTO_PON_UNA));
+    campo(f, c, p.grp, true, TXT(CONTRASENA_NUEVA), AUTH_MAX_CONTRASENA);
+    campo(f, c, p.grp, true, TXT(REPITELA), AUTH_MAX_CONTRASENA);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Código de coacción: al cambiar la contraseña hay que volver a ponerlo. Déjalo en blanco "
-            "para no tener ninguno.");
-    campo(f, c, p.grp, true, "Código de coacción (opcional)", AUTH_MAX_CONTRASENA);
-    campo(f, c, p.grp, true, "Repítelo", AUTH_MAX_CONTRASENA);
-    pie(f, c, p.grp, LV_SYMBOL_SAVE "  Guardar", nueva_enviar);
+            TXT(CODIGO_DE_COACCION_AL_CAMBIAR_LA));
+    campo(f, c, p.grp, true, TXT(CODIGO_DE_COACCION_OPCIONAL), AUTH_MAX_CONTRASENA);
+    campo(f, c, p.grp, true, TXT(REPITELO), AUTH_MAX_CONTRASENA);
+    pie(f, c, p.grp, TXT(GUARDAR), nueva_enviar);
     p.al_mostrar = al_mostrar_nueva;
 }
 
@@ -988,18 +1046,18 @@ static void pregunta_enviar()
     const char *t = texto(f.campo[0]);
     if (ocupado_global()) return;
     if (solo_espacios(t)) {
-        estado(f, C_AMBAR, "Escribe la respuesta.");
+        estado(f, C_AMBAR, TXT(ESCRIBE_LA_RESPUESTA));
         return;
     }
     if (strlen(t) >= sizeof(s_pregunta.respuesta)) {
-        estado(f, C_ROJO, "Demasiado larga.");
+        estado(f, C_ROJO, TXT(DEMASIADO_LARGA));
         return;
     }
     uint8_t i = auth_pregunta_control();
     // Como con la contraseña: el intento se guarda ANTES de comprobarlo.
     if (!auth_contar_intento_pregunta()) {
-        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (pregunta)", err_ultimo());
-        estado(f, C_ROJO, "No se pudo guardar el contador de intentos (NVS): no se comprueba nada.");
+        registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_4), err_ultimo());
+        estado(f, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR_3));
         return;
     }
     s_pregunta.indice = i;
@@ -1007,7 +1065,7 @@ static void pregunta_enviar()
     borrar_campo(f.campo[0]);
     ocupado(f, true);
     lv_obj_set_style_text_color(f.estado, C_TEXTO2, 0);
-    lv_label_set_text(f.estado, "Comprobando…");
+    lv_label_set_text(f.estado, TXT(COMPROBANDO));
     pedir(PED_PREGUNTA);
 }
 
@@ -1018,14 +1076,14 @@ static void al_mostrar_pregunta()
     if (i == 0xFF) {
         // Una cabecera sin preguntas solo puede ser una cabecera manipulada: no hay nada
         // que preguntar, así que se aplica 5.4 como con una respuesta incorrecta.
-        autodestruir("La cabecera no tiene preguntas de seguridad: se borra la bóveda…");
+        autodestruir(TXT(LA_CABECERA_NO_TIENE_PREGUNTAS));
         return;
     }
     poner_texto_externo(s_pregunta_txt, auth_cabecera().pregunta[i].texto);
     uint8_t q = auth_intentos_pregunta_quedan();
     char t[64];
-    if (q > 1) snprintf(t, sizeof(t), "Te quedan %u intentos.", q);
-    else snprintf(t, sizeof(t), "Solo tienes 1 intento.");
+    if (q > 1) snprintf(t, sizeof(t), TXT(TE_QUEDAN_INTENTOS), q);
+    else snprintf(t, sizeof(t), TXT(SOLO_TIENES_1_INTENTO));
     lv_label_set_text(s_pregunta_quedan, t);
     if (!ocupado_global()) {
         ocupado(f, false);
@@ -1041,13 +1099,13 @@ static void crear_pregunta()
     Form &f = F_PREGUNTA;
     f = Form();
     Pantalla &p = nueva_pantalla(P_PREGUNTA, P_PREGUNTA);
-    cabecera_fija(p, ICO_AVISO, "Demasiados intentos", C_ROJO);
+    cabecera_fija(p, ICO_AVISO, TXT(DEMASIADOS_INTENTOS), C_ROJO);
     lv_obj_t *c = cuerpo(p, true);
-    parrafo(c, T_PEQ, C_ROJO, "Límite de intentos superado. Si fallas esta respuesta, la bóveda se borra.");
+    parrafo(c, T_PEQ, C_ROJO, TXT(LIMITE_DE_INTENTOS_SUPERADO_SI));
     s_pregunta_quedan = parrafo(c, T_PEQ, C_AMBAR, "");
     s_pregunta_txt = parrafo(c, T_NORMAL, C_TEXTO, "");
-    campo(f, c, p.grp, true, "Respuesta", AUTH_MAX_RESPUESTA);
-    pie(f, c, p.grp, LV_SYMBOL_OK "  Responder", pregunta_enviar);
+    campo(f, c, p.grp, true, TXT(RESPUESTA), AUTH_MAX_RESPUESTA);
+    pie(f, c, p.grp, TXT(RESPONDER), pregunta_enviar);
     p.al_mostrar = al_mostrar_pregunta;
     p.al_ocultar = al_ocultar_pregunta;
 }
@@ -1059,11 +1117,11 @@ static void vinc_enviar()
     const char *t = texto(f.campo[0]);
     if (ocupado_global() || esperando_retraso()) return;
     if (solo_espacios(t)) {
-        estado(f, C_AMBAR, "Escribe la respuesta.");
+        estado(f, C_AMBAR, TXT(ESCRIBE_LA_RESPUESTA));
         return;
     }
     if (strlen(t) >= sizeof(s_pregunta.respuesta)) {
-        estado(f, C_ROJO, "Demasiado larga.");
+        estado(f, C_ROJO, TXT(DEMASIADO_LARGA));
         return;
     }
     uint8_t i = auth_pregunta_control();
@@ -1074,7 +1132,7 @@ static void vinc_enviar()
     borrar_campo(f.campo[0]);
     ocupado(f, true);
     lv_obj_set_style_text_color(f.estado, C_TEXTO2, 0);
-    lv_label_set_text(f.estado, "Comprobando…");
+    lv_label_set_text(f.estado, TXT(COMPROBANDO));
     pedir(PED_VINCULAR);
 }
 
@@ -1083,8 +1141,8 @@ static void al_mostrar_vinc()
     Form &f = F_VINC;
     uint8_t i = auth_pregunta_control();
     if (i == 0xFF) {
-        lv_label_set_text(s_vinc_txt, "(esta bóveda no tiene preguntas de seguridad)");
-        estado(f, C_ROJO, "No se puede vincular a este T-Deck: usa el T-Deck donde se creó.");
+        lv_label_set_text(s_vinc_txt, TXT(ESTA_BOVEDA_NO_TIENE_PREGUNTAS));
+        estado(f, C_ROJO, TXT(NO_SE_PUEDE_VINCULAR_A_ESTE_T));
         lv_obj_add_state(f.btn, LV_STATE_DISABLED);
         return;
     }
@@ -1102,14 +1160,13 @@ static void crear_vincular()
     Form &f = F_VINC;
     f = Form();
     Pantalla &p = nueva_pantalla(P_VINCULAR, P_VINCULAR);
-    cabecera_fija(p, ICO_AVISO, "Otro T-Deck", C_AMBAR);
+    cabecera_fija(p, ICO_AVISO, TXT(OTRO_T_DECK), C_AMBAR);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_AMBAR,
-            "Esta bóveda es de otro T-Deck. Responde a tu pregunta de seguridad; al entrar, quedará "
-            "vinculada a este.");
+            TXT(ESTA_BOVEDA_ES_DE_OTRO_T_DECK));
     s_vinc_txt = parrafo(c, T_NORMAL, C_TEXTO, "");
-    campo(f, c, p.grp, true, "Respuesta", AUTH_MAX_RESPUESTA);
-    pie(f, c, p.grp, LV_SYMBOL_OK "  Responder", vinc_enviar);
+    campo(f, c, p.grp, true, TXT(RESPUESTA), AUTH_MAX_RESPUESTA);
+    pie(f, c, p.grp, TXT(RESPONDER), vinc_enviar);
     p.al_mostrar = al_mostrar_vinc;
     p.al_ocultar = al_ocultar_vinc;
 }
@@ -1128,37 +1185,36 @@ static void reparar_cb(lv_event_t *e)
 static void crear_reparar()
 {
     Pantalla &p = nueva_pantalla(P_REPARAR, P_REPARAR);
-    cabecera_fija(p, ICO_AVISO, "Aviso de seguridad", C_AMBAR);
+    cabecera_fija(p, ICO_AVISO, TXT(AVISO_DE_SEGURIDAD), C_AMBAR);
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_NORMAL, C_AMBAR,
-            "La cabecera de claves no cuadra: alguien la ha cambiado fuera de este T-Deck, o se ha dañado.");
+            TXT(LA_CABECERA_DE_CLAVES_NO_CUADRA));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Tu contraseña (o tu código) es correcta y tus datos están bien. Pero las preguntas de "
-            "seguridad y el código de coacción podrían no ser los tuyos: vuelve a ponerlos.");
+            TXT(TU_CONTRASENA_O_TU_CODIGO_ES));
     lv_obj_t *f = fila_botones(c);
-    boton_texto(f, p.grp, LV_SYMBOL_RIGHT "  Continuar", reparar_cb);
+    boton_texto(f, p.grp, TXT(CONTINUAR), reparar_cb);
 }
 
 // --- Reintentos desde la pantalla de espera ---------------------------------------------------------
 static void reintentar_crear()
 {
-    espera(ICO_CANDADO, C_TURQUESA, "Creando la bóveda", "Midiendo la velocidad de este T-Deck…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(CREANDO_LA_BOVEDA), TXT(MIDIENDO_LA_VELOCIDAD_DE_ESTE_T));
     pedir(PED_CREAR);
 }
 
 static void reintentar_guardar()
 {
-    espera(ICO_CANDADO, C_TURQUESA, "Guardando la bóveda", "Guardando en la microSD…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(GUARDANDO_LA_BOVEDA), TXT(GUARDANDO_EN_LA_MICROSD));
     pedir(PED_GUARDAR_NUEVA);
 }
 
 static void reintentar_actualizar()
 {
-    espera(ICO_CANDADO, C_TURQUESA, "Guardando", "Guardando en la microSD…");
+    espera(ICO_CANDADO, C_TURQUESA, TXT(GUARDANDO), TXT(GUARDANDO_EN_LA_MICROSD));
     pedir(PED_ACTUALIZAR);
 }
 
-static void reintentar_autodestruir() { autodestruir("Borrando la bóveda…"); }
+static void reintentar_autodestruir() { autodestruir(TXT(BORRANDO_LA_BOVEDA_2)); }
 
 // --- Trabajos terminados ---------------------------------------------------------------------------
 static void terminado(Pedido p)
@@ -1169,7 +1225,7 @@ static void terminado(Pedido p)
             s_raiz = P_ASIS_CODIGO;
             mostrar(P_ASIS_CODIGO);
         } else {
-            espera_error("No se pudo crear la bóveda (fallo del generador aleatorio).", "Volver a intentar",
+            espera_error(TXT(NO_SE_PUDO_CREAR_LA_BOVEDA_FALLO), TXT(VOLVER_A_INTENTAR),
                          reintentar_crear);
         }
         break;
@@ -1187,10 +1243,10 @@ static void terminado(Pedido p)
         } else if (s_crear.ya_habia) {
             borrar_codigo_mostrado();
             auth_crear_borrar(&s_crear);
-            espera_error("Ya hay una bóveda en esta microSD (¿la has cambiado?): no se ha tocado.", "Continuar",
+            espera_error(TXT(YA_HAY_UNA_BOVEDA_EN_ESTA), TXT(CONTINUAR_2),
                          ir_a_entrada);
         } else {
-            espera_error("No se pudo guardar en la microSD.", "Volver a intentar", reintentar_guardar);
+            espera_error(TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_4), TXT(VOLVER_A_INTENTAR), reintentar_guardar);
         }
         break;
 
@@ -1210,7 +1266,7 @@ static void terminado(Pedido p)
                 entrar(s_entrar.dek);
             }
         } else {
-            fallo_intento(F_LOGIN, "Contraseña incorrecta");
+            fallo_intento(F_LOGIN, TXT(CONTRASENA_INCORRECTA));
         }
         cripto_borrar(&s_entrar, sizeof(s_entrar));
         break;
@@ -1226,7 +1282,7 @@ static void terminado(Pedido p)
             estado(F_NUEVA, C_TEXTO2, "");
             mostrar(s_raiz);
         } else {
-            fallo_intento(F_REC, "Código incorrecto");
+            fallo_intento(F_REC, TXT(CODIGO_INCORRECTO));
         }
         cripto_borrar(&s_recuperar, sizeof(s_recuperar));
         break;
@@ -1237,14 +1293,14 @@ static void terminado(Pedido p)
             // 5.4: correcta -> contador a 0 y vuelta al login.
             auth_reiniciar_contadores();
             s_espera_hasta = 0;
-            snprintf(s_msg_login, sizeof(s_msg_login), "Respuesta correcta: puedes volver a intentarlo.");
+            snprintf(s_msg_login, sizeof(s_msg_login), TXT(RESPUESTA_CORRECTA_PUEDES_VOLVER));
             s_raiz = (auth_mac_coincide() || s_vincular) ? P_LOGIN : P_VINCULAR;
             mostrar(s_raiz);
         } else if (auth_pregunta_agotada()) {
-            autodestruir("Respuesta incorrecta: borrando la bóveda (solo /carpeta_segura)…");
+            autodestruir(TXT(RESPUESTA_INCORRECTA_BORRANDO_LA));
         } else {
             char t[96];
-            snprintf(t, sizeof(t), "Respuesta incorrecta. Te quedan %u intentos.", auth_intentos_pregunta_quedan());
+            snprintf(t, sizeof(t), TXT(RESPUESTA_INCORRECTA_TE_QUEDAN), auth_intentos_pregunta_quedan());
             estado(F_PREGUNTA, C_ROJO, t);
         }
         cripto_borrar(&s_pregunta, sizeof(s_pregunta));
@@ -1255,12 +1311,11 @@ static void terminado(Pedido p)
         if (s_pregunta.ok) {
             auth_deshacer_intento();   // la respuesta era buena: ese intento no cuenta
             s_vincular = true;
-            snprintf(s_msg_login, sizeof(s_msg_login), "Respuesta correcta. Al entrar, la bóveda quedará "
-                                                       "vinculada a este T-Deck.");
+            snprintf(s_msg_login, sizeof(s_msg_login), TXT(RESPUESTA_CORRECTA_AL_ENTRAR_LA));
             s_raiz = P_LOGIN;
             mostrar(P_LOGIN);
         } else {
-            fallo_intento(F_VINC, "Respuesta incorrecta");
+            fallo_intento(F_VINC, TXT(RESPUESTA_INCORRECTA));
         }
         cripto_borrar(&s_pregunta, sizeof(s_pregunta));
         break;
@@ -1276,34 +1331,34 @@ static void terminado(Pedido p)
         } else if (s_actualizar.coaccion_es_clave) {
             // Solo puede pasar al reparar: el código de coacción escrito abre la bóveda.
             auth_actualizar_borrar(&s_actualizar);
-            estado(F_COA, C_ROJO, "Ese código abre la bóveda: es tu contraseña. Pon otro distinto o déjalo en blanco.");
+            estado(F_COA, C_ROJO, TXT(ESE_CODIGO_ABRE_LA_BOVEDA_ES_TU));
             mostrar(P_ASIS_COACCION);
         } else {
-            espera_error("No se pudo guardar en la microSD.", "Volver a intentar", reintentar_actualizar);
+            espera_error(TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_4), TXT(VOLVER_A_INTENTAR), reintentar_actualizar);
         }
         break;
 
     case PED_AUTODESTRUIR:
         if (!s_borrar.ok) {
             // Sin terminar (¿falta la tarjeta?): el borrado sigue pendiente, también tras reiniciar.
-            espera_error("No se pudo terminar el borrado (¿falta la microSD?).", "Reintentar", reintentar_autodestruir);
+            espera_error(TXT(NO_SE_PUDO_TERMINAR_EL_BORRADO), TXT(REINTENTAR_2), reintentar_autodestruir);
             break;
         }
         auth_reiniciar_contadores();
         auth_cerrar_sesion();
         soltar_dek_pendiente();
-        snprintf(s_msg_bienvenida, sizeof(s_msg_bienvenida), "La bóveda anterior se ha borrado.");
+        snprintf(s_msg_bienvenida, sizeof(s_msg_bienvenida), TXT(LA_BOVEDA_ANTERIOR_SE_HA_BORRADO));
         s_raiz = P_BIENVENIDA;
         mostrar(P_BIENVENIDA);
         break;
 
     case PED_DE_CERO:
         if (!s_borrar.ok) {
-            espera_error("No se pudo borrar /carpeta_segura (¿falta la microSD?).", "Volver", ir_a_entrada);
+            espera_error(TXT(NO_SE_PUDO_BORRAR_CARPETA_SEGURA), TXT(VOLVER), ir_a_entrada);
             break;
         }
         auth_reiniciar_contadores();
-        snprintf(s_msg_bienvenida, sizeof(s_msg_bienvenida), "/carpeta_segura se ha borrado.");
+        snprintf(s_msg_bienvenida, sizeof(s_msg_bienvenida), TXT(CARPETA_SEGURA_SE_HA_BORRADO));
         s_raiz = P_BIENVENIDA;
         mostrar(P_BIENVENIDA);
         break;
@@ -1331,7 +1386,11 @@ static TrabajoCripto funcion(Pedido p, void **arg)
 }
 
 // --- Lo que ve ui.cpp ---------------------------------------------------------------------------------
-bool pantalla_publica(PantallaId id) { return id == P_ARRANQUE || (id >= P_SIN_SD && id <= P_REPARAR); }
+bool pantalla_publica(PantallaId id)
+{
+    return id == P_ARRANQUE || (id >= P_SIN_SD && id <= P_REPARAR) || id == P_IDIOMA_INICIAL ||
+           id == P_TECLADO_INICIAL;
+}
 
 PantallaId ui_auth_raiz() { return s_raiz; }
 
@@ -1339,12 +1398,19 @@ PantallaId ui_auth_entrada()
 {
     if (auth_sesion_abierta()) return P_INICIO;
     s_vincular = false;
-    switch (auth_arranque(storage_sd_lista())) {
+    EstadoArranque a = auth_arranque(storage_sd_lista());
+    // Con una bóveda ya hecha (de antes de la V4) y sin idioma elegido: español, sin preguntar.
+    if (a != ARR_SIN_SD && a != ARR_SIN_BOVEDA && ajustes_idioma() == AJ_IDIOMA_SIN_ELEGIR)
+        ajustes_set_idioma(AJ_IDIOMA_ES);
+    switch (a) {
     case ARR_SIN_SD: s_raiz = P_SIN_SD; break;
     case ARR_BORRADO_PENDIENTE:
-        autodestruir("Se falló la pregunta de seguridad y el borrado no terminó (¿se apagó?). Se termina ahora…");
+        autodestruir(TXT(SE_FALLO_LA_PREGUNTA_DE));
         break;
-    case ARR_SIN_BOVEDA: s_raiz = P_BIENVENIDA; break;
+    case ARR_SIN_BOVEDA:
+        // La primera vez (V4): antes del asistente, el idioma y el teclado del ordenador.
+        s_raiz = ajustes_idioma() == AJ_IDIOMA_SIN_ELEGIR ? P_IDIOMA_INICIAL : P_BIENVENIDA;
+        break;
     case ARR_CABECERA_MAL: s_raiz = P_CABECERA_MAL; break;
     case ARR_PREGUNTA: s_raiz = P_PREGUNTA; break;
     case ARR_VINCULAR:
@@ -1401,6 +1467,8 @@ void crear_pantallas_auth()
     crear_sin_sd();
     crear_cab_mal();
     crear_espera();
+    crear_idioma_inicial();
+    crear_teclado_inicial();
     crear_bienvenida();
     crear_asis_pwd();
     crear_asis_preg();
@@ -1457,11 +1525,10 @@ void ui_auth_loop()
             uint8_t paso = s_crear.paso, pasos = s_crear.pasos;
             char t[128];
             if (paso <= 1) {
-                snprintf(t, sizeof(t), "Midiendo la velocidad de este T-Deck…");
+                snprintf(t, sizeof(t), TXT(MIDIENDO_LA_VELOCIDAD_DE_ESTE_T));
             } else {
                 unsigned quedan = (unsigned)((pasos >= paso ? pasos - paso + 1 : 1) * 5 + 1) / 2;
-                snprintf(t, sizeof(t), "Calculando las claves: paso %u de %u\n(unos %u s; cada paso tarda ~2,5 s "
-                                       "a propósito, para frenar a quien pruebe contraseñas).",
+                snprintf(t, sizeof(t), TXT(CALCULANDO_LAS_CLAVES_PASO_DE),
                          paso, pasos, quedan);
             }
             if (strcmp(lv_label_get_text(s_espera_txt), t) != 0) lv_label_set_text(s_espera_txt, t);
@@ -1473,7 +1540,7 @@ void ui_auth_loop()
         uint32_t limite = (uint32_t)auth_config().bloqueo_s * 1000u;
         if (ahora - entrada_ultima_actividad() >= limite) {
             char m[64];
-            snprintf(m, sizeof(m), "Bloqueada tras %u min sin usarla.", (unsigned)(auth_config().bloqueo_s / 60));
+            snprintf(m, sizeof(m), TXT(BLOQUEADA_TRAS_MIN_SIN_USARLA), (unsigned)(auth_config().bloqueo_s / 60));
             ui_auth_bloquear(m);
         }
     }

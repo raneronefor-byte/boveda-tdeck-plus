@@ -1,215 +1,238 @@
+**English** · [Español](README.es.md)
+
 > [!WARNING]
-> **Versión de pruebas: úsala con datos de prueba y no como única copia de tus contraseñas.**
+> **Test version: use it with test data and not as the only copy of your passwords.**
 
 > [!CAUTION]
-> **AVISO:** Bóveda es un proyecto personal en fase de pruebas. Se ofrece tal cual, sin ninguna garantía. Úsalo bajo tu propia responsabilidad: el autor no se hace responsable de pérdidas de datos, daños en el dispositivo ni de ningún otro problema derivado de su uso. Haz siempre copias de seguridad y no guardes todavía datos reales. Este aviso se suma a la ausencia de garantía que ya indica la licencia GPL-3.0.
+> **NOTICE:** Bóveda is a personal project in a testing phase. It is provided as is, without any warranty. Use it at your own risk: the author is not responsible for data loss, damage to the device or any other problem arising from its use. Always make backups and do not store real data yet. This notice is in addition to the absence of warranty already stated in the GPL-3.0 license.
 
 # Bóveda
 
-**Bóveda — firmware para LilyGO T-Deck Plus**
+**Bóveda — firmware for the LilyGO T-Deck Plus**
 
-Bóveda convierte el LilyGO T-Deck Plus (ESP32-S3, con teclado, pantalla táctil, bola y GPS) en una libreta
-cifrada de bolsillo: notas y contraseñas guardadas cifradas en la microSD, y unas cuantas utilidades. Funciona
-sin internet, está en español y se instala con M5Launcher. También graba notas de voz, cifradas, y escribe tus
-usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
+Bóveda ("vault" in Spanish) turns the LilyGO T-Deck Plus (ESP32-S3, with keyboard, touch screen, trackball and
+GPS) into an encrypted pocket notebook: notes and passwords stored encrypted on the microSD card, and a few
+utilities. It works without internet, in English or Spanish, and it is installed with M5Launcher. It also records
+encrypted voice notes, and it types your usernames and passwords on the computer through the USB cable, like a
+keyboard.
 
-## Qué hace hoy
+## What it does today
 
-### Seguridad
-- Todo se guarda cifrado (AES-256-GCM) en la microSD, dentro de la carpeta `/carpeta_segura/`.
-- La contraseña maestra no se guarda en ningún sitio: la clave sale de ella con PBKDF2-HMAC-SHA256, que tarda
-  2 o 3 segundos a propósito para frenar a quien pruebe contraseñas.
-- Código de recuperación, para apuntarlo en papel, por si olvidas la contraseña maestra.
-- Esperas cada vez más largas tras cada fallo y un límite de fallos. Pasado el límite, hace una pregunta de
-  seguridad: si también se falla, la bóveda se borra.
-- Código de coacción (opcional): una contraseña falsa que borra la bóveda y enseña una vacía, como si nada.
-- Bloqueo automático tras unos minutos sin usarlo.
-- Copias de seguridad cifradas (las 3 últimas) y guardado a prueba de cortes de batería.
-- Bluetooth y LoRa, apagados. El Wi-Fi, también, salvo cuando hace falta.
+### Two languages: English and Spanish (since v0.7.13)
+- The first time it starts, it asks for the language ("Español" or "English") and then for your computer's
+  keyboard layout (Spanish or US English), for typing over USB. You can change them at any time in Settings →
+  Language and in Settings → USB keyboard.
+- If you already had a vault from an earlier version, it stays in Spanish and asks nothing.
+- Everything appears in the chosen language: the screens, the messages, the test reports and the Transfer web
+  page.
+- Errors carry a code that is the same in both languages (for example, `E-SD-01`), so that it can be looked up
+  even if the report is in the other language.
 
-### Notas y contraseñas
-- Notas con título y color.
-- Contraseñas por web, con varios usuarios en cada una y búsqueda. Van en dos grupos: «Mías» y «Google» (las
-  importadas del archivo CSV de contraseñas de Google).
-- «Sugerir contraseña»: el T-Deck crea una al azar, con el largo y los símbolos que elijas, o una «fácil de
-  recordar».
-- Contraseñas antiguas (desde la v0.7.12): las 5 últimas de cada cuenta, con la fecha del cambio si la hora era
-  fiable. Se ven con el ojo y se pueden borrar. Cualquier cambio de contraseña, en el T-Deck o en la web, guarda
-  la antigua.
+### Security
+- Everything is stored encrypted (AES-256-GCM) on the microSD card, inside the `/carpeta_segura/` folder.
+- The master password is not stored anywhere: the key is derived from it with PBKDF2-HMAC-SHA256, which takes 2 or
+  3 seconds on purpose to slow down anyone trying passwords.
+- A recovery code, to write down on paper, in case you forget the master password.
+- Longer and longer waits after each failed attempt, and a limit of failed attempts. Past the limit, it asks a
+  security question: if that also fails, the vault is erased.
+- Duress code (optional): a fake password that erases the vault and shows an empty one, as if nothing happened.
+- Automatic lock after a few minutes without use.
+- Encrypted backups (the last 3) and saving that survives battery cuts.
+- Bluetooth and LoRa are off. So is Wi-Fi, except when it is needed.
 
-### Escribir por USB: el T-Deck como teclado (desde la v0.7.12)
-- Conecta el T-Deck al ordenador con un cable USB: se presenta como un teclado, y nada más (ni puerto serie ni
-  pendrive). Está pensado para Windows, Linux y Android (con un cable OTG). Probado con el T-Deck en una
-  Raspberry Pi; en Windows y en Android se ha comprobado con sus distribuciones de teclado, pero todavía no con
-  el aparato: si te falla, avisa.
-- En cada contraseña guardada, tres botones: «Escribir usuario», «Escribir contraseña» y «Usuario + Tab +
-  contraseña». Están en gris si no hay ningún ordenador conectado; arriba, un icono de USB dice si lo hay.
-- Al pulsar uno, una cuenta atrás de 3 segundos te deja poner el cursor en el campo del ordenador. Nunca pulsa
-  Intro, y el Tab solo va entre el usuario y la contraseña.
-- Lo paran cualquier tecla del T-Deck, la bola, tocar la pantalla, bloquearlo o quitar el cable. Con la bóveda
-  bloqueada no escribe nada.
-- **Cambiar la contraseña de una web**, paso a paso: «Escribir antigua» → «Generar nueva» → «Escribir nueva» (la
-  escribe dos veces, para el campo nuevo y el de confirmar) → «Confirmar cambio». Hasta que confirmas, la nueva
-  queda guardada (cifrada) como pendiente y la antigua no se borra; al confirmar, la antigua pasa a «Contraseñas
-  antiguas».
-- Configuración → Teclado USB: la distribución (español o inglés de EE. UU.), la velocidad (normal o lenta, para
-  ordenadores que se comen letras) y «Escribir un texto de prueba».
-- **El ordenador tiene que tener la misma distribución que el T-Deck.** En Windows y en la Raspberry Pi es la
-  distribución del teclado del sistema; en Android, la del teclado físico (Ajustes → Sistema → Teclado → Teclado
-  físico; el nombre exacto cambia según el móvil). Si el ordenador tiene el Bloq Mayús puesto, el T-Deck lo quita
-  antes de escribir y lo vuelve a poner después.
-- Con la distribución española, cinco signos no salen igual en todos los sistemas, y el T-Deck avisa antes de
-  escribirlos: `` ~ ^ ` ´ ¨ ``. En Windows deberían salir bien. En Android, `` ~ ^ ` `` salen como `˜ ˆ ˋ` (se
-  parecen, pero son otros). En Linux, `´ ¨` salen como `' "` y la `~` puede llevar un espacio de más. Si una
-  contraseña los lleva y la vas a escribir en Android, pon la distribución inglés (EE. UU.) en el móvil y en el
-  T-Deck. Las letras, las cifras, la ñ, las tildes y los demás signos salen bien en Linux, y en Windows y en
-  Android también deberían salir bien.
-- Con la distribución inglesa solo se escriben las letras sin tilde, las cifras y los signos del teclado inglés:
-  si un texto lleva una ñ, una tilde o un €, el T-Deck avisa y no escribe nada.
-- **Conecta el cable USB solo cuando la Bóveda ya esté en marcha, y solo a ordenadores tuyos** (el porqué está
-  en «Aviso», abajo).
+### Notes and passwords
+- Notes with a title and a colour.
+- Passwords by website, with several users on each one, and search. They are in two groups: "Mine" and "Google"
+  (the ones imported from Google's password CSV file).
+- "Suggest password": the T-Deck creates a random one, with the length and symbols you choose, or an "Easy to
+  remember" one.
+- Old passwords (since v0.7.12): the last 5 of each account, with the date of the change if the time was
+  reliable. They are shown with the eye button and can be deleted. Any password change, on the T-Deck or on the
+  web page, keeps the old one.
 
-### Utilidades
-Calculadora normal y científica, calendario con los festivos nacionales y notas para cada día, GPS con lugares
-guardados (distancia y dirección hasta ellos), generador de contraseñas y de frases, códigos de verificación en
-dos pasos (TOTP), cronómetro y temporizador, salida y puesta del sol, linterna, estado del equipo (batería y
-microSD) y dados y moneda.
+### Typing over USB: the T-Deck as a keyboard (since v0.7.12)
+- Connect the T-Deck to the computer with a USB cable: it presents itself as a keyboard, and nothing else (no
+  serial port, no USB drive). It is meant for Windows, Linux and Android (with an OTG cable). Tested with the
+  T-Deck on a Raspberry Pi; on Windows and Android it has been checked against their keyboard layouts, but not yet
+  with the device: if it fails for you, please report it.
+- On each saved password, three buttons: "Type username", "Type password" and "Username + Tab + password". They
+  are grey if no computer is connected; at the top, a USB icon tells you whether there is one.
+- When you press one, a 3-second countdown lets you put the cursor in the computer's field. It never presses
+  Enter, and Tab only goes between the username and the password.
+- Any key on the T-Deck, the trackball, touching the screen, locking it or unplugging the cable stops it. With the
+  vault locked it types nothing.
+- **Changing a website's password**, step by step: "Type old" → "Generate new" → "Type new" (it types it twice,
+  for the new field and the confirmation field) → "Confirm change". Until you confirm, the new one is kept
+  (encrypted) as pending and the old one is not deleted; when you confirm, the old one goes to "Old passwords".
+- Settings → USB keyboard: the layout (Spanish or US English), the speed (normal, or slow for computers that drop
+  letters), the natural rhythm and "Type a test text".
+- Natural rhythm (since v0.7.13; on by default): the time between one key and the next changes a little at
+  random, like when a person types. It takes a bit longer (a few tenths of a second for a 20-letter password). It
+  can be turned off in Settings → USB keyboard.
+- **The computer must use the same layout as the T-Deck.** On Windows and on the Raspberry Pi it is the system's
+  keyboard layout; on Android, the physical keyboard's layout (Settings → System → Keyboard → Physical keyboard;
+  the exact name depends on the phone). If the computer has Caps Lock on, the T-Deck turns it off before typing
+  and turns it back on afterwards.
+- With the Spanish layout, five signs do not come out the same on every system, and the T-Deck warns before
+  typing them: `` ~ ^ ` ´ ¨ ``. On Windows they should come out right. On Android, `` ~ ^ ` `` come out as
+  `˜ ˆ ˋ` (they look alike, but they are different characters). On Linux, `´ ¨` come out as `' "` and the `~` may
+  get an extra space. If a password has any of them and you are going to type it on Android, set the US English
+  layout on the phone and on the T-Deck. Letters, digits, ñ, accented letters and the other signs come out right
+  on Linux, and should also come out right on Windows and Android.
+- With the US English layout, only letters without accents, digits and the signs of the US keyboard can be typed:
+  if a text has an ñ, an accent or a €, the T-Deck warns and types nothing.
+- **Connect the USB cable only when Bóveda is already running, and only to your own computers** (the reason is in
+  "Notice", below).
 
-El generador hace también contraseñas «fáciles de recordar» (desde la v0.7.12), como
-`Caballo.Puerta.Nube.Lento.Mar.27`: 5 palabras en español sin tildes ni ñ y un número de 2 cifras (más de 60
-bits). Solo letras, cifras y puntos, así que salen igual con teclado español o inglés. «Guardar como contraseña
-nueva» la guarda con el nombre, el usuario y el enlace de la página.
+### Utilities
+Normal and scientific calculator, calendar with Spain's national holidays and notes for each day, GPS with saved
+places (distance and direction to them), password and phrase generator, two-step verification codes (TOTP),
+stopwatch and timer, sunrise and sunset, flashlight, device status (battery and microSD card) and dice and coin.
 
-### Grabadora de voz
-- Graba con el micrófono del T-Deck Plus (16 kHz, mono): la tecla del micrófono (o un botón grande) empieza y
-  para. Mientras graba se ve un aviso rojo con el tiempo y el nivel del sonido.
-- Hasta 2 minutos por grabación (unos 3,8 MB). Antes de empezar mira el espacio de la microSD: si no cabe
-  entera, avisa y graba lo que quepa; si queda muy poco, no empieza.
-- Usa una pareja de micrófonos cada vez y, si por una no llega sonido, cambia sola a la otra. Quita los
-  graves por debajo de 80 Hz (zumbidos y golpes).
-- La sensibilidad (Baja, Media o Alta) cambia de verdad la ganancia del micrófono (desde la v0.7.11).
-- Zumbido de fondo (desde la v0.7.11): Configuración → Diagnóstico («Grabadora de voz» o «Probarlo todo») escucha 2 s de silencio y,
-  si oye un tono fijo, lo quita de las grabaciones siguientes con un filtro estrecho (hasta 2 tonos). Si la
-  tarjeta falla una vez al escribir un trozo, se repite sin perder nada.
-- El sonido nunca se guarda sin cifrar: se cifra por trozos de 8 KB mientras se graba, dentro de
-  `/carpeta_segura/`. En la tarjeta solo se ve un nombre al azar; el nombre de verdad, la fecha y la duración
-  van en la base de datos cifrada.
-- Si se bloquea el T-Deck, se sale de la pantalla o se queda sin batería mientras graba, se guarda lo grabado
-  hasta ese momento (tras un corte de luz, como mucho se pierde el último segundo).
-- Lista con fecha y duración. Cada grabación se escucha por el altavoz (con pausa, ±10 s y volumen), se
-  renombra y se borra con borrado seguro.
-- Al escuchar suena enseguida: mientras tanto, el T-Deck descifra el resto en su memoria PSRAM. Cuando acaba,
-  la pausa y los saltos son instantáneos. Esa copia se pone a cero al terminar, al salir, al bloquear y al
-  borrar. El volumen se ajusta al nivel de cada grabación (una grabada bajita suena más fuerte).
-- Desde la web de Transferir se escuchan en el móvil y se bajan como `.wav`.
+The generator also makes "Easy to remember" passwords (since v0.7.12). With Bóveda in English (since v0.7.13) they
+are 5 English words from the BIP-0039 list and a 2-digit number, like `Horse.Door.Cloud.Slow.Sea.27` (more than 60
+bits); in Spanish, 5 Spanish words without accents or ñ, like `Caballo.Puerta.Nube.Lento.Mar.27`. Only letters,
+digits and dots, so they come out the same with a Spanish or English keyboard. "Save as a new password" saves it
+with the name, the username and the link of the website. "Type over USB" (since v0.7.13) types the generated password
+over USB, like saved passwords; if you leave the Generator without saving it, it asks whether to save it.
 
-### Configuración
-- Wi-Fi apagado por defecto: solo se conecta a las redes que autorices tú.
-- Hora del GPS, de internet (NTP) o puesta a mano, con la zona horaria que elijas.
-- El tiempo (de Open-Meteo), enviando la ubicación redondeada a unos 10 km.
-- Accesibilidad: Mayús, Alt y Sym se quedan puestas sin mantenerlas pulsadas, pulsación larga para la ñ y las
-  tildes, teclado en pantalla y letra grande.
-- Teclado USB: distribución, velocidad y texto de prueba (ver «Escribir por USB»).
+### Voice recorder
+- It records with the T-Deck Plus's microphone (16 kHz, mono): the microphone key (or a big button) starts and
+  stops it. While it records, a red banner shows the time and the sound level.
+- Up to 2 minutes per recording (about 3.8 MB). Before starting it checks the space on the microSD card: if the
+  whole recording does not fit, it warns and records what fits; if there is very little space, it does not start.
+- It uses one pair of microphones at a time and, if no sound comes from one, it switches to the other by itself.
+  It removes the bass below 80 Hz (hum and knocks).
+- The sensitivity (Low, Medium or High) really changes the microphone's gain (since v0.7.11).
+- Background hum (since v0.7.11): Settings → Diagnostics ("Voice recorder" or "Test everything") listens to 2 s of
+  silence and, if it hears a steady tone, removes it from the following recordings with a narrow filter (up to 2
+  tones). If the card fails once while writing a piece, it is repeated without losing anything.
+- The sound is never stored unencrypted: it is encrypted in 8 KB pieces while it records, inside
+  `/carpeta_segura/`. On the card only a random name can be seen; the real name, the date and the length are in the
+  encrypted database.
+- If the T-Deck is locked, you leave the screen or the battery runs out while it records, what was recorded up to
+  that moment is kept (after a power cut, at most the last second is lost).
+- A list with date and length. Each recording can be played on the speaker (with pause, ±10 s and volume), renamed
+  and deleted with secure erasing.
+- Playback starts right away: meanwhile, the T-Deck decrypts the rest into its PSRAM memory. When it finishes,
+  pausing and jumping are instant. That copy is zeroed when playback ends, when you leave, when it locks and when
+  you delete. The volume adapts to the level of each recording (a quiet one plays louder).
+- From the Transfer web page they can be played on the phone and downloaded as `.wav`.
 
-### Transferir por la web
-- El T-Deck crea su propia red Wi-Fi (con nombre y clave nuevos cada vez, y un código QR para conectar el móvil).
-- Desde el navegador del móvil puedes ver y editar las notas y las contraseñas, subir y bajar archivos de texto,
-  escuchar y bajar las grabaciones de voz (`.wav`) e importar el CSV de contraseñas de Google.
-- Con http o con https (con un certificado creado en el propio T-Deck), a elegir.
-- Se apaga sola: la sesión caduca a los 5 minutos sin uso y la red, a los 10 (30 como máximo).
+### Settings
+- Wi-Fi off by default: it only connects to the networks you authorise.
+- Time from the GPS, from the internet (NTP) or set by hand, with the time zone you choose.
+- The weather (from Open-Meteo), sending the location rounded to about 10 km.
+- Accessibility: Shift, Alt and Sym stay on without holding them, long press for ñ and accented letters, on-screen
+  keyboard and large text.
+- Language: English or Spanish.
+- USB keyboard: layout, speed, natural rhythm and test text (see "Typing over USB").
 
-### Diagnóstico
-- Configuración → Diagnóstico → «Probarlo todo» hace más de 200 pruebas automáticas con datos falsos (cifrado,
-  base de datos, pantallas, web, grabadora con audio falso, teclado USB con un ordenador de mentira…) y deja un
-  informe de texto en la microSD. Las pruebas del teclado USB nunca escriben nada en tu ordenador.
-- Al arrancar dice por qué se reinició la última vez, también si lo pidió un ordenador por el USB de fábrica del
-  chip.
+### Transfer over the web
+- The T-Deck creates its own Wi-Fi network (with a new name and key every time, and a QR code to connect the
+  phone).
+- From the phone's browser you can view and edit notes and passwords, upload and download text files, play and
+  download the voice recordings (`.wav`) and import Google's password CSV.
+- With http or https (with a certificate created on the T-Deck itself), as you prefer.
+- It turns itself off: the session expires after 5 minutes without use and the network after 10 (30 at most).
 
-## Qué necesitas
-- Un LilyGO T-Deck Plus. Solo se ha probado en ese modelo.
-- Una microSD en FAT32.
-- M5Launcher instalado en el T-Deck.
+### Diagnostics
+- Settings → Diagnostics → "Test everything" runs more than 200 automatic tests with fake data (encryption,
+  database, screens, web, recorder with fake audio, USB keyboard with a pretend computer…) and leaves a text
+  report on the microSD card. The USB keyboard tests never type anything on your computer.
+- Each test has its own code (for example, `P-CIF-03`): it appears in the report and, on the screen, next to the
+  tests that fail.
+- The reports are saved in a folder for each version, with the version also in the file name (for example,
+  `/boveda_diagnostico/v0.7.13/probarlo_todo_v0.7.13_001.txt`). None is ever deleted: you delete them whenever you
+  want.
+- At startup it says why it restarted last time, including whether a computer asked for it through the chip's
+  factory USB.
 
-## Cómo instalarlo con M5Launcher
-1. Si aún no tienes M5Launcher en el T-Deck, instálalo con el instalador web que enlaza su página:
+## What you need
+- A LilyGO T-Deck Plus. It has only been tested on that model.
+- A microSD card in FAT32.
+- M5Launcher installed on the T-Deck.
+
+## How to install it with M5Launcher
+1. If you do not have M5Launcher on the T-Deck yet, install it with the web installer linked from its page:
    https://github.com/bmorcelli/Launcher
-2. Descarga el último `boveda-vX.Y.Z.bin` de la sección **Releases** de este repositorio.
-3. Copia ese `.bin` a la microSD.
-4. Pon la microSD en el T-Deck y enciéndelo. En M5Launcher, abre la microSD («SD»), elige el `.bin` e
-   instálalo. (También se puede subir el `.bin` con la WebUI de M5Launcher.)
-5. La primera vez, Bóveda abre un asistente:
-   - Elige la contraseña maestra: 12 caracteres como mínimo; mejor 4 o 5 palabras al azar.
-   - **Apunta en papel el código de recuperación.** Sale una sola vez.
-   - Elige las preguntas de seguridad.
+2. Download the latest `boveda-vX.Y.Z.bin` from the **Releases** section of this repository.
+3. Copy that `.bin` to the microSD card.
+4. Put the microSD card in the T-Deck and turn it on. In M5Launcher, open the microSD card ("SD"), choose the
+   `.bin` and install it. (The `.bin` can also be uploaded with M5Launcher's WebUI.)
+5. The first time, Bóveda asks for the language and your computer's keyboard, and then opens a wizard:
+   - Choose the master password: at least 12 characters; better 4 or 5 random words.
+   - **Write the recovery code down on paper.** It is shown only once.
+   - Choose the security questions.
 
-Deja la microSD puesta: ahí están tus datos, cifrados. Para actualizar Bóveda, instala el `.bin` nuevo igual;
-tus datos siguen en la microSD.
+Leave the microSD card in: your data is there, encrypted. To update Bóveda, install the new `.bin` the same way;
+your data stays on the microSD card.
 
-**Antes de actualizar, haz una copia de tu bóveda**, sobre todo de la v0.7.11 a la v0.7.12: la v0.7.12 guarda los
-datos con un formato nuevo, y en cuanto guarde algo la v0.7.11 ya no podrá abrirlos. Para hacer la copia:
-1. Con la versión de antes todavía instalada, apaga el T-Deck y saca la microSD.
-2. En el ordenador, copia la carpeta `carpeta_segura` (está en la raíz de la microSD) entera a una carpeta del
-   ordenador. Va cifrada: sin tu contraseña maestra no se puede leer.
-3. Vuelve a poner la microSD e instala la versión nueva.
+**Before updating, make a copy of your vault**, especially from v0.7.11 to v0.7.12: v0.7.12 stores the data in a
+new format, and as soon as it saves something, v0.7.11 will no longer be able to open it. To make the copy:
+1. With the earlier version still installed, turn off the T-Deck and take out the microSD card.
+2. On the computer, copy the whole `carpeta_segura` folder (it is at the root of the microSD card) to a folder on
+   the computer. It is encrypted: without your master password it cannot be read.
+3. Put the microSD card back and install the new version.
 
-Para volver a la versión de antes: instálala desde M5Launcher y, en la microSD, cambia la carpeta
-`carpeta_segura` por tu copia (borra la que hay y pon la copia con el mismo nombre). Se abre con la contraseña
-maestra que tenías al hacer la copia, y se pierde lo que hayas cambiado después.
+To go back to the earlier version: install it from M5Launcher and, on the microSD card, replace the
+`carpeta_segura` folder with your copy (delete the one that is there and put the copy with the same name). It
+opens with the master password you had when you made the copy, and whatever you changed afterwards is lost.
 
-Bóveda nunca formatea la tarjeta. Solo usa `/carpeta_segura/`, y `/boveda_diagnostico/` para los informes de
-las pruebas. M5Launcher y lo demás que tengas en la tarjeta no se tocan.
+Bóveda never formats the card. It only uses `/carpeta_segura/`, and `/boveda_diagnostico/` for the test reports
+(one folder per version). M5Launcher and everything else on the card is not touched.
 
-## Tu T-Deck sigue libre
-Bóveda no bloquea tu T-Deck:
-- **Nunca escribe eFuses.** Los eFuses son ajustes del chip que, una vez escritos, no se pueden deshacer. Bóveda
-  solo los lee (por ejemplo, la MAC de fábrica, para saber si la microSD se ha puesto en otro T-Deck).
-- **No activa Secure Boot ni Flash Encryption.** Las dos se quedan apagadas.
-- **El `.bin` va sin cifrar.**
-- **Siempre puedes borrarlo e instalar otro firmware**, con M5Launcher o con cualquier otro instalador.
-- **El modo descarga con el botón BOOT funciona como siempre:** lo hace el propio chip al encender, antes de
-  cualquier programa. Con la Bóveda en marcha, por USB solo es un teclado: un ordenador conectado no puede
-  reiniciarla ni ponerla en modo descarga (desde la v0.7.12; con la v0.7.11 sí podía, por su puerto serie).
+## Your T-Deck stays free
+Bóveda does not lock your T-Deck:
+- **It never writes eFuses.** eFuses are chip settings that cannot be undone once written. Bóveda only reads them
+  (for example, the factory MAC address, to know whether the microSD card has been put in another T-Deck).
+- **It does not enable Secure Boot or Flash Encryption.** Both stay off.
+- **The `.bin` is not encrypted.**
+- **You can always erase it and install another firmware**, with M5Launcher or with any other installer.
+- **Download mode with the BOOT button works as always:** the chip itself does it at power-on, before any
+  program. With Bóveda running, over USB it is only a keyboard: a connected computer cannot restart it or put it
+  in download mode (since v0.7.12; with v0.7.11 it could, through its serial port).
 
-El código lleva una protección: antes de cada compilación, `tools/guardia_compilacion.py` revisa el proyecto y
-**detiene la compilación** si algo intenta escribir eFuses o bloquear el chip.
+The code includes a protection: before each build, `tools/guardia_compilacion.py` checks the project and **stops
+the build** if anything tries to write eFuses or lock the chip.
 
-Lo que no hay que hacer nunca con este proyecto:
-- Escribir eFuses con las herramientas de Espressif.
-- Activar Secure Boot.
-- Activar Flash Encryption.
+What must never be done with this project:
+- Writing eFuses with Espressif's tools.
+- Enabling Secure Boot.
+- Enabling Flash Encryption.
 
-Cualquiera de esas cosas puede dejar el T-Deck bloqueado para siempre, y Bóveda no las necesita.
+Any of those can leave the T-Deck locked forever, and Bóveda does not need them.
 
-## Aviso
-- Es un proyecto personal, **sin auditoría de seguridad profesional**. Cada uno lo usa bajo su responsabilidad.
-  Guarda también en otro sitio lo que no puedas perder.
-- Límites conocidos: las esperas, el límite de fallos y el borrado solo frenan a quien usa el propio T-Deck.
-  Quien copie la microSD a un ordenador puede probar contraseñas sin límite; ahí solo te protege una contraseña
-  maestra larga. Y el contador de fallos, que se guarda en el chip, se puede leer y cambiar por USB.
-- El USB de fábrica del chip (su puerto serie, que deja reiniciarlo y ponerlo en modo descarga) está encendido
-  desde que enciendes el T-Deck hasta que arranca la Bóveda, y mientras está M5Launcher. En ese rato, un ordenador
-  conectado podría ponerlo en modo descarga y grabarle otro firmware. Quitarlo del todo obligaría a tocar los
-  eFuses, y eso no se hace nunca (el T-Deck tiene que seguir libre). Por eso: **conecta el cable USB solo cuando
-  la Bóveda ya esté en marcha, y solo a ordenadores tuyos.**
-- Lo que el T-Deck escribe por USB llega al ordenador como si lo tecleases tú: un programa espía del ordenador lo
-  vería igual. Escribe tus contraseñas solo en ordenadores de confianza.
-- El borrado seguro de las grabaciones sobrescribe el archivo con ceros antes de borrarlo, pero la microSD
-  reparte las escrituras por dentro y puede quedarse con copias antiguas. Esas copias van cifradas, pero el
-  borrado seguro en una microSD dificulta recuperar algo; no lo hace imposible.
-- Una grabación descargada desde la web ya no va cifrada en el móvil: bórrala de allí cuando no la necesites.
+## Notice
+- It is a personal project, **without a professional security audit**. Everyone uses it at their own risk. Also
+  keep elsewhere whatever you cannot afford to lose.
+- Known limits: the waits, the failure limit and the erasing only slow down someone using the T-Deck itself.
+  Someone who copies the microSD card to a computer can try passwords without limit; there, only a long master
+  password protects you. And the failure counter, which is stored in the chip, can be read and changed over USB.
+- The chip's factory USB (its serial port, which allows restarting it and putting it in download mode) is on from
+  the moment you turn on the T-Deck until Bóveda starts, and while M5Launcher is running. During that time, a
+  connected computer could put it in download mode and flash another firmware. Removing it completely would
+  require touching the eFuses, and that is never done (the T-Deck has to stay free). So: **connect the USB cable
+  only when Bóveda is already running, and only to your own computers.**
+- What the T-Deck types over USB reaches the computer as if you were typing it: spyware on the computer would see
+  it just the same. Type your passwords only on computers you trust.
+- Secure erasing of recordings overwrites the file with zeros before deleting it, but the microSD card spreads
+  writes internally and may keep old copies. Those copies are encrypted, but secure erasing on a microSD card makes
+  recovering something harder; it does not make it impossible.
+- A recording downloaded from the web page is no longer encrypted on the phone: delete it from there when you no
+  longer need it.
 
-## Avisar de fallos
-- Si algo falla, abre una incidencia (**Issues** → **New issue** → «Fallo»). Te pedirá la versión y el informe de
-  «Probarlo todo» (Configuración → Diagnóstico → «Probarlo todo»; el archivo queda en la microSD, en
-  `/boveda_diagnostico/`).
-- **No pegues nunca contraseñas, notas, códigos de recuperación ni respuestas de seguridad**, tampoco en
-  capturas de pantalla.
-- Los fallos de seguridad no se publican: avísalos en privado, como explica [SECURITY.md](SECURITY.md).
+## Reporting bugs
+- If something fails, open an issue (**Issues** → **New issue** → "Bug"). It will ask you for the version and the
+  "Test everything" report (Settings → Diagnostics → "Test everything"; the file is saved on the microSD card, in
+  the folder of its version inside `/boveda_diagnostico/`).
+- **Never paste passwords, notes, recovery codes or security answers**, not even in screenshots.
+- Security bugs are not made public: report them privately, as explained in [SECURITY.md](SECURITY.md).
 
-## Licencia
-Bóveda se publica con la licencia GNU GPL versión 3 (archivo [LICENSE](LICENSE)). Las librerías y las fuentes de
-letra de otros autores que lleva tienen su propia licencia: mira [LICENCIAS_TERCEROS.md](LICENCIAS_TERCEROS.md).
+## License
+Bóveda is published under the GNU GPL version 3 license ([LICENSE](LICENSE) file). The libraries and fonts by
+other authors that it includes have their own licenses: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ---
 
-Hecho por Israel Durán Domínguez, con ayuda de herramientas de IA.
+Made by Israel Durán Domínguez, with the help of AI tools.

@@ -15,6 +15,7 @@
 #include "autoprueba.h"
 #include "simbolos_usados.h"
 #include "teclado.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 
@@ -29,20 +30,20 @@ LV_FONT_DECLARE(font_reloj_56);
 namespace {
 struct FuenteNombrada {
     const lv_font_t *f;
-    const char *nombre;
+    IdTexto nombre;   // con texto_de()
 };
 const FuenteNombrada FUENTES[] = {
-    {&font_es_12, "letra de 12"},    {&font_es_14, "letra de 14"},       {&font_es_18, "letra de 18"},
-    {&font_es_22, "letra de 22"},    {&font_iconos_26, "iconos de 26"}, {&font_tiempo_40, "iconos de 40"},
-    {&font_reloj_56, "reloj de 56"},
+    {&font_es_12, TX_LETRA_DE_12},    {&font_es_14, TX_LETRA_DE_14},       {&font_es_18, TX_LETRA_DE_18},
+    {&font_es_22, TX_LETRA_DE_22},    {&font_iconos_26, TX_ICONOS_DE_26}, {&font_tiempo_40, TX_ICONOS_DE_40},
+    {&font_reloj_56, TX_RELOJ_DE_56},
 };
 const int N_TEXTO = 4;   // las 4 primeras son las de texto
 
 const char *nombre_fuente(const lv_font_t *f)
 {
     for (const FuenteNombrada &x : FUENTES)
-        if (x.f == f) return x.nombre;
-    return "una fuente de LVGL (solo ASCII)";
+        if (x.f == f) return texto_de(x.nombre);
+    return TXT(UNA_FUENTE_DE_LVGL_SOLO_ASCII);
 }
 
 bool tiene(const lv_font_t *f, uint32_t cp)
@@ -67,7 +68,7 @@ void letra(uint32_t cp, char *out, size_t n)
 {
     char u[5] = {0};
     utf8_codificar(cp, u);
-    if (cp >= 0xE000 && cp <= 0xF8FF) snprintf(out, n, "el icono U+%04X", (unsigned)cp);
+    if (cp >= 0xE000 && cp <= 0xF8FF) snprintf(out, n, TXT(EL_ICONO_U), (unsigned)cp);
     else snprintf(out, n, "«%s» (U+%04X)", u, (unsigned)cp);
 }
 
@@ -87,7 +88,7 @@ bool en_las_cuatro(uint32_t cp, char *d, size_t n, const char *que)
         if (tiene(FUENTES[k].f, cp)) continue;
         char l[32];
         letra(cp, l, sizeof(l));
-        return mal(d, n, "%s %s no está en la %s: saldría un rectángulo", que, l, FUENTES[k].nombre);
+        return mal(d, n, TXT(NO_ESTA_EN_LA_SALDRIA_UN), que, l, texto_de(FUENTES[k].nombre));
     }
     return true;
 }
@@ -97,13 +98,13 @@ bool f_textos(char *d, size_t n)
 {
     // Antes, que la prueba sabe ver una letra que falta: la alfa griega (U+03B1) no está (no se usa).
     if (tiene(&font_es_14, 0x03B1))
-        return mal(d, n, "la prueba no sabe ver una letra que falta (la alfa griega sale como si estuviera)");
-    if (!tiene(&font_es_14, 'A')) return mal(d, n, "la prueba no ve ni la «A»");
+        return mal(d, n, TXT(LA_PRUEBA_NO_SABE_VER_UNA_LETRA));
+    if (!tiene(&font_es_14, 'A')) return mal(d, n, TXT(LA_PRUEBA_NO_VE_NI_LA_A));
     for (uint32_t c = 0x20; c < 0x7F; c++)
-        if (!en_las_cuatro(c, d, n, "la letra")) return false;
+        if (!en_las_cuatro(c, d, n, TXT(LA_LETRA))) return false;
     for (unsigned i = 0; i < N_SIMBOLOS_USADOS; i++)
-        if (!en_las_cuatro(SIMBOLOS_USADOS[i], d, n, "el símbolo")) return false;
-    snprintf(d, n, "ASCII y %u símbolos de los textos (− × ÷ √ π ² ° € ñ…) en las 4 letras (12, 14, 18 y 22)",
+        if (!en_las_cuatro(SIMBOLOS_USADOS[i], d, n, TXT(EL_SIMBOLO))) return false;
+    snprintf(d, n, TXT(ASCII_Y_SIMBOLOS_DE_LOS_TEXTOS_N),
              N_SIMBOLOS_USADOS);
     return true;
 }
@@ -115,11 +116,11 @@ bool f_teclado(char *d, size_t n)
     for (uint32_t c = 0x20; c < 0x7F; c++) {
         uint32_t cp = teclado_componer(c);
         if (!cp) continue;
-        if (!en_las_cuatro(cp, d, n, "lo que escribe el teclado,")) return false;
+        if (!en_las_cuatro(cp, d, n, TXT(LO_QUE_ESCRIBE_EL_TECLADO))) return false;
         k++;
     }
-    if (k < 15) return mal(d, n, "el teclado solo compone %u letras (deberían ser ñ, tildes, ü, ¿ y ¡)", k);
-    snprintf(d, n, "%u letras compuestas (ñ Ñ á é í ó ú ü ¿ ¡…) y todo el ASCII, en las 4 letras", k);
+    if (k < 15) return mal(d, n, TXT(EL_TECLADO_SOLO_COMPONE_LETRAS), k);
+    snprintf(d, n, TXT(LETRAS_COMPUESTAS_N_N_A_E_I_O_U), k);
     return true;
 }
 
@@ -142,10 +143,10 @@ void mirar_texto(const char *t, const lv_font_t *f, const char *donde, Recorrido
         if (del_programa(cp)) {
             char l[32];
             letra(cp, l, sizeof(l));
-            snprintf(r.primero, sizeof(r.primero), "%s en «%s» (%s)", l, donde, nombre_fuente(f));
+            snprintf(r.primero, sizeof(r.primero), TXT(EN), l, donde, nombre_fuente(f));
         } else {
             snprintf(r.primero, sizeof(r.primero),
-                     "una letra que no es de los textos del programa (¿de un dato tuyo? no se apunta cuál) en «%s»", donde);
+                     TXT(UNA_LETRA_QUE_NO_ES_DE_LOS), donde);
         }
     }
 }
@@ -179,18 +180,18 @@ bool f_pantallas(char *d, size_t n)
         pantallas++;
         recorrer(scr, nombre_pantalla((PantallaId)id), r, 0);
     }
-    recorrer(lv_layer_top(), "capa de encima (avisos, teclado en pantalla, Mayús…)", r, 0);
-    if (pantallas < 30) return mal(d, n, "solo hay %u pantallas creadas (faltan)", pantallas);
-    if (r.fallos) return mal(d, n, "%lu letras sin dibujo; la primera: %s", (unsigned long)r.fallos, r.primero);
-    snprintf(d, n, "%u pantallas: %lu objetos y %lu letras, todas con su dibujo", pantallas, (unsigned long)r.objetos,
+    recorrer(lv_layer_top(), TXT(CAPA_DE_ENCIMA_AVISOS_TECLADO_EN), r, 0);
+    if (pantallas < 30) return mal(d, n, TXT(SOLO_HAY_PANTALLAS_CREADAS), pantallas);
+    if (r.fallos) return mal(d, n, TXT(LETRAS_SIN_DIBUJO_LA_PRIMERA), (unsigned long)r.fallos, r.primero);
+    snprintf(d, n, TXT(PANTALLAS_OBJETOS_Y_LETRAS_TODAS), pantallas, (unsigned long)r.objetos,
              (unsigned long)r.letras);
     return true;
 }
 }   // namespace
 
 const Prueba PRUEBAS_FUENTES[] = {
-    {"Letras: los textos del programa", 0, f_textos},
-    {"Letras: lo que escribe el teclado", 0, f_teclado},
-    {"Letras: todas las pantallas, una a una", 0, f_pantallas},
+    {TX_LETRAS_LOS_TEXTOS_DEL_PROGRAMA, 0, f_textos},
+    {TX_LETRAS_LO_QUE_ESCRIBE_EL_TECLADO, 0, f_teclado},
+    {TX_LETRAS_TODAS_LAS_PANTALLAS_UNA_A, 0, f_pantallas},
 };
 const size_t N_PRUEBAS_FUENTES = sizeof(PRUEBAS_FUENTES) / sizeof(PRUEBAS_FUENTES[0]);

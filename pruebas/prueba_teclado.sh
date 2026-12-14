@@ -5,5 +5,5 @@ set -e
 cd "$(dirname "$0")/.."
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
-g++ -std=gnu++17 -O1 -Wall -Wno-unused-function -Isrc src/teclado.cpp pruebas/prueba_teclado.cpp -o "$OUT/prueba"
+g++ -std=gnu++17 -O1 -Wall -Wno-unused-function -Isrc src/teclado.cpp src/textos.cpp src/idioma.cpp pruebas/prueba_teclado.cpp -o "$OUT/prueba"
 "$OUT/prueba"

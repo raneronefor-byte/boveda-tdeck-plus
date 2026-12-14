@@ -28,8 +28,10 @@
 #include "basedatos.h"
 #include "crypto.h"
 #include "gps.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "net.h"
+#include "textos.h"
 #include "ui_interno.h"
 
 static PeticionNet *s_peticion = nullptr;   // la de la prueba con Internet (PSRAM; lleva contraseñas)
@@ -94,15 +96,15 @@ static bool r_apagado(char *d, size_t n)
 {
     // (En la tarea de fondo: si el Wi-Fi estaba trabajando, p. ej. actualizando el tiempo, se espera.)
     if (!esperar_libre(60000)) {
-        snprintf(d, n, "el Wi-Fi lleva más de 1 min trabajando");
+        snprintf(d, n, TXT(EL_WI_FI_LLEVA_MAS_DE_1_MIN));
         return false;
     }
     if (!radio_apagada()) {
-        snprintf(d, n, "sin usarlo sigue encendido (modo %d, radio %d, aviso %d)", (int)WiFi.getMode(),
+        snprintf(d, n, TXT(SIN_USARLO_SIGUE_ENCENDIDO_MODO), (int)WiFi.getMode(),
                  (int)net_wifi_encendido(), (int)cripto_wifi_encendido());
         return false;
     }
-    snprintf(d, n, "radio apagada");
+    snprintf(d, n, TXT(RADIO_APAGADA));
     return true;
 }
 
@@ -110,7 +112,7 @@ static bool r_apagado(char *d, size_t n)
 static bool r_trng_pantalla(char *d, size_t n)
 {
     if (net_ocupado()) {
-        snprintf(d, n, "el Wi-Fi está trabajando: repite la prueba en unos segundos");
+        snprintf(d, n, TXT(EL_WI_FI_ESTA_TRABAJANDO_REPITE));
         return false;
     }
     uint8_t b[32];
@@ -122,14 +124,14 @@ static bool r_trng_pantalla(char *d, size_t n)
     bool sin_wifi = trng_llenar(b, sizeof(b)) && !todo_ceros(b, sizeof(b));
     cripto_borrar(b, sizeof(b));
     if (con_wifi || !ceros) {
-        snprintf(d, n, "con el Wi-Fi encendido, la pantalla obtuvo números aleatorios (no debe)");
+        snprintf(d, n, TXT(CON_EL_WI_FI_ENCENDIDO_LA));
         return false;
     }
     if (!sin_wifi) {
-        snprintf(d, n, "con el Wi-Fi apagado, el generador no vuelve a funcionar");
+        snprintf(d, n, TXT(CON_EL_WI_FI_APAGADO_EL));
         return false;
     }
-    snprintf(d, n, "se niega con el Wi-Fi y vuelve al apagarlo (el aviso de error es a propósito)");
+    snprintf(d, n, TXT(SE_NIEGA_CON_EL_WI_FI_Y_VUELVE));
     return true;
 }
 
@@ -152,37 +154,37 @@ static bool r_tls(char *d, size_t n)
     uint32_t f = 0;
     int e = mbedtls_x509_crt_parse(&ca, (const unsigned char *)NET_RAICES_PEM, strlen(NET_RAICES_PEM) + 1);
     if (e != 0) {
-        snprintf(d, n, "no se leen los certificados raíz (mbedTLS -0x%04X)", (unsigned)-e);
+        snprintf(d, n, TXT(NO_SE_LEEN_LOS_CERTIFICADOS_RAIZ), (unsigned)-e);
         goto fin;
     }
     e = mbedtls_x509_crt_parse(&cad, (const unsigned char *)NET_CADENA_PRUEBA_PEM, strlen(NET_CADENA_PRUEBA_PEM) + 1);
     if (e != 0 || !cad.next) {
-        snprintf(d, n, "no se lee la cadena de prueba (mbedTLS -0x%04X)", (unsigned)-e);
+        snprintf(d, n, TXT(NO_SE_LEE_LA_CADENA_DE_PRUEBA), (unsigned)-e);
         goto fin;
     }
     // a) La cadena buena con su nombre: válida.
     e = verificar(&cad, &ca, NET_HOST_TIEMPO, &f);
     if (e != 0 || f != 0) {
-        snprintf(d, n, "la cadena buena no se valida (mbedTLS -0x%04X, motivos 0x%lX)", (unsigned)-e, (unsigned long)f);
+        snprintf(d, n, TXT(LA_CADENA_BUENA_NO_SE_VALIDA), (unsigned)-e, (unsigned long)f);
         goto fin;
     }
     // b) Con otro nombre: falla por el nombre.
     e = verificar(&cad, &ca, "api.open-meteo.org", &f);
     if (e == 0 || !(f & MBEDTLS_X509_BADCERT_CN_MISMATCH)) {
-        snprintf(d, n, "con otro nombre no falla como debe (mbedTLS -0x%04X, motivos 0x%lX)", (unsigned)-e, (unsigned long)f);
+        snprintf(d, n, TXT(CON_OTRO_NOMBRE_NO_FALLA_COMO), (unsigned)-e, (unsigned long)f);
         goto fin;
     }
     // c) Solo el certificado del servidor, sin los intermedios: no se puede confiar en él.
     e = mbedtls_x509_crt_parse_der(&sola, cad.raw.p, cad.raw.len);
     if (e == 0) e = verificar(&sola, &ca, NET_HOST_TIEMPO, &f);
     if (e == 0 || !(f & MBEDTLS_X509_BADCERT_NOT_TRUSTED)) {
-        snprintf(d, n, "sin los intermedios no falla como debe (mbedTLS -0x%04X, motivos 0x%lX)", (unsigned)-e, (unsigned long)f);
+        snprintf(d, n, TXT(SIN_LOS_INTERMEDIOS_NO_FALLA), (unsigned)-e, (unsigned long)f);
         goto fin;
     }
     // d) La firma del certificado del servidor, con un bit cambiado: falla.
     copia = (uint8_t *)mem_datos(cad.raw.len);
     if (!copia) {
-        snprintf(d, n, "sin memoria (%u B, PSRAM)", (unsigned)cad.raw.len);
+        snprintf(d, n, TXT(SIN_MEMORIA_B_PSRAM), (unsigned)cad.raw.len);
         goto fin;
     }
     memcpy(copia, cad.raw.p, cad.raw.len);
@@ -191,10 +193,10 @@ static bool r_tls(char *d, size_t n)
     for (mbedtls_x509_crt *x = cad.next; x && e == 0; x = x->next) e = mbedtls_x509_crt_parse_der(&mala, x->raw.p, x->raw.len);
     if (e == 0) e = verificar(&mala, &ca, NET_HOST_TIEMPO, &f);
     if (e == 0 || !(f & MBEDTLS_X509_BADCERT_NOT_TRUSTED)) {
-        snprintf(d, n, "con la firma cambiada no falla como debe (mbedTLS -0x%04X, motivos 0x%lX)", (unsigned)-e, (unsigned long)f);
+        snprintf(d, n, TXT(CON_LA_FIRMA_CAMBIADA_NO_FALLA), (unsigned)-e, (unsigned long)f);
         goto fin;
     }
-    snprintf(d, n, "4 de 4: buena, otro nombre, sin intermedios y firma cambiada");
+    snprintf(d, n, TXT(N_4_DE_4_BUENA_OTRO_NOMBRE_SIN));
     ok = true;
 fin:
     if (copia) free(copia);
@@ -230,16 +232,16 @@ static bool r_nvs(char *d, size_t n)
     AuthConfig c0 = auth_config(), c1 = c0, leida, mala;
     c1.limite_fallos = c0.limite_fallos == 15 ? 20 : 15;
     c1.bloqueo_s = c0.bloqueo_s == 600 ? 900 : 600;
-    if (!auth_set_config(c1)) fallo = "no se guarda la configuración de seguridad";
-    else if (!auth_nvs_leer_config(&leida) || !misma_config(leida, c1)) fallo = "la configuración de seguridad no se lee igual de la NVS";
-    else if (!misma_config(auth_config(), c1)) fallo = "la configuración de seguridad no se aplica";
+    if (!auth_set_config(c1)) fallo = TXT(NO_SE_GUARDA_LA_CONFIGURACION_DE);
+    else if (!auth_nvs_leer_config(&leida) || !misma_config(leida, c1)) fallo = TXT(LA_CONFIGURACION_DE_SEGURIDAD_NO);
+    else if (!misma_config(auth_config(), c1)) fallo = TXT(LA_CONFIGURACION_DE_SEGURIDAD_NO_2);
     if (!fallo) {
         mala = c1;
         mala.limite_fallos = 0;
-        if (auth_set_config(mala) || !misma_config(auth_config(), c1)) fallo = "acepta un límite de 0 fallos";
+        if (auth_set_config(mala) || !misma_config(auth_config(), c1)) fallo = TXT(ACEPTA_UN_LIMITE_DE_0_FALLOS);
     }
     bool vuelve = auth_set_config(c0) && auth_nvs_leer_config(&leida) && misma_config(leida, c0);
-    if (!fallo && !vuelve) fallo = "no se deja como estaba la configuración de seguridad";
+    if (!fallo && !vuelve) fallo = TXT(NO_SE_DEJA_COMO_ESTABA_LA);
 
     // Zona horaria y origen de la hora
     char tz0[64], tz[64];
@@ -249,18 +251,18 @@ static bool r_nvs(char *d, size_t n)
     const char *otra = ZONAS[z == 1 ? 2 : 1].posix;
     uint8_t o1 = (uint8_t)((o0 + 1) % HORA_N);
     if (!fallo) {
-        if (!ajustes_set_zona_horaria(otra) || !ajustes_set_origen_hora(o1)) fallo = "no se guardan la zona o el origen de la hora";
-        else if (!leer_nvs(tz, sizeof(tz), &o) || strcmp(tz, otra) != 0 || o != o1) fallo = "la zona o el origen no se leen igual de la NVS";
-        else if (ajustes_set_origen_hora(HORA_N)) fallo = "acepta un origen de la hora que no existe";
+        if (!ajustes_set_zona_horaria(otra) || !ajustes_set_origen_hora(o1)) fallo = TXT(NO_SE_GUARDAN_LA_ZONA_O_EL);
+        else if (!leer_nvs(tz, sizeof(tz), &o) || strcmp(tz, otra) != 0 || o != o1) fallo = TXT(LA_ZONA_O_EL_ORIGEN_NO_SE_LEEN);
+        else if (ajustes_set_origen_hora(HORA_N)) fallo = TXT(ACEPTA_UN_ORIGEN_DE_LA_HORA_QUE);
     }
     vuelve = ajustes_set_zona_horaria(tz0) && ajustes_set_origen_hora(o0) && leer_nvs(tz, sizeof(tz), &o) &&
              strcmp(tz, tz0) == 0 && o == o0;
-    if (!fallo && !vuelve) fallo = "no se dejan como estaban la zona o el origen de la hora";
+    if (!fallo && !vuelve) fallo = TXT(NO_SE_DEJAN_COMO_ESTABAN_LA_ZONA);
     if (fallo) {
         snprintf(d, n, "%s", fallo);
         return false;
     }
-    snprintf(d, n, "seguridad, zona y origen: guardar, leer, rechazar lo imposible y dejarlo como estaba");
+    snprintf(d, n, TXT(SEGURIDAD_ZONA_Y_ORIGEN_GUARDAR));
     return true;
 }
 
@@ -275,22 +277,22 @@ static bool r_buscar(char *d, size_t n)
     bool visto = false;
     uint8_t vistas = 0;
     if (!r || !p) {
-        snprintf(d, n, "sin memoria (PSRAM)");
+        snprintf(d, n, TXT(SIN_MEMORIA_PSRAM));
         goto fin;
     }
     memset(p, 0, sizeof(*p));
     p->op = NETOP_BUSCAR;
     if (!nvs_entradas(&nvs0)) {
-        snprintf(d, n, "no se lee el estado de la NVS");
+        snprintf(d, n, TXT(NO_SE_LEE_EL_ESTADO_DE_LA_NVS));
         goto fin;
     }
     for (int k = 0; k < 2; k++) {
         if (!esperar_libre(60000)) {
-            snprintf(d, n, "el Wi-Fi lleva más de 1 min trabajando");
+            snprintf(d, n, TXT(EL_WI_FI_LLEVA_MAS_DE_1_MIN));
             goto fin;
         }
         if (!net_lanzar(*p)) {
-            snprintf(d, n, "no se pudo empezar (memoria o tarea)");
+            snprintf(d, n, TXT(NO_SE_PUDO_EMPEZAR_MEMORIA_O));
             goto fin;
         }
         uint32_t num = net_numero();
@@ -307,48 +309,48 @@ static bool r_buscar(char *d, size_t n)
             bool ya_apagado = !cripto_wifi_encendido();
             cripto_borrar(b, sizeof(b));
             if (!hecho || !ya_apagado) {
-                snprintf(d, n, "el generador aleatorio no esperó a que se apagara el Wi-Fi");
+                snprintf(d, n, TXT(EL_GENERADOR_ALEATORIO_NO_ESPERO));
                 esperar_resultado(num, r, 60000);
                 goto fin;
             }
             if (dt > espera_max) espera_max = dt;
         }
         if (!esperar_resultado(num, r, 60000)) {
-            snprintf(d, n, "no termina (más de 1 min)");
+            snprintf(d, n, TXT(NO_TERMINA_MAS_DE_1_MIN));
             goto fin;
         }
         if (!r->encendido) {
-            snprintf(d, n, "%s", r->msg[0] ? r->msg : "no se encendió");
+            snprintf(d, n, "%s", r->msg[0] ? r->msg : TXT(NO_SE_ENCENDIO));
             goto fin;
         }
         vistas = r->n_vistas;
         ms_on = r->ms_encendido;
         if (r->interna_min < min_wifi) min_wifi = r->interna_min;
         if (!radio_apagada()) {
-            snprintf(d, n, "al terminar sigue encendido");
+            snprintf(d, n, TXT(AL_TERMINAR_SIGUE_ENCENDIDO));
             goto fin;
         }
         vTaskDelay(pdMS_TO_TICKS(300));   // (que se suelte lo que el Wi-Fi suelta al final)
         ram[k] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     }
     if (!visto) {
-        snprintf(d, n, "el Wi-Fi no avisó al generador aleatorio de que se encendía");
+        snprintf(d, n, TXT(EL_WI_FI_NO_AVISO_AL_GENERADOR));
         goto fin;
     }
     if (!nvs_entradas(&nvs1) || nvs1 != nvs0) {
-        snprintf(d, n, "la NVS cambió (%u entradas usadas antes, %u después)", (unsigned)nvs0, (unsigned)nvs1);
+        snprintf(d, n, TXT(LA_NVS_CAMBIO_ENTRADAS_USADAS), (unsigned)nvs0, (unsigned)nvs1);
         goto fin;
     }
     {
         int32_t dif = (int32_t)ram[1] - (int32_t)ram[0];
         if (dif < -2048) {
-            snprintf(d, n, "la RAM interna no vuelve: %ld B menos tras la 2.ª vez", (long)-dif);
+            snprintf(d, n, TXT(LA_RAM_INTERNA_NO_VUELVE_B_MENOS), (long)-dif);
             goto fin;
         }
         char s1[16], s2[16];
         segundos(ms_on, s1, sizeof(s1));
         segundos(espera_max, s2, sizeof(s2));
-        snprintf(d, n, "%u redes cerca; encendido %s; el generador esperó %s; RAM interna %lu KB (mín. %lu KB con el Wi-Fi); NVS igual",
+        snprintf(d, n, TXT(REDES_CERCA_ENCENDIDO_EL),
                  vistas, s1, s2, (unsigned long)kb(ram[1]), (unsigned long)kb(min_wifi));
     }
     ok = true;
@@ -364,16 +366,16 @@ static bool r_preparar_internet(char *d, size_t n)
     red_prueba_limpiar();
     BaseDatos *bd = ui_bd_datos();
     if (!bd || ui_bd_en_prueba()) {
-        snprintf(d, n, "la bóveda no está lista: la parte con Internet se salta");
+        snprintf(d, n, TXT(LA_BOVEDA_NO_ESTA_LISTA_LA_PARTE));
         return true;
     }
     if (bd->redes.empty()) {
-        snprintf(d, n, "no tienes redes Wi-Fi guardadas: la parte con Internet se salta");
+        snprintf(d, n, TXT(NO_TIENES_REDES_WI_FI_GUARDADAS));
         return true;
     }
     PeticionNet *p = (PeticionNet *)mem_reservar(sizeof(PeticionNet));
     if (!p) {
-        snprintf(d, n, "sin memoria (%u B, PSRAM)", (unsigned)sizeof(PeticionNet));
+        snprintf(d, n, TXT(SIN_MEMORIA_B_PSRAM), (unsigned)sizeof(PeticionNet));
         return false;
     }
     memset(p, 0, sizeof(*p));
@@ -391,7 +393,7 @@ static bool r_preparar_internet(char *d, size_t n)
     bool hay = p->n_redes > 0;
     __atomic_store_n(&s_peticion, p, __ATOMIC_SEQ_CST);
     // (v0.7.11) Sin cuántas redes tienes guardadas: el registro se puede adjuntar a una incidencia pública.
-    snprintf(d, n, "%s", hay ? "con tus redes guardadas (no se enseñan)" : "no tienes redes guardadas");
+    snprintf(d, n, "%s", hay ? TXT(CON_TUS_REDES_GUARDADAS_NO_SE) : TXT(NO_TIENES_REDES_GUARDADAS));
     return true;
 }
 
@@ -400,7 +402,7 @@ static bool r_internet(char *d, size_t n)
 {
     PeticionNet *p = __atomic_exchange_n(&s_peticion, (PeticionNet *)nullptr, __ATOMIC_SEQ_CST);
     if (!p) {
-        snprintf(d, n, "sin redes guardadas: no se prueba con Internet (añade la de casa en Configuración → Wi-Fi)");
+        snprintf(d, n, TXT(SIN_REDES_GUARDADAS_NO_SE_PRUEBA));
         return true;
     }
     ResultadoNet *r = (ResultadoNet *)mem_datos(sizeof(ResultadoNet));
@@ -414,46 +416,47 @@ static bool r_internet(char *d, size_t n)
     }
     mem_liberar(p);   // las contraseñas, fuera (net_lanzar tiene su copia, que borra al terminar)
     if (!r) {
-        snprintf(d, n, "sin memoria (PSRAM)");
+        snprintf(d, n, TXT(SIN_MEMORIA_PSRAM));
         return false;
     }
     if (!lanzada) {
-        snprintf(d, n, "no se pudo empezar (Wi-Fi ocupado, NVS o memoria)");
+        snprintf(d, n, TXT(NO_SE_PUDO_EMPEZAR_WI_FI_OCUPADO));
         goto fin;
     }
     if (!esperar_resultado(num, r, 90000)) {
-        snprintf(d, n, "no termina (más de 90 s)");
+        snprintf(d, n, TXT(NO_TERMINA_MAS_DE_90_S));
         goto fin;
     }
     if (!radio_apagada()) {
-        snprintf(d, n, "al terminar sigue encendido");
+        snprintf(d, n, TXT(AL_TERMINAR_SIGUE_ENCENDIDO));
         goto fin;
     }
     if (!nvs_entradas(&nvs1) || nvs1 != nvs0) {
-        snprintf(d, n, "la NVS cambió al conectarse (%u entradas usadas antes, %u después)", (unsigned)nvs0, (unsigned)nvs1);
+        snprintf(d, n, TXT(LA_NVS_CAMBIO_AL_CONECTARSE), (unsigned)nvs0, (unsigned)nvs1);
         goto fin;
     }
     if (!r->conectada) {
         if (r->red < 0 && r->encendido) {
             // (v0.7.11) Sin cuántas redes tienes guardadas: el registro se puede adjuntar a una incidencia pública.
-            snprintf(d, n, "ninguna de tus redes guardadas está cerca: se salta (repítela en casa)");
+            snprintf(d, n, TXT(NINGUNA_DE_TUS_REDES_GUARDADAS));
             ok = true;
         } else {
-            snprintf(d, n, "no se pudo conectar a una red guardada: %s", r->msg[0] ? r->msg : "?");
+            snprintf(d, n, TXT(NO_SE_PUDO_CONECTAR_A_UNA_RED), r->msg[0] ? r->msg : "?");
         }
         goto fin;
     }
     if (!r->ntp_ok) {
-        snprintf(d, n, "conectado, pero sin hora por Internet: %s", ntp_texto(r->ntp_res));
+        snprintf(d, n, TXT(CONECTADO_PERO_SIN_HORA_POR), ntp_texto(r->ntp_res));
         goto fin;
     }
     if (!r->tiempo_ok || r->http != 200 || r->temp < -60 || r->temp > 60 || r->codigo < 0 || r->codigo > 99) {
-        snprintf(d, n, "conectado, pero sin tiempo: %s (HTTP %d, mbedTLS -0x%04X)", r->msg[0] ? r->msg : "respuesta rara", r->http,
+        snprintf(d, n, TXT(CONECTADO_PERO_SIN_TIEMPO_HTTP), r->msg[0] ? r->msg : TXT(RESPUESTA_RARA), r->http,
                  (unsigned)(r->tls_err < 0 ? -r->tls_err : r->tls_err));
         goto fin;
     }
     {
-        char t[48] = "reloj sin hora fiable: no se compara";
+        char t[48];
+        snprintf(t, sizeof(t), "%s", TXT(RELOJ_SIN_HORA_FIABLE_NO_SE));
         if (hora_fiable()) {
             struct timeval tv;
             gettimeofday(&tv, nullptr);
@@ -462,19 +465,19 @@ static bool r_internet(char *d, size_t n)
             int64_t dif = reloj - ntp;
             if (dif < 0) dif = -dif;
             if (dif > 10000) {
-                snprintf(d, n, "el reloj (puesto por %s) y la hora de Internet se llevan %ld s", hora_texto_fuente(hora_fuente()),
+                snprintf(d, n, TXT(EL_RELOJ_PUESTO_POR_Y_LA_HORA_DE), hora_texto_fuente(hora_fuente()),
                          (long)(dif / 1000));
                 goto fin;
             }
             char s[16];
             segundos((uint32_t)dif, s, sizeof(s));
-            snprintf(t, sizeof(t), "el reloj difiere %s", s);
+            snprintf(t, sizeof(t), TXT(EL_RELOJ_DIFIERE), s);
         }
         char c[16];
         snprintf(c, sizeof(c), "%.1f", r->temp);
         for (char *q = c; *q; q++)
-            if (*q == '.') *q = ',';
-        snprintf(d, n, "señal %s; NTP de %s (%s); tiempo %s °C, código %d; RAM interna mín. %lu KB", net_senal(r->rssi),
+            if (*q == '.') *q = idioma_coma_decimal();
+        snprintf(d, n, TXT(SENAL_NTP_DE_TIEMPO_C_CODIGO_RAM), net_senal(r->rssi),
                  NTP_SERVIDOR[r->ntp_servidor < NTP_SERVIDORES ? r->ntp_servidor : 0], t, c, r->codigo,
                  (unsigned long)kb(r->interna_min));
     }
@@ -491,25 +494,25 @@ static bool r_limpiar(char *d, size_t n)
     bool estaba = net_ocupado();
     red_prueba_limpiar();
     if (estaba) {
-        snprintf(d, n, "el Wi-Fi seguía trabajando: se le pidió que pare");
+        snprintf(d, n, TXT(EL_WI_FI_SEGUIA_TRABAJANDO_SE_LE));
         return true;
     }
     if (!radio_apagada()) {
-        snprintf(d, n, "el Wi-Fi sigue encendido");
+        snprintf(d, n, TXT(EL_WI_FI_SIGUE_ENCENDIDO));
         return false;
     }
-    snprintf(d, n, "nada de la prueba en la memoria y el Wi-Fi apagado");
+    snprintf(d, n, TXT(NADA_DE_LA_PRUEBA_EN_LA_MEMORIA));
     return true;
 }
 
 const Prueba PRUEBAS_RED_EQUIPO[] = {
-    {"El Wi-Fi está apagado si no se usa", PR_LENTA | PR_CRITICA, r_apagado},
-    {"Con el Wi-Fi encendido, la pantalla no usa el generador aleatorio", 0, r_trng_pantalla},
-    {"HTTPS sin red: el certificado de Open-Meteo se comprueba bien", PR_LENTA, r_tls},
-    {"Ajustes de seguridad y de la hora: se guardan en la NVS y se dejan como estaban", 0, r_nvs},
-    {"Buscar redes 2 veces: se apaga solo, la RAM vuelve, la NVS no cambia y el generador espera", PR_LENTA, r_buscar},
-    {"Preparar la prueba con Internet (tus redes guardadas, sin enseñarlas)", 0, r_preparar_internet},
-    {"Con una red guardada cerca: hora por Internet y tiempo de verdad (coordenadas falsas)", PR_LENTA, r_internet},
-    {"Limpieza: nada de la prueba en la memoria y el Wi-Fi apagado", PR_SIEMPRE, r_limpiar},
+    {TX_EL_WI_FI_ESTA_APAGADO_SI_NO_SE, PR_LENTA | PR_CRITICA, r_apagado},
+    {TX_CON_EL_WI_FI_ENCENDIDO_LA_2, 0, r_trng_pantalla},
+    {TX_HTTPS_SIN_RED_EL_CERTIFICADO_DE, PR_LENTA, r_tls},
+    {TX_AJUSTES_DE_SEGURIDAD_Y_DE_LA, 0, r_nvs},
+    {TX_BUSCAR_REDES_2_VECES_SE_APAGA, PR_LENTA, r_buscar},
+    {TX_PREPARAR_LA_PRUEBA_CON_INTERNET, 0, r_preparar_internet},
+    {TX_CON_UNA_RED_GUARDADA_CERCA_HORA, PR_LENTA, r_internet},
+    {TX_LIMPIEZA_NADA_DE_LA_PRUEBA_EN_LA, PR_SIEMPRE, r_limpiar},
 };
 const size_t N_PRUEBAS_RED_EQUIPO = sizeof(PRUEBAS_RED_EQUIPO) / sizeof(PRUEBAS_RED_EQUIPO[0]);

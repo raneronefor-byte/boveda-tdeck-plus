@@ -1,6 +1,7 @@
 // teclado.cpp — Lógica del teclado del T-Deck (ver teclado.h). Sin Arduino ni LVGL.
 #include <string.h>
 #include "teclado.h"
+#include "textos.h"
 
 // Mapa de la matriz, copiado del firmware oficial del teclado (Keyboard_ESP32C3.ino).
 // 0 = tecla especial (modificador, Intro, Retroceso, micrófono).
@@ -33,13 +34,13 @@ const char *teclado_nombre(uint8_t c, uint8_t r)
 {
     static char una[2];
     if (c >= KB_COLS || r >= KB_FILAS) return "?";
-    if (K_SYM(c, r)) return "Sym";
-    if (K_ALT(c, r)) return "Alt";
-    if (K_MIC(c, r)) return "Micrófono";
-    if (K_SHIFT(c, r)) return c == 1 ? "Mayús izq." : "Mayús der.";
-    if (K_ENTER(c, r)) return "Intro";
-    if (K_BORRAR(c, r)) return "Retroceso";
-    if (MAPA_LETRAS[c][r] == ' ') return "Espacio";
+    if (K_SYM(c, r)) return TXT(SYM);
+    if (K_ALT(c, r)) return TXT(ALT);
+    if (K_MIC(c, r)) return TXT(MICROFONO);
+    if (K_SHIFT(c, r)) return c == 1 ? TXT(MAYUS_IZQ) : TXT(MAYUS_DER);
+    if (K_ENTER(c, r)) return TXT(INTRO_2);
+    if (K_BORRAR(c, r)) return TXT(RETROCESO);
+    if (MAPA_LETRAS[c][r] == ' ') return TXT(ESPACIO);
     una[0] = MAPA_LETRAS[c][r];
     una[1] = 0;
     return una;

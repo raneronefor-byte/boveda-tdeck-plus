@@ -7,6 +7,7 @@
 #include <ctime>
 #include <sys/random.h>
 #include "../src/autoprueba.h"
+#include "pasar_pruebas.h"
 #include "../src/crypto.h"
 
 bool trng_llenar(void *buf, size_t n)
@@ -31,13 +32,8 @@ uint32_t cripto_ms()
 int main()
 {
     printf("Utilidades (Fase 5): cálculos\n");
-    int fallos = 0;
-    for (size_t i = 0; i < N_PRUEBAS_UTILIDADES; i++) {
-        char d[200] = "";
-        bool ok = PRUEBAS_UTILIDADES[i].fn(d, sizeof(d));
-        if (!ok) fallos++;
-        printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", PRUEBAS_UTILIDADES[i].nombre, d[0] ? " — " : "", d);
-    }
-    printf("\n%s: %u pruebas, %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", (unsigned)N_PRUEBAS_UTILIDADES, fallos);
+    int total = 0;
+    int fallos = pasar_pruebas(PRUEBAS_UTILIDADES, N_PRUEBAS_UTILIDADES, &total);
+    printf("\n%s: %d pruebas (en español y en inglés), %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", total, fallos);
     return fallos ? 1 : 0;
 }

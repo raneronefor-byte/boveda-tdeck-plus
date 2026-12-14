@@ -11,6 +11,6 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 g++ -std=gnu++17 -O1 -Wall -Wextra -Isrc -Ipruebas/mbedtls_pi -Ilib/ArduinoJson/src \
     src/web.cpp src/web_pagina.cpp src/csv_import.cpp src/autoprueba_web.cpp src/basedatos.cpp src/memoria.cpp src/crypto.cpp \
-    src/utf8.cpp src/errores.cpp src/utilidades.cpp src/palabras_es.cpp \
+    src/utf8.cpp src/errores.cpp src/textos.cpp src/idioma.cpp src/utilidades.cpp src/palabras_es.cpp src/palabras_en.cpp \
     pruebas/sustitutos_mbedtls.cpp pruebas/prueba_web.cpp -lcrypto -o "$OUT/prueba"
 "$OUT/prueba"

@@ -27,49 +27,47 @@
 #include "crypto.h"
 #include "diag.h"
 #include "errores.h"
+#include "iconos.h"
 #include "lv_mem_seguro.h"
 #include "memoria.h"
 #include "net.h"
 #include "registro.h"
+#include "textos.h"
 #include "ui_interno.h"
-
-#define ICO_CANDADO "\xEF\x80\xA3"   // f023
-#define ICO_SD      "\xEF\x9F\x82"   // f7c2
-#define ICO_NOTA    "\xEF\x89\x89"   // f249
-#define ICO_UTIL_D  "\xEF\x95\x92"   // f552 (el de Utilidades)
 
 namespace {
 struct Seccion {
-    const char *titulo;
+    IdTexto titulo;
+    const char *codigo;   // de 2 a 4 letras: cada prueba sale como P-<código>-NN (NN = su número en la lista)
     const Prueba *lista;
     const size_t *n;
     void (*al_interrumpir)();   // limpieza si se sale a mitad (p. ej. borrar su carpeta)
 };
 
-const Seccion S_MEMORIA = {"Memoria", PRUEBAS_MEMORIA, &N_PRUEBAS_MEMORIA, nullptr};
-const Seccion S_CIFRADO = {"Pruebas de cifrado", PRUEBAS_CIFRADO, &N_PRUEBAS_CIFRADO, nullptr};
-const Seccion S_PBKDF2 = {"Velocidad de PBKDF2", PRUEBAS_PBKDF2, &N_PRUEBAS_PBKDF2, nullptr};
-const Seccion S_BOVEDA = {"Bóveda de prueba", PRUEBAS_BOVEDA, &N_PRUEBAS_BOVEDA, autoprueba_boveda_limpiar};
-const Seccion S_FASE4 = {"Notas y Contraseñas", PRUEBAS_FASE4, &N_PRUEBAS_FASE4, ui_bd_prueba_limpiar};
+const Seccion S_MEMORIA = {TX_MEMORIA_3, NO_T("MEM"), PRUEBAS_MEMORIA, &N_PRUEBAS_MEMORIA, nullptr};
+const Seccion S_CIFRADO = {TX_PRUEBAS_DE_CIFRADO, NO_T("CIF"), PRUEBAS_CIFRADO, &N_PRUEBAS_CIFRADO, nullptr};
+const Seccion S_PBKDF2 = {TX_VELOCIDAD_DE_PBKDF2, NO_T("PBK"), PRUEBAS_PBKDF2, &N_PRUEBAS_PBKDF2, nullptr};
+const Seccion S_BOVEDA = {TX_BOVEDA_DE_PRUEBA, NO_T("BOV"), PRUEBAS_BOVEDA, &N_PRUEBAS_BOVEDA, autoprueba_boveda_limpiar};
+const Seccion S_FASE4 = {TX_NOTAS_Y_CONTRASENAS, NO_T("BD"), PRUEBAS_FASE4, &N_PRUEBAS_FASE4, ui_bd_prueba_limpiar};
 const Seccion SEC_MEMORIA[] = {S_MEMORIA};
 const Seccion SEC_CIFRADO[] = {S_CIFRADO};
 const Seccion SEC_PBKDF2[] = {S_PBKDF2};
 const Seccion SEC_BOVEDA[] = {S_BOVEDA};
-const Seccion S_UTIL = {"Utilidades: cálculos", PRUEBAS_UTILIDADES, &N_PRUEBAS_UTILIDADES, nullptr};
-const Seccion S_UTIL_EQ = {"Utilidades: pantallas y aparato", PRUEBAS_UTIL_EQUIPO, &N_PRUEBAS_UTIL_EQUIPO,
+const Seccion S_UTIL = {TX_UTILIDADES_CALCULOS, NO_T("UTI"), PRUEBAS_UTILIDADES, &N_PRUEBAS_UTILIDADES, nullptr};
+const Seccion S_UTIL_EQ = {TX_UTILIDADES_PANTALLAS_Y_APARATO, NO_T("UTE"), PRUEBAS_UTIL_EQUIPO, &N_PRUEBAS_UTIL_EQUIPO,
                            ui_util_prueba_limpiar};
-const Seccion S_FUENTES = {"Letras y símbolos de la pantalla", PRUEBAS_FUENTES, &N_PRUEBAS_FUENTES, nullptr};
-const Seccion S_PANTALLA = {"Pantalla y microSD (bus compartido)", PRUEBAS_PANTALLA, &N_PRUEBAS_PANTALLA, nullptr};
-const Seccion S_RED = {"Wi-Fi, hora y tiempo: cálculos", PRUEBAS_RED, &N_PRUEBAS_RED, nullptr};
-const Seccion S_RED_EQ = {"Wi-Fi, hora y tiempo en el T-Deck", PRUEBAS_RED_EQUIPO, &N_PRUEBAS_RED_EQUIPO, red_prueba_limpiar};
-const Seccion S_WEB = {"Transferir: cálculos y página", PRUEBAS_WEB, &N_PRUEBAS_WEB, nullptr};
-const Seccion S_WEB_EQ = {"Transferir en el T-Deck (Wi-Fi propio y HTTPS)", PRUEBAS_WEB_EQUIPO, &N_PRUEBAS_WEB_EQUIPO,
+const Seccion S_FUENTES = {TX_LETRAS_Y_SIMBOLOS_DE_LA_PANTALLA, NO_T("FUE"), PRUEBAS_FUENTES, &N_PRUEBAS_FUENTES, nullptr};
+const Seccion S_PANTALLA = {TX_PANTALLA_Y_MICROSD_BUS, NO_T("PAN"), PRUEBAS_PANTALLA, &N_PRUEBAS_PANTALLA, nullptr};
+const Seccion S_RED = {TX_WI_FI_HORA_Y_TIEMPO_CALCULOS, NO_T("RED"), PRUEBAS_RED, &N_PRUEBAS_RED, nullptr};
+const Seccion S_RED_EQ = {TX_WI_FI_HORA_Y_TIEMPO_EN_EL_T_DECK, NO_T("REE"), PRUEBAS_RED_EQUIPO, &N_PRUEBAS_RED_EQUIPO, red_prueba_limpiar};
+const Seccion S_WEB = {TX_TRANSFERIR_CALCULOS_Y_PAGINA, NO_T("WEB"), PRUEBAS_WEB, &N_PRUEBAS_WEB, nullptr};
+const Seccion S_WEB_EQ = {TX_TRANSFERIR_EN_EL_T_DECK_WI_FI, NO_T("WEE"), PRUEBAS_WEB_EQUIPO, &N_PRUEBAS_WEB_EQUIPO,
                           web_prueba_limpiar};
-const Seccion S_TP = {"Teclado en pantalla", PRUEBAS_TP, &N_PRUEBAS_TP, nullptr};
-const Seccion S_GRAB = {"Grabadora: cifrado y cálculos", PRUEBAS_GRAB, &N_PRUEBAS_GRAB, autoprueba_grab_limpiar};
-const Seccion S_GRAB_EQ = {"Grabadora en el T-Deck (audio falso)", PRUEBAS_GRAB_EQUIPO, &N_PRUEBAS_GRAB_EQUIPO,
+const Seccion S_TP = {TX_TECLADO_EN_PANTALLA, NO_T("TP"), PRUEBAS_TP, &N_PRUEBAS_TP, nullptr};
+const Seccion S_GRAB = {TX_GRABADORA_CIFRADO_Y_CALCULOS, NO_T("GRA"), PRUEBAS_GRAB, &N_PRUEBAS_GRAB, autoprueba_grab_limpiar};
+const Seccion S_GRAB_EQ = {TX_GRABADORA_EN_EL_T_DECK_AUDIO, NO_T("GRE"), PRUEBAS_GRAB_EQUIPO, &N_PRUEBAS_GRAB_EQUIPO,
                            ui_grab_prueba_limpiar};
-const Seccion S_USB = {"Teclado USB (con un ordenador de mentira)", PRUEBAS_USB, &N_PRUEBAS_USB, ui_usb_prueba_limpiar};
+const Seccion S_USB = {TX_TECLADO_USB_CON_UN_ORDENADOR_DE, NO_T("USB"), PRUEBAS_USB, &N_PRUEBAS_USB, ui_usb_prueba_limpiar};
 const Seccion SEC_FASE4[] = {S_FASE4};
 const Seccion SEC_UTIL[] = {S_UTIL, S_UTIL_EQ, S_FUENTES, S_PANTALLA};
 const Seccion SEC_RED[] = {S_RED, S_RED_EQ};
@@ -77,14 +75,17 @@ const Seccion SEC_WEB[] = {S_WEB, S_WEB_EQ};
 const Seccion SEC_TP[] = {S_TP};
 const Seccion SEC_GRAB[] = {S_GRAB, S_GRAB_EQ};
 const Seccion SEC_USB[] = {S_USB};
+const Seccion S_IDIOMA = {TX_IDIOMA_DOS_IDIOMAS, NO_T("IDI"), PRUEBAS_IDIOMA, &N_PRUEBAS_IDIOMA, nullptr};
+const Seccion SEC_IDIOMA[] = {S_IDIOMA};
 const Seccion SEC_TODO[] = {S_MEMORIA, S_CIFRADO, S_PBKDF2, S_BOVEDA, S_FASE4, S_UTIL, S_UTIL_EQ, S_GRAB, S_GRAB_EQ,
-                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_USB, S_FUENTES, S_PANTALLA};
+                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_USB, S_IDIOMA, S_FUENTES, S_PANTALLA};
 
 struct Ejecutor {
     PantallaId id;
     const Seccion *secs;
     size_t nsecs;
-    const char *icono, *titulo, *explicacion;
+    const char *icono;
+    IdTexto titulo, explicacion;
     // estado de la ejecución
     bool esperando, anunciada, omitir, cabecera;
     size_t s, i;   // sección y prueba en marcha
@@ -96,7 +97,7 @@ struct Ejecutor {
     lv_group_t *grp;
     lv_obj_t *btn, *btn_txt, *fila_btn, *girando, *estado, *filas;   // girando: solo con pruebas en marcha
     lv_obj_t *fila_prog, *barra, *porcentaje;   // barra de progreso y «37 % (62 de 168)»
-    const char *fallos[3];   // nombres de las 3 primeras que fallaron: al terminar se dicen arriba (v0.7.4)
+    uint16_t fallos[3];   // las 3 primeras que fallaron (sección × 256 + número): al terminar se dicen arriba
 };
 
 // Lo fijo de cada pantalla de Diagnóstico va en la flash (E_FIJO, const) y la tabla con su estado, E, en la PSRAM
@@ -106,98 +107,37 @@ struct EjecutorFijo {
     PantallaId id;
     const Seccion *secs;
     size_t nsecs;
-    const char *icono, *titulo, *explicacion;
+    const char *icono;
+    IdTexto titulo, explicacion;
 };
 #define SECS(x) x, sizeof(x) / sizeof(x[0])
 const EjecutorFijo E_FIJO[] = {
-    {P_DIAG_TODO, SECS(SEC_TODO), LV_SYMBOL_PLAY, "Probarlo todo",
-     "Hace seguidas TODAS las pruebas de Diagnóstico: memoria, cifrado, PBKDF2, bóveda de prueba, Notas "
-     "y Contraseñas, Utilidades (suenan unos pitidos), la Grabadora (con audio falso; al final se oye un "
-     "tono corto), Wi-Fi, hora y tiempo (si hay una red guardada cerca, "
-     "se conecta un momento), Transferir (enciende un momento el Wi-Fi propio, con https y con http), el "
-     "teclado en pantalla (se ve abrirse un instante), el teclado USB (con un ordenador de mentira: no escribe nada en el "
-     "ordenador), las letras de todas las pantallas y el bus que comparten la pantalla y la "
-     "microSD. Con datos falsos, en carpetas de prueba que se borran al terminar: tus datos no se tocan. "
-     "Tarda unos cinco minutos; al final debe salir «TODO BIEN». El resultado se guarda también en la "
-     "microSD, en /boveda_diagnostico/ (sin ningún dato tuyo)."},
-    {P_DIAG_MEMORIA, SECS(SEC_MEMORIA), LV_SYMBOL_DRIVE, "Memoria",
-     "Comprueba que la pantalla usa la PSRAM y que queda RAM interna libre para el cifrado por "
-     "hardware. Después la llena un instante a propósito para ver que el cifrado avisa (la causa del "
-     "fallo de la v0.4.2) y que al soltarla vuelve a funcionar. Tarda un segundo."},
-    {P_DIAG_CIFRADO, SECS(SEC_CIFRADO), ICO_CANDADO, "Pruebas de cifrado",
-     "Comprueba que AES-256-GCM, SHA-256, HMAC, PBKDF2 y HKDF dan exactamente los resultados "
-     "publicados (NIST y RFC) y que el generador aleatorio (TRNG) funciona. Tarda unos segundos."},
-    {P_DIAG_PBKDF2, SECS(SEC_PBKDF2), ICO_CANDADO, "Velocidad de PBKDF2",
-     "Mide cuántas iteraciones de PBKDF2 por segundo hace este T-Deck y qué N hace falta para que "
-     "abrir la bóveda tarde unos 2,5 s. Tarda unos 5 s."},
-    {P_DIAG_BOVEDA, SECS(SEC_BOVEDA), ICO_SD, "Bóveda de prueba",
-     "Crea una bóveda con datos FALSOS en /carpeta_segura/prueba_diag/, la abre, la daña a propósito, "
-     "simula cortes de luz y la destruye. Al final la borra: no toca nada más de la tarjeta."},
-    {P_DIAG_FASE4, SECS(SEC_FASE4), ICO_NOTA, "Notas y Contraseñas",
-     "Usa las pantallas de verdad sobre una bóveda de prueba APARTE (otra carpeta, otra clave): notas, "
-     "orden, búsqueda, editar, contraseñas, ojo, reinicio, cortes de luz, bloqueo, archivo dañado y "
-     "memoria. Tus notas y contraseñas se apartan y vuelven intactas. Tarda menos de un minuto."},
-    {P_DIAG_UTIL, SECS(SEC_UTIL), ICO_UTIL_D, "Utilidades",
-     "Primero los cálculos con resultados conocidos (calculadora, festivos, distancias, sol, códigos de "
-     "verificación de la RFC 6238, generador). Después las pantallas de verdad sobre la bóveda de prueba "
-     "APARTE: calculadora (atajos e historial cifrado), nota del día, lugar con un GPS de mentira, cuenta "
-     "de códigos, dados, temporizador (suenan unos pitidos), altavoz, batería y microSD. Tus datos se "
-     "apartan y vuelven intactos. Al final, que todas las letras y símbolos de todas las pantallas tienen "
-     "dibujo (sin rectángulos) y que, tras usar la microSD, la pantalla se dibuja entera (sin restos de la "
-     "anterior). Tarda unos 20 segundos."},
-    {P_DIAG_RED, SECS(SEC_RED), LV_SYMBOL_WIFI, "Wi-Fi, hora y tiempo",
-     "Primero los cálculos con resultados conocidos (iconos del tiempo, coordenadas redondeadas, respuesta de "
-     "Open-Meteo, paquetes de hora por Internet, zonas horarias y cambio de hora, elegir red, ajustes de "
-     "seguridad). Después, en el aparato: que el Wi-Fi está apagado, que con él encendido no se usa el "
-     "generador aleatorio, el certificado de Open-Meteo sin red, los ajustes en la NVS y buscar redes dos "
-     "veces (se apaga solo y no guarda nada en la NVS). Si hay una red guardada cerca, se conecta un momento "
-     "para pedir la hora y el tiempo con coordenadas FALSAS (Madrid): no cambia tu reloj ni tu tiempo. Nunca "
-     "se enseña el nombre ni la contraseña de ninguna red. Tarda menos de un minuto."},
-    {P_DIAG_WEB, SECS(SEC_WEB), LV_SYMBOL_UPLOAD, "Transferir por la web",
-     "Primero los cálculos (nombres y claves al azar, códigos QR, sesión de 5 min, tiempos de 10 y 30 min, la "
-     "lectura del CSV de Google y la API) y que la página no guarda nada en el navegador. Después, en el "
-     "aparato: crea un certificado, comprueba el generador aleatorio con la radio encendida y enciende "
-     "Transferir DE VERDAD, con el Wi-Fi propio y https, sobre una bóveda de prueba APARTE. Un «navegador» "
-     "dentro del propio T-Deck entra con la contraseña mal, con el código QR y con la contraseña bien; crea "
-     "notas y contraseñas, sube, baja y borra un archivo, importa un CSV falso, comprueba que nada queda sin "
-     "cifrar en la tarjeta, que la sesión caduca y que bloquear la cierra. Después cambia a http (lo de por "
-     "defecto), entra otra vez, sube un texto largo y lo lee con «Archivos guardados» del T-Deck. Al final lo "
-     "apaga y comprueba que no queda nada encendido y que a sus tareas les sobró memoria. Tus datos se apartan "
-     "y vuelven intactos; los fallos usan un contador de prueba: el tuyo no cambia. Tarda uno o dos minutos."},
-    {P_DIAG_TP, SECS(SEC_TP), LV_SYMBOL_KEYBOARD, "Teclado en pantalla",
-     "En unos campos de PRUEBA que no se ven: que el teclado ocupa la mitad de abajo con sus 4 capas, que "
-     "cada tecla escribe lo que enseña (también ñ, Ñ, tildes, ¿ ¡ € °), que Retroceso borra la letra entera, "
-     "que < y > mueven el cursor, ABC, abc, 1#, ñá y Bloq Mayús, que Intro, " LV_SYMBOL_OK ", la X, Alt+C, Atrás, deslizar "
-     "hacia abajo y tocar fuera lo cierran sin perder lo escrito, que en las contraseñas no sale la burbuja y "
-     "que todas las letras de las teclas tienen dibujo. Después recorre TODOS los campos del programa: cada "
-     "uno tiene su icono, y al abrir el teclado el campo sube y se ve; al cerrarlo, todo vuelve a su sitio. "
-     "Lo que tienen escrito tus campos no se toca. Tarda un par de segundos."},
-    {P_DIAG_GRAB, SECS(SEC_GRAB), LV_SYMBOL_AUDIO, "Grabadora de voz",
-     "Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se "
-     "lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, "
-     "que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), "
-     "que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las "
-     "pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, "
-     "escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la "
-     "copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 "
-     "minutos, bloquear y cortar la luz mientras graba, renombrar, borrar y la autodestrucción. Al escuchar, la "
-     "pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del "
-     "micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de "
-     "micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido "
-     "(2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de "
-     "verdad 3 segundos con la pantalla y la "
-     "microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el "
-     "altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se "
-     "apartan y vuelven intactas. Tarda menos de un minuto."},
-    {P_DIAG_USB, SECS(SEC_USB), LV_SYMBOL_USB, "Teclado USB",
-     "Primero, lo que el T-Deck le dice al ordenador que es: solo un teclado (303A:4004), sin puerto serie ni pendrive "
-     "ni nada más, con un número de serie fijo (no la MAC), y que los cables USB del chip van al teclado y no al USB de "
-     "fábrica (así ningún ordenador puede reiniciarlo ni ponerlo en modo descarga). Después, la escritura con un "
-     "ORDENADOR DE MENTIRA dentro del propio T-Deck (nunca escribe nada en tu ordenador): que cada letra pulsa la tecla "
-     "que debe en español y en inglés (EE. UU.), que nunca pulsa Intro, que el Tab solo va entre el usuario y la "
-     "contraseña, que lo que no existe en la distribución no se escribe, que el Bloq Mayús del ordenador se quita y se "
-     "vuelve a poner, cancelar, quitar el cable, la cuenta atrás (sale un momento encima), con la bóveda bloqueada, los "
-     "botones en gris sin ordenador, que lo que se escribe va a la PSRAM y se borra, y los ajustes. Tarda unos segundos."},
+    {P_DIAG_TODO, SECS(SEC_TODO), LV_SYMBOL_PLAY, TX_PROBARLO_TODO,
+     TX_HACE_SEGUIDAS_TODAS_LAS_PRUEBAS},
+    {P_DIAG_MEMORIA, SECS(SEC_MEMORIA), LV_SYMBOL_DRIVE, TX_MEMORIA_3,
+     TX_COMPRUEBA_QUE_LA_PANTALLA_USA_LA},
+    {P_DIAG_CIFRADO, SECS(SEC_CIFRADO), ICO_CANDADO, TX_PRUEBAS_DE_CIFRADO,
+     TX_COMPRUEBA_QUE_AES_256_GCM_SHA},
+    {P_DIAG_PBKDF2, SECS(SEC_PBKDF2), ICO_CANDADO, TX_VELOCIDAD_DE_PBKDF2,
+     TX_MIDE_CUANTAS_ITERACIONES_DE},
+    {P_DIAG_BOVEDA, SECS(SEC_BOVEDA), ICO_SD, TX_BOVEDA_DE_PRUEBA,
+     TX_CREA_UNA_BOVEDA_CON_DATOS_FALSOS},
+    {P_DIAG_FASE4, SECS(SEC_FASE4), ICO_NOTA, TX_NOTAS_Y_CONTRASENAS,
+     TX_USA_LAS_PANTALLAS_DE_VERDAD},
+    {P_DIAG_UTIL, SECS(SEC_UTIL), ICO_UTIL, TX_UTILIDADES,
+     TX_PRIMERO_LOS_CALCULOS_CON},
+    {P_DIAG_RED, SECS(SEC_RED), LV_SYMBOL_WIFI, TX_WI_FI_HORA_Y_TIEMPO,
+     TX_PRIMERO_LOS_CALCULOS_CON_2},
+    {P_DIAG_WEB, SECS(SEC_WEB), LV_SYMBOL_UPLOAD, TX_TRANSFERIR_POR_LA_WEB,
+     TX_PRIMERO_LOS_CALCULOS_NOMBRES_Y},
+    {P_DIAG_TP, SECS(SEC_TP), LV_SYMBOL_KEYBOARD, TX_TECLADO_EN_PANTALLA,
+     TX_EN_UNOS_CAMPOS_DE_PRUEBA_QUE_NO},
+    {P_DIAG_GRAB, SECS(SEC_GRAB), LV_SYMBOL_AUDIO, TX_GRABADORA_DE_VOZ,
+     TX_PRIMERO_EL_CIFRADO_POR_TROZOS},
+    {P_DIAG_USB, SECS(SEC_USB), LV_SYMBOL_USB, TX_TECLADO_USB,
+     TX_PRIMERO_LO_QUE_EL_T_DECK_LE_DICE},
+    {P_DIAG_IDIOMA, SECS(SEC_IDIOMA), LV_SYMBOL_LIST, TX_IDIOMA_DOS_IDIOMAS,
+     TX_COMPRUEBA_QUE_CADA_TEXTO_ESTA_EN},
 };
 const size_t N_E = sizeof(E_FIJO) / sizeof(E_FIJO[0]);
 Ejecutor *E = nullptr;   // N_E, en la PSRAM
@@ -250,46 +190,46 @@ static void reg_empezar(const Ejecutor &e)
     if (e.id != P_DIAG_TODO) return;   // solo «Probarlo todo»
     if (!s_reg_txt) s_reg_txt = (char *)heap_caps_malloc(REG_TXT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_reg_txt) return;
-    size_t u = registro_cabecera(s_reg_txt, REG_TXT, "registro de «Probarlo todo»");
-    poner(u, REG_TXT, "Pruebas: %u (memoria, cifrado, PBKDF2, bóveda de prueba, Notas y Contraseñas, Utilidades, "
-                      "Grabadora, Wi-Fi, Transferir, teclado en pantalla, teclado USB, letras de la pantalla y bus "
-                      "pantalla/microSD)\n",
+    size_t u = registro_cabecera(s_reg_txt, REG_TXT, TXT(REGISTRO_DE_PROBARLO_TODO));
+    poner(u, REG_TXT, TXT(PRUEBAS_MEMORIA_CIFRADO_PBKDF2),
           (unsigned)total(e));
     s_err_inicio = err_ultimo();
     s_reservas_inicio = err_reservas_fallidas();
-    s_reg = registro_nuevo("probarlo_todo", s_reg_txt, s_reg_ruta, sizeof(s_reg_ruta));
+    s_reg = registro_nuevo_contado("probarlo_todo", s_reg_txt, s_reg_ruta, sizeof(s_reg_ruta)) != 0;
 }
 
-// Justo antes de cada prueba: memoria, último error y (para el registro de fallos) su nombre.
-static void reg_antes(const char *nombre)
+// Justo antes de cada prueba: memoria, último error y (para el registro de fallos) su código y su nombre.
+static void reg_antes(const char *cod, const char *nombre)
 {
-    diag_marcar_prueba(nombre);
+    char b[64];
+    snprintf(b, sizeof(b), "%s %s", cod, nombre);
+    diag_marcar_prueba(b);
     s_err0 = err_ultimo();
     if (s_reg) registro_memoria(&s_mem0);
 }
 
 // Justo después (antes de añadir su fila, para que la memoria de la fila no cuente).
-static void reg_prueba(int estado, const char *nombre, const char *detalle, uint32_t ms, bool hecha)
+static void reg_prueba(int estado, const char *cod, const char *nombre, const char *detalle, uint32_t ms, bool hecha)
 {
     diag_marcar_prueba(nullptr);
     if (!s_reg || !s_reg_txt) return;
     size_t u = 0;
     s_reg_txt[0] = 0;
-    const char *marca = estado > 0 ? "[BIEN]    " : (estado == 0 ? "[MAL]     " : "[OMITIDA] ");
+    const char *marca = estado > 0 ? TXT(BIEN_2) : (estado == 0 ? TXT(MAL) : TXT(OMITIDA));
     // (nombre y detalle con registro_legible: los símbolos de LVGL, como el ✓ del teclado, no se ven en un .txt)
-    poner(u, REG_TXT, "%s", marca);
+    poner(u, REG_TXT, "%s%s ", marca, cod);
     if (u < REG_TXT) u += registro_legible(s_reg_txt + u, REG_TXT - u, nombre);
-    if (hecha) poner(u, REG_TXT, "  (%lu ms)", (unsigned long)ms);
+    if (hecha) poner(u, REG_TXT, NO_T("  (%lu ms)"), (unsigned long)ms);
     poner(u, REG_TXT, "\n");
     if (detalle && detalle[0]) {
-        poner(u, REG_TXT, "          detalle: ");
+        poner(u, REG_TXT, TXT(DETALLE));
         if (u < REG_TXT) u += registro_legible(s_reg_txt + u, REG_TXT - u, detalle);
         poner(u, REG_TXT, "\n");
     }
     if (hecha) {
         MemoriaLibre m1;
         registro_memoria(&m1);
-        poner(u, REG_TXT, "          memoria: ");
+        poner(u, REG_TXT, TXT(MEMORIA_4));
         if (u < REG_TXT) u += registro_texto_memoria(s_reg_txt + u, REG_TXT - u, s_mem0, &m1);
         poner(u, REG_TXT, "\n");
         uint32_t ult = err_ultimo();
@@ -297,12 +237,21 @@ static void reg_prueba(int estado, const char *nombre, const char *detalle, uint
             if (estado == 0) {   // falló: todos sus errores técnicos, con el código exacto
                 if (u < REG_TXT) u += registro_texto_errores(s_reg_txt + u, REG_TXT - u, s_err0, "          ");
             } else {
-                poner(u, REG_TXT, "          (errores técnicos apuntados durante la prueba: %lu; la prueba salió bien)\n",
+                poner(u, REG_TXT, TXT(ERRORES_TECNICOS_APUNTADOS),
                       (unsigned long)(ult - s_err0));
             }
         }
     }
     reg_anadir();
+}
+
+static const Prueba &actual(const Ejecutor &e) { return e.secs[e.s].lista[e.i]; }
+
+// «P-CIF-03»: el código de una prueba, igual en los dos idiomas (su sección y su número en la lista). Va delante
+// de su nombre en el informe, en las filas que fallan, en «Falló: …» y en la prueba en marcha de fallo_NNN.txt.
+static void codigo_prueba(const Ejecutor &e, size_t s, size_t i, char (&out)[12])
+{
+    snprintf(out, sizeof(out), NO_T("P-%s-%02u"), e.secs[s].codigo, (unsigned)(i + 1));
 }
 
 static void reg_seccion(const char *titulo)
@@ -318,32 +267,32 @@ static void reg_fin(const Ejecutor &e, const char *resultado)
     if (!s_reg || !s_reg_txt) return;
     size_t u = 0;
     s_reg_txt[0] = 0;
-    poner(u, REG_TXT, "\n== Resultado: %s\n", resultado);
-    poner(u, REG_TXT, "Duración: %lu s\n", (unsigned long)((millis() - e.t_inicio) / 1000));
+    poner(u, REG_TXT, TXT(RESULTADO), resultado);
+    poner(u, REG_TXT, TXT(DURACION_S), (unsigned long)((millis() - e.t_inicio) / 1000));
     MemoriaLibre m;
     registro_memoria(&m);
-    poner(u, REG_TXT, "Memoria al terminar: ");
+    poner(u, REG_TXT, TXT(MEMORIA_AL_TERMINAR));
     if (u < REG_TXT) u += registro_texto_memoria(s_reg_txt + u, REG_TXT - u, m, nullptr);
     char a[24];
     bool llenada = false;
     memoria_minima_real(&llenada);
-    poner(u, REG_TXT, "\nRAM interna: lo mínimo que ha quedado libre desde el arranque: %s B%s\n",
+    poner(u, REG_TXT, TXT(RAM_INTERNA_LO_MINIMO_QUE_HA_2),
           registro_miles(m.interna_minima, a, sizeof(a)),
-          llenada ? " (sin contar la prueba «Sin RAM interna…», que la llena a propósito)" : "");
+          llenada ? TXT(SIN_CONTAR_LA_PRUEBA_SIN_RAM) : "");
     LvMemUso lv;
     lv_mem_seguro_uso(&lv);
     char b1[24], b2[24];
-    poner(u, REG_TXT, "LVGL: %s B en PSRAM (%lu bloques) · %s B en RAM interna (%lu bloques)\n",
+    poner(u, REG_TXT, TXT(LVGL_B_EN_PSRAM_BLOQUES_B_EN_RAM_2),
           registro_miles((uint32_t)lv.bytes_psram, b1, sizeof(b1)), (unsigned long)lv.bloques_psram,
           registro_miles((uint32_t)lv.bytes_interna, b2, sizeof(b2)), (unsigned long)lv.bloques_interna);
-    poner(u, REG_TXT, "Durante «Probarlo todo»: %lu errores técnicos apuntados (muchos los provocan las pruebas "
-          "a propósito) y %lu reservas de memoria fallidas\n",
+    poner(u, REG_TXT, TXT(DURANTE_PROBARLO_TODO_ERRORES),
           (unsigned long)(err_ultimo() - s_err_inicio), (unsigned long)(err_reservas_fallidas() - s_reservas_inicio));
     reg_anadir();
 }
 
 // Una fila de resultado: enfocable (con la bola o W/S se recorren y la lista se desplaza).
-static void anadir_fila(Ejecutor &e, int estado, const char *nombre, const char *detalle, uint32_t ms)
+static void anadir_fila(Ejecutor &e, int estado, const char *nombre, const char *detalle, uint32_t ms,
+                        const char *cod = nullptr)
 {
     lv_obj_t *f = lv_obj_create(e.filas);
     lv_obj_remove_style_all(f);
@@ -359,16 +308,17 @@ static void anadir_fila(Ejecutor &e, int estado, const char *nombre, const char 
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(l, fuente(T_PEQ), 0);
     lv_label_set_recolor(l, true);
-    const char *marca = estado > 0 ? "#66BB6A " LV_SYMBOL_OK "#"
-                      : estado == 0 ? "#EF5350 " LV_SYMBOL_CLOSE "#" : "#8A96A8 -#";
+    const char *marca = estado > 0 ? NO_T("#66BB6A " LV_SYMBOL_OK "#")
+                      : estado == 0 ? NO_T("#EF5350 " LV_SYMBOL_CLOSE "#") : NO_T("#8A96A8 -#");
     char t[320];
-    size_t u = snprintf(t, sizeof(t), "%s %s", marca, nombre);
+    size_t u = cod ? snprintf(t, sizeof(t), "%s %s %s", marca, cod, nombre)
+                   : snprintf(t, sizeof(t), "%s %s", marca, nombre);
     if (detalle && detalle[0] && u < sizeof(t))
-        u += snprintf(t + u, sizeof(t) - u, "\n      #8A96A8 %s#", detalle);
+        u += snprintf(t + u, sizeof(t) - u, NO_T("\n      #8A96A8 %s#"), detalle);
     if (ms >= 300 && u < sizeof(t)) {
         char s[16];
         texto_ms(ms, s, sizeof(s));
-        snprintf(t + u, sizeof(t) - u, "  #8A96A8 (%s)#", s);
+        snprintf(t + u, sizeof(t) - u, NO_T("  #8A96A8 (%s)#"), s);
     }
     lv_label_set_text(l, t);
     lv_group_add_obj(e.grp, f);
@@ -432,8 +382,8 @@ static void progreso(Ejecutor &e, lv_color_t color)
     lv_obj_set_style_bg_color(e.barra, color, LV_PART_INDICATOR);
     char t[48];
     // Con fallos, «· 1 mal» en vez de «(177 de 177)»: el usuario leyó «177 de 177» como «todo bien» (v0.7.3).
-    if (e.mal) snprintf(t, sizeof(t), "%u %% · %d mal", pct, e.mal);
-    else snprintf(t, sizeof(t), "%u %% (%u de %u)", pct, hechas, n);
+    if (e.mal) snprintf(t, sizeof(t), TXT(MAL_2), pct, e.mal);
+    else snprintf(t, sizeof(t), TXT(DE), pct, hechas, n);
     lv_label_set_text(e.porcentaje, t);
     lv_obj_clear_flag(e.fila_prog, LV_OBJ_FLAG_HIDDEN);
 }
@@ -444,7 +394,7 @@ static void parar(Ejecutor &e)
     diag_marcar_prueba(nullptr);
     girando_quitar(e);
     lv_obj_clear_state(e.btn, LV_STATE_DISABLED);
-    lv_label_set_text(e.btn_txt, LV_SYMBOL_REFRESH "  Repetir");
+    lv_label_set_text(e.btn_txt, TXT(REPETIR));
 }
 
 static void terminar(Ejecutor &e)
@@ -454,47 +404,51 @@ static void terminar(Ejecutor &e)
     unsigned n = (unsigned)total(e);
     char r[96];
     if (e.mal == 0 && e.omitidas == 0) {
-        snprintf(t, sizeof(t), LV_SYMBOL_OK "  TODO BIEN: %d de %u", e.bien, n);
-        snprintf(r, sizeof(r), "TODO BIEN: %d de %u", e.bien, n);
+        snprintf(t, sizeof(t), TXT(TODO_BIEN_DE), e.bien, n);
+        snprintf(r, sizeof(r), TXT(TODO_BIEN_DE_2), e.bien, n);
         ver_estado(e, C_VERDE, t);
         progreso(e, C_VERDE);
     } else {
         // Arriba, qué pruebas fallaron (las X rojas pueden quedar muy abajo en la lista; en la v0.7.3, en la 171).
-        size_t u = (size_t)snprintf(t, sizeof(t), LV_SYMBOL_WARNING "  HAY FALLOS: %d de %u bien.", e.bien, n);
-        for (int k = 0; k < e.mal && k < 3 && e.fallos[k] && u < sizeof(t); k++)
-            u += (size_t)snprintf(t + u, sizeof(t) - u, "%s«%s»", k ? "; " : " Falló: ", e.fallos[k]);
-        if (e.mal > 3 && u < sizeof(t)) u += (size_t)snprintf(t + u, sizeof(t) - u, " y %d más", e.mal - 3);
-        if (e.omitidas && u < sizeof(t)) u += (size_t)snprintf(t + u, sizeof(t) - u, " (%d sin hacer)", e.omitidas);
-        if (u < sizeof(t)) snprintf(t + u, sizeof(t) - u, ". Abajo, con una " LV_SYMBOL_CLOSE " roja.");
-        snprintf(r, sizeof(r), "HAY FALLOS: %d de %u bien (%d mal, %d omitidas)", e.bien, n, e.mal, e.omitidas);
+        size_t u = (size_t)snprintf(t, sizeof(t), TXT(HAY_FALLOS_DE_BIEN), e.bien, n);
+        for (int k = 0; k < e.mal && k < 3 && u < sizeof(t); k++) {
+            size_t s = e.fallos[k] >> 8, i = e.fallos[k] & 0xFF;
+            char cod[12];
+            codigo_prueba(e, s, i, cod);
+            u += (size_t)snprintf(t + u, sizeof(t) - u, NO_T("%s%s «%s»"), k ? "; " : TXT(FALLO), cod,
+                                  texto_de(e.secs[s].lista[i].nombre));
+        }
+        if (e.mal > 3 && u < sizeof(t)) u += (size_t)snprintf(t + u, sizeof(t) - u, TXT(Y_MAS), e.mal - 3);
+        if (e.omitidas && u < sizeof(t)) u += (size_t)snprintf(t + u, sizeof(t) - u, TXT(SIN_HACER), e.omitidas);
+        if (u < sizeof(t)) snprintf(t + u, sizeof(t) - u, TXT(ABAJO_CON_UNA_ROJA));
+        snprintf(r, sizeof(r), TXT(HAY_FALLOS_DE_BIEN_MAL_OMITIDAS), e.bien, n, e.mal, e.omitidas);
         ver_estado(e, C_ROJO, t);
         progreso(e, C_ROJO);
     }
     // Dónde quedó el registro (solo «Probarlo todo»): la última fila de la lista.
     if (e.id == P_DIAG_TODO) {
         reg_fin(e, r);
-        char ruta[80];
         if (s_reg) {
-            snprintf(ruta, sizeof(ruta), "%s/%s", DIR_REGISTRO, registro_nombre(s_reg_ruta));
-            anadir_fila(e, -1, "Registro guardado en la microSD:", ruta, 0);
+            anadir_fila(e, -1, TXT(REGISTRO_GUARDADO_EN_LA_MICROSD), registro_en_tarjeta(s_reg_ruta), 0);
         } else {
-            anadir_fila(e, -1, "No se pudo guardar el registro en la microSD", "¿está la tarjeta puesta?", 0);
+            anadir_fila(e, -1, TXT(NO_SE_PUDO_GUARDAR_EL_REGISTRO), TXT(ESTA_LA_TARJETA_PUESTA), 0);
         }
         s_reg = false;
     }
 }
 
-static const Prueba &actual(const Ejecutor &e) { return e.secs[e.s].lista[e.i]; }
 
 static void apuntar(Ejecutor &e, bool bien, const char *detalle, uint32_t ms)
 {
     const Prueba &p = actual(e);
-    reg_prueba(bien ? 1 : 0, p.nombre, detalle, ms, true);   // antes de la fila: su memoria no cuenta
-    anadir_fila(e, bien ? 1 : 0, p.nombre, detalle, ms);
+    char cod[12];
+    codigo_prueba(e, e.s, e.i, cod);
+    reg_prueba(bien ? 1 : 0, cod, texto_de(p.nombre), detalle, ms, true);   // antes de la fila: su memoria no cuenta
+    anadir_fila(e, bien ? 1 : 0, texto_de(p.nombre), detalle, ms, bien ? nullptr : cod);   // el código, si falla
     if (bien) {
         e.bien++;
     } else {
-        if (e.mal < 3) e.fallos[e.mal] = p.nombre;
+        if (e.mal < 3) e.fallos[e.mal] = (uint16_t)((e.s << 8) | (e.i & 0xFF));
         e.mal++;
         if (p.flags & PR_CRITICA) e.omitir = true;
     }
@@ -520,13 +474,13 @@ static void empezar(Ejecutor *e)
     e->esperando = e->anunciada = e->omitir = e->cabecera = false;
     e->s = e->i = 0;
     e->bien = e->mal = e->omitidas = 0;
-    for (const char *&f : e->fallos) f = nullptr;
+    for (uint16_t &f : e->fallos) f = 0;
     e->t_inicio = millis();
     s_activo = e;
     lv_obj_add_state(e->btn, LV_STATE_DISABLED);
     girando_crear(*e);
     progreso(*e, C_TURQUESA);   // 0 %
-    ver_estado(*e, C_AMBAR, "Empezando…");
+    ver_estado(*e, C_AMBAR, TXT(EMPEZANDO));
     reg_empezar(*e);   // «Probarlo todo»: /boveda_diagnostico/probarlo_todo_NNN.txt
 }
 
@@ -547,7 +501,7 @@ void ui_cripto_loop()
                 e->t_estado = ahora;
                 char s[16], t[200];
                 texto_ms(ahora - e->t_prueba, s, sizeof(s));
-                snprintf(t, sizeof(t), "Probando: %s…  %s", actual(*e).nombre, s);
+                snprintf(t, sizeof(t), TXT(PROBANDO), texto_de(actual(*e).nombre), s);
                 ver_estado(*e, C_AMBAR, t);
             }
             return;
@@ -561,7 +515,7 @@ void ui_cripto_loop()
     if (ui_auth_bloqueo_pendiente()) {
         if (ahora - e->t_estado >= 500) {
             e->t_estado = ahora;
-            ver_estado(*e, C_AMBAR, "La bóveda se está bloqueando: las pruebas se paran.");
+            ver_estado(*e, C_AMBAR, TXT(LA_BOVEDA_SE_ESTA_BLOQUEANDO_LAS));
         }
         return;
     }
@@ -576,15 +530,17 @@ void ui_cripto_loop()
         return;
     }
     if (e->nsecs > 1 && !e->cabecera) {
-        anadir_titulo(*e, e->secs[e->s].titulo);
-        reg_seccion(e->secs[e->s].titulo);
+        anadir_titulo(*e, texto_de(e->secs[e->s].titulo));
+        reg_seccion(texto_de(e->secs[e->s].titulo));
         e->cabecera = true;
         return;
     }
     const Prueba &p = actual(*e);
     if (e->omitir && !(p.flags & PR_SIEMPRE)) {
-        reg_prueba(-1, p.nombre, "omitida (falló un paso anterior)", 0, false);
-        anadir_fila(*e, -1, p.nombre, "omitida (falló un paso anterior)", 0);
+        char cod[12];
+        codigo_prueba(*e, e->s, e->i, cod);
+        reg_prueba(-1, cod, texto_de(p.nombre), TXT(OMITIDA_FALLO_UN_PASO_ANTERIOR), 0, false);
+        anadir_fila(*e, -1, texto_de(p.nombre), TXT(OMITIDA_FALLO_UN_PASO_ANTERIOR), 0);
         e->omitidas++;
         e->i++;
         progreso(*e, C_ROJO);
@@ -592,7 +548,7 @@ void ui_cripto_loop()
     }
     if (!e->anunciada) {   // primero se ve el nombre; la prueba va en la vuelta siguiente
         char t[200];
-        snprintf(t, sizeof(t), "Probando: %s…", p.nombre);
+        snprintf(t, sizeof(t), TXT(PROBANDO_2), texto_de(p.nombre));
         ver_estado(*e, C_AMBAR, t);
         e->anunciada = true;
         return;
@@ -604,21 +560,25 @@ void ui_cripto_loop()
         // encendida (sembrado con el TRNG antes) y esperar aquí la dejaría parada para siempre (v0.7.0).
         if (ahora - e->t_estado >= 500) {
             e->t_estado = ahora;
-            ver_estado(*e, C_AMBAR, "Esperando a que el Wi-Fi termine (tiempo u hora)…");
+            ver_estado(*e, C_AMBAR, TXT(ESPERANDO_A_QUE_EL_WI_FI_TERMINE));
         }
         return;
     }
     if (p.flags & PR_LENTA) {
         if (cripto_ocupado()) return;   // la tarea de fondo aún termina algo de antes
         e->detalle[0] = 0;
-        reg_antes(p.nombre);
+        char cod[12];
+        codigo_prueba(*e, e->s, e->i, cod);
+        reg_antes(cod, texto_de(p.nombre));
         e->t_prueba = e->t_estado = millis();
         e->ticket = cripto_lanzar_n(trabajo, e);
         if (e->ticket) e->esperando = true;
         return;
     }
     char det[sizeof(e->detalle)] = "";
-    reg_antes(p.nombre);
+    char cod[12];
+    codigo_prueba(*e, e->s, e->i, cod);
+    reg_antes(cod, texto_de(p.nombre));
     uint32_t t0 = millis();
     bool r = p.fn(det, sizeof(det));
     apuntar(*e, r, det, millis() - t0);
@@ -640,10 +600,10 @@ static void al_ocultar_pruebas()
     if (!e) return;
     parar(*e);
     interrumpir(*e);
-    ver_estado(*e, C_AMBAR, "Interrumpida: saliste de la pantalla.");
+    ver_estado(*e, C_AMBAR, TXT(INTERRUMPIDA_SALISTE_DE_LA));
     if (s_reg && s_reg_txt) {
         size_t u = 0;
-        poner(u, REG_TXT, "\n== Interrumpida: se salió de la pantalla a mitad (%d bien, %d mal, %d omitidas)\n",
+        poner(u, REG_TXT, TXT(INTERRUMPIDA_SE_SALIO_DE_LA),
               e->bien, e->mal, e->omitidas);
         reg_anadir();
     }
@@ -654,9 +614,9 @@ static void crear(Ejecutor &e)
 {
     Pantalla &p = nueva_pantalla(e.id, P_DIAG);
     e.grp = p.grp;
-    lv_obj_t *atras = cabecera(p, e.icono, e.titulo, C_GRIS_AZUL);
+    lv_obj_t *atras = cabecera(p, e.icono, texto_de(e.titulo), C_GRIS_AZUL);
     lv_obj_t *c = cuerpo(p, false);
-    parrafo(c, T_PEQ, C_TEXTO2, e.explicacion);
+    parrafo(c, T_PEQ, C_TEXTO2, texto_de(e.explicacion));
 
     lv_obj_t *fila = lv_obj_create(c);
     lv_obj_remove_style_all(fila);
@@ -666,7 +626,7 @@ static void crear(Ejecutor &e)
     lv_obj_set_style_pad_all(fila, 4, 0);   // sitio para el marco de foco
     lv_obj_set_style_pad_column(fila, 14, 0);
     lv_obj_clear_flag(fila, LV_OBJ_FLAG_SCROLLABLE);
-    e.btn = boton_texto(fila, p.grp, LV_SYMBOL_PLAY "  Empezar", empezar_cb, &e);
+    e.btn = boton_texto(fila, p.grp, TXT(EMPEZAR), empezar_cb, &e);
     lv_obj_set_height(e.btn, alto_fila() + 4);   // grande, para los pulgares
     e.btn_txt = lv_obj_get_child(e.btn, 0);
     e.fila_btn = fila;
@@ -694,10 +654,10 @@ static void crear(Ejecutor &e)
     e.porcentaje = lv_label_create(e.fila_prog);
     lv_obj_set_style_text_font(e.porcentaje, fuente(T_NORMAL), 0);
     lv_obj_set_style_text_color(e.porcentaje, C_TEXTO, 0);
-    lv_label_set_text(e.porcentaje, "0 % (0 de 0)");
+    lv_label_set_text(e.porcentaje, TXT(N_0_0_DE_0));
     lv_obj_add_flag(e.fila_prog, LV_OBJ_FLAG_HIDDEN);
 
-    e.estado = parrafo(c, T_NORMAL, C_TEXTO2, "Pulsa Empezar.");
+    e.estado = parrafo(c, T_NORMAL, C_TEXTO2, TXT(PULSA_EMPEZAR));
 
     e.filas = lv_obj_create(c);
     lv_obj_remove_style_all(e.filas);
@@ -717,7 +677,7 @@ void crear_pantallas_cripto()
         interrumpir(*s_activo);
         if (s_reg && s_reg_txt) {
             size_t u = 0;
-            poner(u, REG_TXT, "\n== Interrumpida: se rehicieron las pantallas (bloqueo o tamaño de letra)\n");
+            poner(u, REG_TXT, TXT(INTERRUMPIDA_SE_REHICIERON_LAS));
             reg_anadir();
         }
     }

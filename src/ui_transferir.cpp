@@ -28,18 +28,19 @@
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "net.h"
 #include "registro.h"
 #include "storage_seguro.h"
 #include "grabadora.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
 #include "web.h"
 #include "web_esp.h"
-
-#define ICO_TRANSFERIR "\xEF\x8D\xA2"   // f362 (flechas de ida y vuelta)
 
 // =====================================================================================================
 // Estado
@@ -225,13 +226,13 @@ static void nuevo_qr()
 static void resultado_entrar(bool ok, bool qr)
 {
     if (s_tr != TR_ACTIVO) {
-        enviar_error(503, "Transferir se está apagando.");
+        enviar_error(503, TXT(TRANSFERIR_SE_ESTA_APAGANDO));
         return;
     }
     if (ok) {
         uint8_t tok[WEB_SESION_TAM];
         if (!trng_llenar(tok, sizeof(tok))) {
-            enviar_error(503, "El generador aleatorio del T-Deck no responde: vuelve a intentarlo.");
+            enviar_error(503, TXT(EL_GENERADOR_ALEATORIO_DEL_T));
             return;
         }
         intento_correcto();
@@ -250,10 +251,10 @@ static void resultado_entrar(bool ok, bool qr)
     if (f >= lim) {
         // 5.4: se para Transferir y el T-Deck vuelve a su entrada; la pregunta de
         // seguridad solo se contesta en el T-Deck.
-        enviar_error(403, "Demasiados fallos: Transferir se ha parado y el T-Deck ha vuelto a su pantalla de entrada.");
-        detener("Demasiados fallos al entrar desde el navegador.");
+        enviar_error(403, TXT(DEMASIADOS_FALLOS_TRANSFERIR_SE));
+        detener(TXT(DEMASIADOS_FALLOS_AL_ENTRAR));
         if (s_prueba) s_prueba_limite = true;
-        else ui_auth_bloquear("Demasiados fallos al entrar desde el navegador (Transferir).");
+        else ui_auth_bloquear(TXT(DEMASIADOS_FALLOS_AL_ENTRAR_2));
         return;
     }
     s_espera_hasta = millis() + auth_retraso_ms(f);
@@ -291,15 +292,15 @@ static void entrar(PeticionWeb &p)
     TipoEntrar t = web_entrar_leer(p.cuerpo, p.n, s_d->intento, qr, &valido);
     if (t == ENT_MAL) {
         cripto_borrar(s_d->intento, sizeof(s_d->intento));
-        enviar_error(400, "Los datos llegaron mal: vuelve a intentarlo.");
+        enviar_error(400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A));
         return;
     }
     // 5.2: el intento se cuenta y se guarda ANTES de comprobar nada.
     if (!contar_intento()) {
         cripto_borrar(qr, sizeof(qr));
         cripto_borrar(s_d->intento, sizeof(s_d->intento));
-        registro_error_grave("No se pudo guardar el contador de intentos en la NVS (Transferir)", err_ultimo());
-        enviar_error(500, "El T-Deck no pudo guardar el contador de intentos: no se comprueba nada.");
+        registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_EL_CONTADOR), err_ultimo());
+        enviar_error(500, TXT(EL_T_DECK_NO_PUDO_GUARDAR_EL));
         return;
     }
     if (t == ENT_QR) {
@@ -324,7 +325,7 @@ static void bajar(BaseDatos &bd, PeticionWeb &p)
 {
     int i = bd.indice_archivo(web_query_id(p.query));
     if (i < 0) {
-        enviar_error(404, "Ese archivo ya no existe.");
+        enviar_error(404, TXT(ESE_ARCHIVO_YA_NO_EXISTE));
         return;
     }
     const ArchivoBd &a = bd.archivos[i];
@@ -338,7 +339,7 @@ static void bajar(BaseDatos &bd, PeticionWeb &p)
             cripto_borrar(c, n);
             free(c);
         }
-        enviar_error(500, "No se pudo leer ese archivo de la microSD (¿dañado?).");
+        enviar_error(500, TXT(NO_SE_PUDO_LEER_ESE_ARCHIVO_DE));
         return;
     }
     RespuestaWeb r;
@@ -366,7 +367,7 @@ static void bajar_grabacion(BaseDatos &bd, PeticionWeb &p)
 {
     int i = bd.indice_grabacion(web_query_id(p.query));
     if (i < 0 || bd.grabaciones[i].estado != GRAB_LISTA) {
-        enviar_error(404, "Esa grabación ya no existe (o aún se está grabando).");
+        enviar_error(404, TXT(ESA_GRABACION_YA_NO_EXISTE_O_AUN));
         return;
     }
     const GrabacionBd &g = bd.grabaciones[i];
@@ -375,7 +376,7 @@ static void bajar_grabacion(BaseDatos &bd, PeticionWeb &p)
     uint32_t audio = 0;
     LectorWav *l = wav_abrir(ruta, ui_bd_dek(), &audio);
     if (!l) {
-        enviar_error(500, "No se pudo leer esa grabación de la microSD (¿dañada?).");
+        enviar_error(500, TXT(NO_SE_PUDO_LEER_ESA_GRABACION_DE));
         return;
     }
     char nombre[BD_MAX_NOMBRE_GRAB * 4 + 8];
@@ -418,7 +419,7 @@ static void guardado_cb(bool ok)
         s_fid_nuevo[0] = 0;
     } else {
         borrar_subido();   // (su línea del índice ya se deshizo)
-        web_error(s_r, 500, "No se pudo guardar en la microSD: no ha cambiado nada. Revisa la tarjeta.");
+        web_error(s_r, 500, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD));
     }
     s_fid_borrar[0] = 0;
     web_olvidar(s_desh);
@@ -438,7 +439,7 @@ static void guardar(RespuestaWeb &r)
         s_fid_borrar[0] = 0;
         web_olvidar(s_desh);
         web_respuesta_soltar(s_r);
-        enviar_error(503, "El T-Deck está ocupado guardando: vuelve a intentarlo.");
+        enviar_error(503, TXT(EL_T_DECK_ESTA_OCUPADO_GUARDANDO));
         return;
     }
     s_fase = FP_GUARDANDO;
@@ -450,16 +451,16 @@ static void subir(BaseDatos &bd, PeticionWeb &p)
     const char *datos = nullptr, *error = nullptr;
     size_t nd = 0;
     if (!web_subida_leer(p.cuerpo, p.n, nombre, sizeof(nombre), &datos, &nd, &error)) {
-        enviar_error(400, error ? error : "Ese archivo no se puede subir.");
+        enviar_error(400, error ? error : TXT(ESE_ARCHIVO_NO_SE_PUEDE_SUBIR));
         return;
     }
     if (bd.archivos.size() >= BD_MAX_ARCHIVOS) {
-        enviar_error(409, "Ya hay 200 archivos en la bóveda: borra alguno antes.");
+        enviar_error(409, TXT(YA_HAY_200_ARCHIVOS_EN_LA_BOVEDA));
         return;
     }
     uint8_t f[BD_ARCH_FID / 2];
     if (!trng_llenar(f, sizeof(f))) {
-        enviar_error(503, "El generador aleatorio del T-Deck no responde: vuelve a intentarlo.");
+        enviar_error(503, TXT(EL_GENERADOR_ALEATORIO_DEL_T));
         return;
     }
     web_hex(f, sizeof(f), s_fid_nuevo);
@@ -469,13 +470,13 @@ static void subir(BaseDatos &bd, PeticionWeb &p)
     if (!ss_crear_carpeta(dir) || !datos_guardar_copias(ruta, ui_bd_dek(), CONT_ARCHIVO, datos, nd, 0)) {
         ss_borrar(ruta);
         s_fid_nuevo[0] = 0;
-        if (!s_prueba) registro_error_grave("No se pudo guardar un archivo subido por Transferir", err_ultimo());
-        enviar_error(500, "No se pudo guardar el archivo en la microSD.");
+        if (!s_prueba) registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_UN_ARCHIVO), err_ultimo());
+        enviar_error(500, TXT(NO_SE_PUDO_GUARDAR_EL_ARCHIVO_EN));
         return;
     }
     if (!web_archivo_anadir(bd, nombre, (uint32_t)nd, s_fid_nuevo, ui_bd_ahora(), s_desh)) {
         borrar_subido();
-        enviar_error(503, "No hay memoria en el T-Deck para añadirlo.");
+        enviar_error(503, TXT(NO_HAY_MEMORIA_EN_EL_T_DECK_PARA));
         return;
     }
     RespuestaWeb r;
@@ -507,7 +508,7 @@ static void procesar_peticion()
     case FP_LANZAR_COMPROBAR:
         if (s_tr != TR_ACTIVO) {
             cripto_borrar(s_d->intento, sizeof(s_d->intento));
-            enviar_error(503, "Transferir se está apagando.");
+            enviar_error(503, TXT(TRANSFERIR_SE_ESTA_APAGANDO));
             return;
         }
         s_ticket_pet = cripto_lanzar_n(trabajo_comprobar, s_d);   // (0: la tarea de fondo está ocupada; luego)
@@ -517,7 +518,7 @@ static void procesar_peticion()
     default: return;
     }
     if (s_tr != TR_ACTIVO) {
-        enviar_error(503, "Transferir se está apagando.");
+        enviar_error(503, TXT(TRANSFERIR_SE_ESTA_APAGANDO));
         return;
     }
     if (p.post && !strcmp(p.ruta, "/api/entrar")) {
@@ -528,8 +529,8 @@ static void procesar_peticion()
     // Lo demás, con la sesión abierta (y cuenta como uso del T-Deck para el bloqueo automático, 5.7).
     EstadoSesion es = p.con_token ? web_sesion_comprobar(s_ses, p.token, millis()) : SES_NINGUNA;
     if (es != SES_VALIDA) {
-        enviar_error(401, es == SES_CADUCADA ? "La sesión ha caducado (5 min sin usarla): vuelve a entrar."
-                                             : "Entra primero (contraseña web o código QR del T-Deck).");
+        enviar_error(401, es == SES_CADUCADA ? TXT(LA_SESION_HA_CADUCADO_5_MIN_SIN)
+                                             : TXT(ENTRA_PRIMERO_CONTRASENA_WEB_O));
         pintar_web();
         return;
     }
@@ -577,7 +578,7 @@ static void trabajo_preparar(void *arg)
     d.ok = false;
     if (d.https && !(d.cert.n_cert && web_cert_comprobar(&d.cert))) {
         if (!web_cert_crear(&d.cert)) {
-            snprintf(d.error, sizeof(d.error), "No se pudo crear el certificado del HTTPS.");
+            snprintf(d.error, sizeof(d.error), TXT(NO_SE_PUDO_CREAR_EL_CERTIFICADO_2));
             return;
         }
         d.cert_nuevo = true;
@@ -595,7 +596,7 @@ static void trabajo_preparar(void *arg)
     cripto_borrar(a, sizeof(a));
     cripto_borrar(norm, sizeof(norm));
     if (!ok) {
-        snprintf(d.error, sizeof(d.error), "El generador aleatorio (TRNG) o PBKDF2 no responden.");
+        snprintf(d.error, sizeof(d.error), TXT(EL_GENERADOR_ALEATORIO_TRNG_O));
         return;
     }
     d.ok = true;
@@ -618,7 +619,7 @@ static void limpiar()
 
 static void fallar(const char *m)
 {
-    snprintf(s_motivo, sizeof(s_motivo), "%s", m && m[0] ? m : "No se pudo encender.");
+    snprintf(s_motivo, sizeof(s_motivo), "%s", m && m[0] ? m : TXT(NO_SE_PUDO_ENCENDER));
     limpiar();
 }
 
@@ -636,7 +637,7 @@ static void encender_servidor()
     cripto_borrar(s_d->cert.clave, sizeof(s_d->cert.clave));
     s_d->cert.n_clave = 0;
     if (!ok) {
-        fallar("No se pudo lanzar el servidor (¿falta memoria?).");
+        fallar(TXT(NO_SE_PUDO_LANZAR_EL_SERVIDOR));
         return;
     }
     s_tr = TR_ENCENDIENDO;
@@ -665,13 +666,13 @@ static bool empezar(bool prueba, int modo_prueba = -1)
     s_motivo[0] = 0;
     BaseDatos *bd = ui_bd_datos();
     if (!bd || ui_bd_ocupada()) {
-        snprintf(s_motivo, sizeof(s_motivo), "%s", bd ? "La bóveda está guardando: vuelve a intentarlo." : ui_bd_por_que_no());
+        snprintf(s_motivo, sizeof(s_motivo), "%s", bd ? TXT(LA_BOVEDA_ESTA_GUARDANDO_VUELVE) : ui_bd_por_que_no());
         return false;
     }
     s_d = (DatosTr *)mem_reservar(sizeof(DatosTr));
     if (!s_d) {
-        err_apuntar(ERR_MEMORIA, "Transferir: datos (PSRAM)", (int32_t)sizeof(DatosTr), MALLOC_CAP_SPIRAM);
-        snprintf(s_motivo, sizeof(s_motivo), "No hay memoria.");
+        err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_DATOS_PSRAM, (int32_t)sizeof(DatosTr), MALLOC_CAP_SPIRAM);
+        snprintf(s_motivo, sizeof(s_motivo), TXT(NO_HAY_MEMORIA_2));
         return false;
     }
     memset(s_d, 0, sizeof(*s_d));
@@ -729,7 +730,7 @@ static void procesar_arranque()
             s_tr = TR_PREPARANDO;
             s_ticket = 0;
         } else if (ahora - s_t_espera_red > 60000) {
-            fallar("El Wi-Fi sigue ocupado (el tiempo o la hora): vuelve a intentarlo en un momento.");
+            fallar(TXT(EL_WI_FI_SIGUE_OCUPADO_EL_TIEMPO));
             return;
         }
         pintar_web();
@@ -790,14 +791,14 @@ static void procesar_arranque()
         break;
     case TR_ACTIVO: {
         if (web_srv_estado() != SRV_ENCENDIDO) {   // (no debería pasar)
-            detener("El servidor se apagó solo.");
+            detener(TXT(EL_SERVIDOR_SE_APAGO_SOLO));
             return;
         }
         uint32_t ult = web_srv_ult_peticion();
         if (despues(s_t_uso, ult)) ult = s_t_uso;
         MotivoApagado m = web_ap_apagar(s_t_inicio, ult, ahora);
-        if (m == WA_INACTIVO) detener("Se apagó solo: 10 min sin usarlo.");
-        else if (m == WA_MAXIMO) detener("Se apagó solo: lleva encendido 30 min (el máximo).");
+        if (m == WA_INACTIVO) detener(TXT(SE_APAGO_SOLO_10_MIN_SIN_USARLO));
+        else if (m == WA_MAXIMO) detener(TXT(SE_APAGO_SOLO_LLEVA_ENCENDIDO_30));
         break;
     }
     case TR_APAGANDO:
@@ -835,25 +836,22 @@ static void ir_web_cb(lv_event_t *)
 static void crear_inicio_transferir()
 {
     Pantalla &p = nueva_pantalla(P_USB, P_INICIO);
-    lv_obj_t *atras = cabecera(p, ICO_TRANSFERIR, "Transferir", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, ICO_TRANSFERIR, TXT(TRANSFERIR), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, false);
-    parrafo(c, T_NORMAL, C_TEXTO, "Pasa notas, contraseñas y archivos de texto entre el T-Deck y tu móvil u ordenador.");
-    lv_obj_t *b = boton_texto(c, p.grp, LV_SYMBOL_WIFI "  Por la web (Wi-Fi)", ir_web_cb);
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(PASA_NOTAS_CONTRASENAS_Y));
+    lv_obj_t *b = boton_texto(c, p.grp, TXT(POR_LA_WEB_WI_FI), ir_web_cb);
     lv_obj_set_width(b, LV_PCT(100));
     lv_obj_set_height(b, alto_fila() + 8);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El T-Deck crea su propia red Wi-Fi y una página solo para ti (http o https: se elige en "
-            "Configuración → Transferir). Con el T-Deck desbloqueado y en tu mano; si sales de la pantalla, se "
-            "apaga.");
+            TXT(EL_T_DECK_CREA_SU_PROPIA_RED_WI));
     s_ini_estado = parrafo(c, T_NORMAL, C_ROJO, "");
-    lv_obj_t *ba = boton_texto(c, p.grp, LV_SYMBOL_FILE "  Archivos guardados", ir_archivos_cb);
+    lv_obj_t *ba = boton_texto(c, p.grp, TXT(ARCHIVOS_GUARDADOS), ir_archivos_cb);
     lv_obj_set_width(ba, LV_PCT(100));
     lv_obj_set_height(ba, alto_fila() + 8);
-    parrafo(c, T_PEQ, C_TEXTO2, "Los archivos de texto que subiste desde el móvil: su lista y leerlos aquí.");
+    parrafo(c, T_PEQ, C_TEXTO2, TXT(LOS_ARCHIVOS_DE_TEXTO_QUE));
     // (La vía USB, el T-Deck como pendrive, se descartó en la V3: por el cable, el T-Deck es solo un teclado.)
     parrafo(c, T_PEQ, C_TEXTO2,
-            LV_SYMBOL_USB "  Por el cable USB, el T-Deck es solo un teclado: en cada contraseña guardada puede escribir el "
-            "usuario y la contraseña en el ordenador (Configuración → Teclado USB).");
+            TXT(POR_EL_CABLE_USB_EL_T_DECK_ES));
     lv_group_add_obj(p.grp, atras);
 }
 
@@ -871,13 +869,13 @@ static void detener_cb(lv_event_t *)
         return;
     }
     s_motivo[0] = 0;
-    detener("Detenido.");
+    detener(TXT(DETENIDO));
 }
 
 static void al_ocultar_web()
 {
     // Solo funciona con la pantalla a la vista (en la mano del usuario): al salir, se apaga.
-    if (s_tr != TR_PARADO && !s_prueba) detener("Detenido al salir de la pantalla.");
+    if (s_tr != TR_PARADO && !s_prueba) detener(TXT(DETENIDO_AL_SALIR_DE_LA_PANTALLA));
 }
 
 static void al_mostrar_web()
@@ -889,7 +887,7 @@ static void al_mostrar_web()
 static void crear_web()
 {
     Pantalla &p = nueva_pantalla(P_TR_WEB, P_USB);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WIFI, "Transferir por la web", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_WIFI, TXT(TRANSFERIR_POR_LA_WEB), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, false);
 
     lv_obj_t *fe = lv_obj_create(c);   // estado + ruedecita
@@ -984,20 +982,11 @@ static bool modo_guardado()
 static void pintar_modo(bool https)
 {
     pintar(s_w_modo, https ? C_TEXTO2 : C_AMBAR,
-           https ? "Modo: https (se cambia en Configuración → Transferir). La página va cifrada con el certificado "
-                   "de este T-Deck."
-                 : "Modo: http (se cambia en Configuración → Transferir). Lo que viaja solo lo protege la clave "
-                   "del Wi-Fi: que nadie vea esta pantalla ni le haga una foto.");
+           https ? TXT(MODO_HTTPS_SE_CAMBIA_EN)
+                 : TXT(MODO_HTTP_SE_CAMBIA_EN));
     pintar(s_w_consejo, C_TEXTO2,
-           https ? "Si el móvil no abre la página: quita un momento los datos móviles (el móvil cree que esta red "
-                   "no tiene Internet) y vuelve a leer el código. El navegador dirá que el certificado no es de "
-                   "confianza: es normal (lo ha creado este T-Deck). Comprueba que la huella es la de arriba y "
-                   "acepta. La sesión se cierra a los 5 min sin usarla; Transferir se apaga a los 10 min sin "
-                   "usarlo y a los 30 min como mucho."
-                 : "Si el móvil no abre la página: quita un momento los datos móviles (el móvil cree que esta red "
-                   "no tiene Internet) y vuelve a leer el código. Junto a la dirección, el navegador pondrá «No "
-                   "seguro»: con http es normal. La sesión se cierra a los 5 min sin usarla; Transferir se apaga "
-                   "a los 10 min sin usarlo y a los 30 min como mucho.");
+           https ? TXT(SI_EL_MOVIL_NO_ABRE_LA_PAGINA)
+                 : TXT(SI_EL_MOVIL_NO_ABRE_LA_PAGINA_2));
 }
 
 // Pone en la pantalla lo que toca (si cambió). La contraseña y las claves solo con Transferir encendido.
@@ -1014,29 +1003,29 @@ static void pintar_web()
     uint32_t ahora = millis();
     switch (s_tr) {
     case TR_PARADO:
-        snprintf(t, sizeof(t), "Apagado. %s", s_motivo[0] ? s_motivo : "");
+        snprintf(t, sizeof(t), TXT(APAGADO), s_motivo[0] ? s_motivo : "");
         col = s_motivo[0] ? C_AMBAR : C_TEXTO2;
         break;
-    case TR_ESPERA_RED: snprintf(t, sizeof(t), "Esperando a que el Wi-Fi termine (tiempo u hora)…"); break;
+    case TR_ESPERA_RED: snprintf(t, sizeof(t), TXT(ESPERANDO_A_QUE_EL_WI_FI_TERMINE)); break;
     case TR_PREPARANDO:
-        snprintf(t, sizeof(t), "%s", s_https ? "Preparando el certificado y las claves (unos segundos; la primera vez, más)…"
-                                             : "Preparando las claves (unos segundos)…");
+        snprintf(t, sizeof(t), "%s", s_https ? TXT(PREPARANDO_EL_CERTIFICADO_Y_LAS)
+                                             : TXT(PREPARANDO_LAS_CLAVES_UNOS));
         break;
-    case TR_GUARDANDO_CERT: snprintf(t, sizeof(t), "Guardando el certificado en la bóveda (cifrado)…"); break;
+    case TR_GUARDANDO_CERT: snprintf(t, sizeof(t), TXT(GUARDANDO_EL_CERTIFICADO_EN_LA)); break;
     case TR_ENCENDIENDO:
-        snprintf(t, sizeof(t), "Encendiendo el Wi-Fi propio y la página (%s)…", s_https ? "https" : "http");
+        snprintf(t, sizeof(t), TXT(ENCENDIENDO_EL_WI_FI_PROPIO_Y_LA), s_https ? "https" : "http");
         break;
-    case TR_APAGANDO: snprintf(t, sizeof(t), "Apagando…"); break;
+    case TR_APAGANDO: snprintf(t, sizeof(t), TXT(APAGANDO)); break;
     case TR_ACTIVO: {
         uint32_t ult = web_srv_ult_peticion();
         if (despues(s_t_uso, ult)) ult = s_t_uso;
         char d[16];
         duracion(web_ap_quedan_ms(s_t_inicio, ult, ahora), d, sizeof(d));
         int cl = web_srv_clientes();
-        const char *ses = s_ses.abierta ? "navegador dentro" : (cl > 0 ? "móvil conectado" : "esperando al móvil");
+        const char *ses = s_ses.abierta ? TXT(NAVEGADOR_DENTRO) : (cl > 0 ? TXT(MOVIL_CONECTADO) : TXT(ESPERANDO_AL_MOVIL));
         char f[48] = "";
-        if (fallos()) snprintf(f, sizeof(f), " · fallos: %u de %u", (unsigned)fallos(), (unsigned)auth_config().limite_fallos);
-        snprintf(t, sizeof(t), "Encendido · %s · se apaga en %s%s", ses, d, f);
+        if (fallos()) snprintf(f, sizeof(f), TXT(FALLOS_DE_2), (unsigned)fallos(), (unsigned)auth_config().limite_fallos);
+        snprintf(t, sizeof(t), TXT(ENCENDIDO_SE_APAGA_EN), ses, d, f);
         col = C_VERDE;
         break;
     }
@@ -1049,7 +1038,7 @@ static void pintar_web()
     // El QR, la contraseña y la huella: solo encendido.
     ver(s_w_caja_qr, activo);
     ver(s_w_cambiar, activo);
-    texto_boton(s_w_detener, s_tr == TR_PARADO ? LV_SYMBOL_PLAY "  Encender" : LV_SYMBOL_STOP "  Detener");
+    texto_boton(s_w_detener, s_tr == TR_PARADO ? TXT(ENCENDER) : TXT(DETENER));
     if (!activo || !s_d) {
         pintar(s_w_paso, C_AMBAR, "");
         pintar(s_w_qr_txt, C_TEXTO, "");
@@ -1062,31 +1051,30 @@ static void pintar_web()
     char txt[160];
     if (!s_w_paso2) {
         web_qr_wifi(s_d->ssid, s_d->wpa, q, sizeof(q));
-        pintar(s_w_paso, C_AMBAR, "Paso 1: únete a su Wi-Fi");
-        snprintf(txt, sizeof(txt), "Lee el código con la cámara del móvil.\nRed: %s\nClave: %s", s_d->ssid, s_d->wpa);
+        pintar(s_w_paso, C_AMBAR, TXT(PASO_1_UNETE_A_SU_WI_FI));
+        snprintf(txt, sizeof(txt), TXT(LEE_EL_CODIGO_CON_LA_CAMARA_DEL), s_d->ssid, s_d->wpa);
         pintar(s_w_qr_txt, C_TEXTO, txt);
-        texto_boton(s_w_cambiar, "Paso 2  " LV_SYMBOL_RIGHT);
+        texto_boton(s_w_cambiar, TXT(PASO_2));
     } else {
         if (!s_d->qr_usado) {
             web_token_txt(s_d->qr, tq);
             web_qr_pagina(tq, s_https, q, sizeof(q));
             cripto_borrar(tq, sizeof(tq));
         }
-        pintar(s_w_paso, C_AMBAR, "Paso 2: abre la página");
+        pintar(s_w_paso, C_AMBAR, TXT(PASO_2_ABRE_LA_PAGINA));
         if (s_d->qr_usado) {
-            snprintf(txt, sizeof(txt), "Este código ya se usó. Escribe la contraseña web en la página:\n%s",
+            snprintf(txt, sizeof(txt), TXT(ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA),
                      web_direccion(s_https));
         } else {
-            snprintf(txt, sizeof(txt), "Lee este código: abre la página ya identificada (sirve una sola vez).\n"
-                                       "O escribe en el navegador:\n%s",
+            snprintf(txt, sizeof(txt), TXT(LEE_ESTE_CODIGO_ABRE_LA_PAGINA),
                      web_direccion(s_https));
         }
         pintar(s_w_qr_txt, C_TEXTO, txt);
-        texto_boton(s_w_cambiar, LV_SYMBOL_LEFT "  Paso 1");
+        texto_boton(s_w_cambiar, TXT(PASO_1));
     }
     poner_qr(q);
     cripto_borrar(q, sizeof(q));
-    snprintf(txt, sizeof(txt), "Contraseña web (si no usas el código):\n%s", s_d->clave);
+    snprintf(txt, sizeof(txt), TXT(CONTRASENA_WEB_SI_NO_USAS_EL), s_d->clave);
     pintar(s_w_clave, C_TEXTO, txt);
     cripto_borrar(txt, sizeof(txt));
     if (!s_https) {   // con http no hay certificado
@@ -1095,8 +1083,8 @@ static void pintar_web()
     }
     char h[WEB_HUELLA_TXT], ht[WEB_HUELLA_TXT + 120];
     web_huella_txt(s_huella, h, 8);
-    snprintf(ht, sizeof(ht), "Huella del certificado (SHA-256; compárala con la del navegador):\n%s%s", h,
-             s_cert_guardado ? "" : "\nNo se pudo guardar en la bóveda: la próxima vez tendrá otra.");
+    snprintf(ht, sizeof(ht), TXT(HUELLA_DEL_CERTIFICADO_SHA_256), h,
+             s_cert_guardado ? "" : TXT(NO_SE_PUDO_GUARDAR_EN_LA_BOVEDA));
     pintar(s_w_huella, C_TEXTO2, ht);
 }
 
@@ -1132,14 +1120,11 @@ static void c_pintar_modo()
 {
     BaseDatos *bd = ui_bd_datos();
     bool https = bd && bd->web_https;
-    texto_boton(s_c_modo_btn, https ? LV_SYMBOL_LOOP "  Página: https (pulsa para http)"
-                                    : LV_SYMBOL_LOOP "  Página: http (pulsa para https)");
+    texto_boton(s_c_modo_btn, https ? TXT(PAGINA_HTTPS_PULSA_PARA_HTTP)
+                                    : TXT(PAGINA_HTTP_PULSA_PARA_HTTPS));
     pintar(s_c_modo_txt, C_TEXTO2,
-           https ? "https: la página va cifrada con el certificado de abajo. El navegador avisa de que no es de "
-                   "confianza (lo ha creado este T-Deck): se compara la huella y se acepta."
-                 : "http (lo de siempre): sin certificado ni aviso del navegador. Lo que viaja (contraseñas "
-                   "incluidas) solo lo protege la clave del Wi-Fi de Transferir: es nueva cada vez y solo sale en "
-                   "la pantalla del T-Deck, pero quien la vea podría leerlo todo estando cerca.");
+           https ? TXT(HTTPS_LA_PAGINA_VA_CIFRADA_CON)
+                 : TXT(HTTP_LO_DE_SIEMPRE_SIN));
 }
 
 static void c_modo_deshacer()
@@ -1155,8 +1140,8 @@ static void c_modo_guardado(bool ok)
     BaseDatos *bd = ui_bd_datos();
     bool https = bd && bd->web_https;
     pintar(s_c_estado, ok ? C_VERDE : C_ROJO,
-           ok ? (https ? "Guardado: la próxima vez, https." : "Guardado: la próxima vez, http.")
-              : "No se pudo guardar en la microSD: se queda como estaba.");
+           ok ? (https ? TXT(GUARDADO_LA_PROXIMA_VEZ_HTTPS) : TXT(GUARDADO_LA_PROXIMA_VEZ_HTTP))
+              : TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_2));
     c_pintar_modo();
 }
 
@@ -1165,10 +1150,10 @@ static bool modo_cambiar(bool https)
 {
     BaseDatos *bd = ui_bd_datos();
     const char *no = nullptr;
-    if (s_tr != TR_PARADO) no = "Detén Transferir primero.";
-    else if (s_c_creando || s_c_guardando || s_c_modo_guardando) no = "Espera a que termine lo de antes.";
+    if (s_tr != TR_PARADO) no = TXT(DETEN_TRANSFERIR_PRIMERO);
+    else if (s_c_creando || s_c_guardando || s_c_modo_guardando) no = TXT(ESPERA_A_QUE_TERMINE_LO_DE_ANTES);
     else if (!bd) no = ui_bd_por_que_no();
-    else if (ui_bd_ocupada()) no = "La bóveda está guardando: vuelve a intentarlo.";
+    else if (ui_bd_ocupada()) no = TXT(LA_BOVEDA_ESTA_GUARDANDO_VUELVE);
     if (no) {
         pintar(s_c_estado, C_AMBAR, no);
         return false;
@@ -1178,11 +1163,11 @@ static bool modo_cambiar(bool https)
     s_c_modo_ok = false;
     if (!ui_bd_guardar_util(c_modo_deshacer, c_modo_guardado)) {
         c_modo_deshacer();
-        pintar(s_c_estado, C_ROJO, "No se pudo guardar: se queda como estaba.");
+        pintar(s_c_estado, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_SE_QUEDA_COMO));
         return false;
     }
     s_c_modo_guardando = true;
-    pintar(s_c_estado, C_AMBAR, "Guardando en la bóveda (cifrado)…");
+    pintar(s_c_estado, C_AMBAR, TXT(GUARDANDO_EN_LA_BOVEDA_CIFRADO));
     c_pintar_modo();
     return true;
 }
@@ -1200,7 +1185,7 @@ static void c_pintar_huella()
     if (!bd) {
         snprintf(t, sizeof(t), "%s", ui_bd_por_que_no());
     } else if (bd->web_cert.vacio()) {
-        snprintf(t, sizeof(t), "Aún no hay certificado: se crea la primera vez que uses Transferir con https.");
+        snprintf(t, sizeof(t), TXT(AUN_NO_HAY_CERTIFICADO_SE_CREA));
     } else {
         uint8_t *der = (uint8_t *)mem_reservar(CERT_DER_MAX);
         size_t n = 0;
@@ -1208,9 +1193,9 @@ static void c_pintar_huella()
         char ht[WEB_HUELLA_TXT];
         if (der && web_b64_decodificar(bd->web_cert.c(), der, CERT_DER_MAX, &n) && sha256(der, n, h)) {
             web_huella_txt(h, ht, 8);
-            snprintf(t, sizeof(t), "Huella (SHA-256):\n%s", ht);
+            snprintf(t, sizeof(t), TXT(HUELLA_SHA_256), ht);
         } else {
-            snprintf(t, sizeof(t), "El certificado guardado no se puede leer: se creará otro al usar https.");
+            snprintf(t, sizeof(t), TXT(EL_CERTIFICADO_GUARDADO_NO_SE_2));
         }
         mem_liberar(der);
     }
@@ -1221,7 +1206,7 @@ static void c_al_mostrar()
 {
     c_pintar_modo();
     s_c_confirmar = 0;
-    lv_label_set_text(lv_obj_get_child(s_c_btn, 0), LV_SYMBOL_REFRESH "  Crear un certificado nuevo");
+    lv_label_set_text(lv_obj_get_child(s_c_btn, 0), TXT(CREAR_UN_CERTIFICADO_NUEVO));
     if (!s_c_creando && !s_c_guardando && !s_c_modo_guardando) pintar(s_c_estado, C_TEXTO2, "");
     c_pintar_huella();
 }
@@ -1246,9 +1231,8 @@ static void c_guardado(bool ok)
     s_c_k_ant = Texto();
     s_c_c_ant = Texto();
     pintar(s_c_estado, ok ? C_VERDE : C_ROJO,
-           ok ? "Certificado nuevo guardado (cifrado). La próxima vez, el navegador avisará otra vez: compara la "
-                "huella nueva y acepta."
-              : "No se pudo guardar en la microSD: se queda el de antes.");
+           ok ? TXT(CERTIFICADO_NUEVO_GUARDADO)
+              : TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_3));
     c_pintar_huella();
 }
 
@@ -1256,33 +1240,33 @@ static void c_nuevo_cb(lv_event_t *)
 {
     if (s_c_creando || s_c_guardando || s_c_modo_guardando) return;
     if (s_tr != TR_PARADO) {
-        pintar(s_c_estado, C_AMBAR, "Detén Transferir primero.");
+        pintar(s_c_estado, C_AMBAR, TXT(DETEN_TRANSFERIR_PRIMERO));
         return;
     }
     if (!ui_bd_datos() || ui_bd_ocupada()) {
-        pintar(s_c_estado, C_AMBAR, ui_bd_datos() ? "La bóveda está guardando: vuelve a intentarlo." : ui_bd_por_que_no());
+        pintar(s_c_estado, C_AMBAR, ui_bd_datos() ? TXT(LA_BOVEDA_ESTA_GUARDANDO_VUELVE) : ui_bd_por_que_no());
         return;
     }
     if (!s_c_confirmar || millis() - s_c_confirmar > 5000) {   // se pide pulsar dos veces
         s_c_confirmar = millis();
-        lv_label_set_text(lv_obj_get_child(s_c_btn, 0), LV_SYMBOL_WARNING "  ¿Seguro? Pulsa otra vez");
+        lv_label_set_text(lv_obj_get_child(s_c_btn, 0), TXT(SEGURO_PULSA_OTRA_VEZ));
         return;
     }
     s_c_confirmar = 0;
-    lv_label_set_text(lv_obj_get_child(s_c_btn, 0), LV_SYMBOL_REFRESH "  Crear un certificado nuevo");
+    lv_label_set_text(lv_obj_get_child(s_c_btn, 0), TXT(CREAR_UN_CERTIFICADO_NUEVO));
     if (!s_c_cert) s_c_cert = (CertWeb *)mem_reservar(sizeof(CertWeb));
     if (!s_c_cert) {
-        pintar(s_c_estado, C_ROJO, "No hay memoria.");
+        pintar(s_c_estado, C_ROJO, TXT(NO_HAY_MEMORIA_2));
         return;
     }
     s_c_ok = false;
     s_c_ticket = cripto_lanzar_n(c_trabajo, s_c_cert);
     if (!s_c_ticket) {
-        pintar(s_c_estado, C_AMBAR, "El T-Deck está ocupado: vuelve a intentarlo en un momento.");
+        pintar(s_c_estado, C_AMBAR, TXT(EL_T_DECK_ESTA_OCUPADO_VUELVE_A));
         return;
     }
     s_c_creando = true;
-    pintar(s_c_estado, C_AMBAR, "Creando el certificado (unos segundos)…");
+    pintar(s_c_estado, C_AMBAR, TXT(CREANDO_EL_CERTIFICADO_UNOS));
 }
 
 static void c_loop()
@@ -1291,16 +1275,16 @@ static void c_loop()
     s_c_creando = false;
     BaseDatos *bd = ui_bd_datos();
     if (!s_c_ok || !bd) {
-        pintar(s_c_estado, C_ROJO, "No se pudo crear el certificado: se queda el de antes.");
+        pintar(s_c_estado, C_ROJO, TXT(NO_SE_PUDO_CREAR_EL_CERTIFICADO_3));
     } else {
         s_c_k_ant = std::move(bd->web_clave);
         s_c_c_ant = std::move(bd->web_cert);
         if (web_cert_a_bd(*s_c_cert, *bd) && ui_bd_guardar_util(c_deshacer, c_guardado)) {
             s_c_guardando = true;
-            pintar(s_c_estado, C_AMBAR, "Guardando en la bóveda (cifrado)…");
+            pintar(s_c_estado, C_AMBAR, TXT(GUARDANDO_EN_LA_BOVEDA_CIFRADO));
         } else {
             c_deshacer();
-            pintar(s_c_estado, C_ROJO, "No se pudo guardar: se queda el de antes.");
+            pintar(s_c_estado, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_SE_QUEDA_EL));
         }
     }
     mem_liberar(s_c_cert);   // (la clave privada nueva, fuera de la RAM: ya está en la bóveda)
@@ -1310,7 +1294,7 @@ static void c_loop()
 static void crear_cert()
 {
     Pantalla &p = nueva_pantalla(P_AJ_CERT, P_AJUSTES);
-    lv_obj_t *atras = cabecera(p, ICO_TRANSFERIR, "Transferir", C_GRIS_AZUL);
+    lv_obj_t *atras = cabecera(p, ICO_TRANSFERIR, TXT(TRANSFERIR), C_GRIS_AZUL);
     lv_obj_t *c = cuerpo(p, false);
     // El modo (http por defecto, https si se elige aquí).
     s_c_modo_btn = boton_texto(c, p.grp, "", c_modo_cb);
@@ -1319,17 +1303,15 @@ static void crear_cert()
     s_c_modo_txt = parrafo(c, T_PEQ, C_TEXTO2, "");
     s_c_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     // El certificado (solo se usa con https).
-    parrafo(c, T_NORMAL, C_TEXTO, "Certificado (para https)");
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(CERTIFICADO_PARA_HTTPS));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Lo crea este T-Deck la primera vez que se usa https y se guarda cifrado en la bóveda: el navegador "
-            "ve siempre la misma huella.");
+            TXT(LO_CREA_ESTE_T_DECK_LA_PRIMERA));
     s_c_huella = parrafo(c, T_NORMAL, C_TEXTO, "");
-    s_c_btn = boton_texto(c, p.grp, LV_SYMBOL_REFRESH "  Crear un certificado nuevo", c_nuevo_cb);
+    s_c_btn = boton_texto(c, p.grp, TXT(CREAR_UN_CERTIFICADO_NUEVO), c_nuevo_cb);
     lv_obj_set_width(s_c_btn, LV_PCT(100));
     lv_obj_set_height(s_c_btn, alto_fila() + 6);
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Crea uno nuevo solo si crees que alguien ha copiado la bóveda y su contraseña. Después, el navegador "
-            "avisará otra vez la primera vez que entres.");
+            TXT(CREA_UNO_NUEVO_SOLO_SI_CREES_QUE));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = c_al_mostrar;
 }
@@ -1345,22 +1327,23 @@ static uint32_t s_v_trozos = 0;
 
 static void texto_bytes(uint32_t b, char *out, size_t n)
 {
-    if (b < 1024) snprintf(out, n, "%u bytes", (unsigned)b);
+    if (b < 1024) snprintf(out, n, NO_T("%u bytes"), (unsigned)b);
     else texto_tamano(b, out, n);
 }
 
 static void texto_fecha_arch(uint32_t t, char *out, size_t n)
 {
-    static const char *const MES[12] = {"ene", "feb", "mar", "abr", "may", "jun",
-                                        "jul", "ago", "sep", "oct", "nov", "dic"};
     if (!t) {
-        snprintf(out, n, "sin fecha");
+        snprintf(out, n, TXT(SIN_FECHA));
         return;
     }
     time_t tt = (time_t)t;
     struct tm lt;
     localtime_r(&tt, &lt);
-    snprintf(out, n, "%d %s %d, %02d:%02d", lt.tm_mday, MES[lt.tm_mon % 12], lt.tm_year + 1900, lt.tm_hour, lt.tm_min);
+    char f[32];   // «7 dic 2026» · «Dec 7, 2026»
+    snprintf(out, n, "%s, %02d:%02d", idioma_fecha(f, sizeof(f), FECHA_CORTA_ANYO, lt.tm_year + 1900, lt.tm_mon + 1,
+                                                   lt.tm_mday),
+             lt.tm_hour, lt.tm_min);
 }
 
 // "12 KB · 5 dic 2026, 14:03"
@@ -1405,8 +1388,7 @@ static size_t a_rellenar()
     if (bd->archivos.empty()) {
         foco_al_principio(pantalla(P_TR_ARCH).grp, s_a_atras, nullptr);
         pintar(s_a_info, C_TEXTO2,
-               "Aún no hay archivos. Súbelos desde el móvil: Transferir → Por la web (Wi-Fi) → pestaña Archivos "
-               "(.txt, .md y .csv, hasta 64 KB).");
+               TXT(AUN_NO_HAY_ARCHIVOS_SUBELOS));
         return 0;
     }
     VectorSeguro<uint16_t> idx;
@@ -1420,8 +1402,8 @@ static size_t a_rellenar()
         return c ? c < 0 : bd->archivos[a].id < bd->archivos[b].id;
     });
     char t[96];
-    snprintf(t, sizeof(t), "%u %s, cifrados en la microSD. Pulsa uno para leerlo.", (unsigned)idx.size(),
-             idx.size() == 1 ? "archivo" : "archivos");
+    if (idx.size() == 1) snprintf(t, sizeof(t), TXT(N_1_ARCHIVO_CIFRADO_EN_LA_MICROSD));
+    else snprintf(t, sizeof(t), TXT(ARCHIVOS_CIFRADOS_EN_LA_MICROSD), (unsigned)idx.size());
     pintar(s_a_info, C_TEXTO2, t);
     lv_group_t *g = pantalla(P_TR_ARCH).grp;
     static char nom[BD_MAX_NOMBRE_ARCH * 4 + 1];
@@ -1494,7 +1476,7 @@ static bool ver_archivo(uint32_t id)
     BaseDatos *bd = ui_bd_datos();
     int i = bd ? bd->indice_archivo(id) : -1;
     if (i < 0) {
-        parrafo(s_v_col, T_NORMAL, C_ROJO, bd ? "Ese archivo ya no existe." : ui_bd_por_que_no());
+        parrafo(s_v_col, T_NORMAL, C_ROJO, bd ? TXT(ESE_ARCHIVO_YA_NO_EXISTE) : ui_bd_por_que_no());
         return false;
     }
     const ArchivoBd &a = bd->archivos[i];
@@ -1515,15 +1497,15 @@ static bool ver_archivo(uint32_t id)
             cripto_borrar(c, n);
             free(c);
         }
-        parrafo(s_v_col, T_NORMAL, C_ROJO, "No se pudo leer de la microSD (¿dañado?).");
+        parrafo(s_v_col, T_NORMAL, C_ROJO, TXT(NO_SE_PUDO_LEER_DE_LA_MICROSD));
         return false;
     }
     char *b = (char *)mem_reservar(n + 1);
     if (!b) {
         cripto_borrar(c, n);
         free(c);
-        err_apuntar(ERR_MEMORIA, "Leer un archivo (PSRAM)", (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
-        parrafo(s_v_col, T_NORMAL, C_ROJO, "No hay memoria para abrirlo.");
+        err_apuntar(ERR_MEMORIA, TX_LEER_UN_ARCHIVO_PSRAM, (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
+        parrafo(s_v_col, T_NORMAL, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_ABRIRLO));
         return false;
     }
     memcpy(b, c, n);
@@ -1532,7 +1514,7 @@ static bool ver_archivo(uint32_t id)
     free(c);
     utf8_sanear(b);            // (devuelve cuántos bytes ha reparado, NO la longitud: fallo de la v0.7.2)
     size_t len = strlen(b);    // (lo saneado nunca es más largo)
-    if (!len) parrafo(s_v_col, T_NORMAL, C_TEXTO2, "(vacío)");
+    if (!len) parrafo(s_v_col, T_NORMAL, C_TEXTO2, TXT(VACIO));
     lv_group_t *g = pantalla(P_TR_VER).grp;
     lv_obj_t *primero = nullptr;
     for (size_t k = 0; k < len;) {
@@ -1571,7 +1553,7 @@ static void ir_archivos_cb(lv_event_t *) { mostrar(P_TR_ARCH); }
 static void crear_archivos()
 {
     Pantalla &p = nueva_pantalla(P_TR_ARCH, P_USB);
-    lv_obj_t *atras = cabecera(p, LV_SYMBOL_FILE, "Archivos guardados", C_VIOLETA);
+    lv_obj_t *atras = cabecera(p, LV_SYMBOL_FILE, TXT(ARCHIVOS_GUARDADOS_2), C_VIOLETA);
     s_a_atras = atras;
     lv_obj_t *c = cuerpo(p, false);
     s_a_info = parrafo(c, T_PEQ, C_TEXTO2, "");
@@ -1586,7 +1568,7 @@ static void crear_archivos()
     p.al_mostrar = a_al_mostrar;
 
     Pantalla &v = nueva_pantalla(P_TR_VER, P_TR_ARCH);
-    lv_obj_t *atras2 = cabecera(v, LV_SYMBOL_FILE, "Leer un archivo", C_VIOLETA);
+    lv_obj_t *atras2 = cabecera(v, LV_SYMBOL_FILE, TXT(LEER_UN_ARCHIVO), C_VIOLETA);
     s_v_atras = atras2;
     s_v_col = cuerpo(v, false);
     lv_group_add_obj(v.grp, atras2);
@@ -1618,12 +1600,12 @@ void ui_transferir_al_bloquear()
 {
     // 5.7: si el T-Deck se bloquea, la sesión web se cierra al momento.
     web_sesion_cerrar(s_ses);
-    if (s_tr != TR_PARADO) detener("El T-Deck se ha bloqueado.");
+    if (s_tr != TR_PARADO) detener(TXT(EL_T_DECK_SE_HA_BLOQUEADO));
 }
 
 bool ui_transferir_listo_para_bloquear()
 {
-    if (s_tr != TR_PARADO) detener("El T-Deck se ha bloqueado.");
+    if (s_tr != TR_PARADO) detener(TXT(EL_T_DECK_SE_HA_BLOQUEADO));
     return s_tr == TR_PARADO && !s_c_creando && !s_c_guardando && !s_c_modo_guardando;
 }
 
@@ -1657,15 +1639,15 @@ bool ui_transferir_prueba_en_marcha() { return s_prueba && s_tr != TR_PARADO; }
 bool ui_transferir_prueba_encender(char *d, size_t n, bool https)
 {
     if (!ui_bd_en_prueba()) {
-        snprintf(d, n, "la bóveda de prueba no está preparada");
+        snprintf(d, n, TXT(LA_BOVEDA_DE_PRUEBA_NO_ESTA));
         return false;
     }
     if (s_tr != TR_PARADO) {
-        snprintf(d, n, "Transferir ya estaba encendido (¿la pantalla de Transferir abierta?)");
+        snprintf(d, n, TXT(TRANSFERIR_YA_ESTABA_ENCENDIDO));
         return false;
     }
     if (!empezar(true, https ? 1 : 0)) {
-        snprintf(d, n, "no empieza: %s", s_motivo);
+        snprintf(d, n, TXT(NO_EMPIEZA), s_motivo);
         return false;
     }
     uint32_t t0 = millis();
@@ -1674,22 +1656,22 @@ bool ui_transferir_prueba_encender(char *d, size_t n, bool https)
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     if (s_tr != TR_ACTIVO) {
-        if (s_tr != TR_PARADO) detener("prueba: no encendió a tiempo");
-        snprintf(d, n, "no se encendió: %s", s_motivo[0] ? s_motivo : "más de 90 s");
+        if (s_tr != TR_PARADO) detener(TXT(PRUEBA_NO_ENCENDIO_A_TIEMPO));
+        snprintf(d, n, TXT(NO_SE_ENCENDIO_2), s_motivo[0] ? s_motivo : TXT(MAS_DE_90_S));
         return false;
     }
     if (s_https)
-        snprintf(d, n, "https encendido en %u ms (certificado %s)", (unsigned)(millis() - t0),
-                 s_d->cert_nuevo ? "nuevo, guardado en la bóveda de prueba" : "de la bóveda de prueba");
+        snprintf(d, n, TXT(HTTPS_ENCENDIDO_EN_MS), (unsigned)(millis() - t0),
+                 s_d->cert_nuevo ? TXT(NUEVO_GUARDADO_EN_LA_BOVEDA_DE) : TXT(DE_LA_BOVEDA_DE_PRUEBA));
     else
-        snprintf(d, n, "http encendido en %u ms (sin certificado)", (unsigned)(millis() - t0));
+        snprintf(d, n, TXT(HTTP_ENCENDIDO_EN_MS_SIN), (unsigned)(millis() - t0));
     return true;
 }
 
 bool ui_transferir_prueba_modo(bool https, char *d, size_t n)
 {
     if (!modo_cambiar(https)) {   // lo mismo que el botón de Configuración → Transferir
-        snprintf(d, n, "no deja cambiarlo: %s", lv_label_get_text(s_c_estado));
+        snprintf(d, n, TXT(NO_DEJA_CAMBIARLO), lv_label_get_text(s_c_estado));
         return false;
     }
     uint32_t t0 = millis();
@@ -1698,7 +1680,7 @@ bool ui_transferir_prueba_modo(bool https, char *d, size_t n)
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     if (s_c_modo_guardando || !s_c_modo_ok) {
-        snprintf(d, n, "no se guardó en la bóveda");
+        snprintf(d, n, TXT(NO_SE_GUARDO_EN_LA_BOVEDA));
         return false;
     }
     return true;
@@ -1751,7 +1733,7 @@ uint32_t ui_transferir_prueba_cerrar_ver()
 
 bool ui_transferir_prueba_apagar(char *d, size_t n)
 {
-    if (s_tr != TR_PARADO) detener("prueba terminada");
+    if (s_tr != TR_PARADO) detener(TXT(PRUEBA_TERMINADA));
     uint32_t t0 = millis();
     while (s_tr != TR_PARADO && millis() - t0 < 30000) {
         ui_transferir_prueba_paso();
@@ -1759,10 +1741,10 @@ bool ui_transferir_prueba_apagar(char *d, size_t n)
     }
     s_prueba = false;
     if (s_tr != TR_PARADO) {
-        snprintf(d, n, "no se apagó en 30 s");
+        snprintf(d, n, TXT(NO_SE_APAGO_EN_30_S));
         return false;
     }
-    snprintf(d, n, "apagado en %u ms", (unsigned)(millis() - t0));
+    snprintf(d, n, TXT(APAGADO_EN_MS), (unsigned)(millis() - t0));
     return true;
 }
 

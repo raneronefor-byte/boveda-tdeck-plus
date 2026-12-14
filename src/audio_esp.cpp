@@ -31,6 +31,7 @@
 #include "audio_esp.h"
 #include "es7210.h"
 #include "memoria.h"
+#include "textos.h"
 #include "utilidades.h"
 
 #define PILA_AUDIO  3072
@@ -278,7 +279,7 @@ static bool arrancar_tarea(uint8_t modo)
     s_tarea = nullptr;
     if (xTaskCreatePinnedToCore(tarea_audio, "audio", PILA_AUDIO, nullptr, PRIO_AUDIO, &s_tarea, 0) != pdPASS) {
         s_tarea = nullptr;
-        s_error = "no hay RAM interna para la tarea del audio";
+        s_error = TXT(NO_HAY_RAM_INTERNA_PARA_LA_TAREA);
         return false;
     }
     return true;
@@ -298,7 +299,7 @@ static void parar_tarea()
 static bool reservar_trozo()
 {
     if (!s_trozo) s_trozo = (uint8_t *)mem_datos(2 * TROZO);
-    if (!s_trozo) s_error = "no hay PSRAM para el audio";
+    if (!s_trozo) s_error = TXT(NO_HAY_PSRAM_PARA_EL_AUDIO);
     return s_trozo != nullptr;
 }
 
@@ -413,7 +414,7 @@ static bool codec_empezar(uint8_t sens, uint8_t ruta)
         c.i2c_addr = ES7210_DIR;
         if (es7210_new_codec(&c, &s_codec) != ESP_OK) {
             s_codec = nullptr;
-            s_error = "no hay PSRAM para el micrófono";
+            s_error = TXT(NO_HAY_PSRAM_PARA_EL_MICROFONO);
             return false;
         }
     }
@@ -431,7 +432,7 @@ static bool codec_empezar(uint8_t sens, uint8_t ruta)
     // driver puede no tocar ese registro.
     reg_poner(REG_RELOJES, 0x00);
     if (es7210_config_codec(s_codec, &cfg) != ESP_OK) {
-        s_error = "el micrófono (ES7210) no acepta la configuración";
+        s_error = TXT(EL_MICROFONO_ES7210_NO_ACEPTA_LA);
         return false;
     }
     reg_poner(REG_RELOJES, 0x00);
@@ -467,7 +468,7 @@ static bool i2s_mic_instalar()
     s_cola = nullptr;
     if (i2s_driver_install(MIC_I2S, &c, COLA_EVENTOS, &s_cola) != ESP_OK) {
         s_cola = nullptr;
-        s_error = "no se pudo preparar el I2S del micrófono";
+        s_error = TXT(NO_SE_PUDO_PREPARAR_EL_I2S_DEL);
         return false;
     }
     i2s_pin_config_t p;
@@ -480,7 +481,7 @@ static bool i2s_mic_instalar()
     if (i2s_set_pin(MIC_I2S, &p) != ESP_OK) {
         i2s_driver_uninstall(MIC_I2S);
         s_cola = nullptr;
-        s_error = "no se pudieron poner los pines del micrófono";
+        s_error = TXT(NO_SE_PUDIERON_PONER_LOS_PINES);
         return false;
     }
     // Resistencia interna a masa en la entrada: si la salida elegida no está conectada, llegan ceros (no ruido).
@@ -500,7 +501,7 @@ static bool mic_empezar_modo(Anillo *destino, uint8_t sens, uint8_t modo, uint8_
 {
     s_error = "";
     if (s_modo != A_NADA || !destino) {
-        s_error = "el audio ya está en marcha";
+        s_error = TXT(EL_AUDIO_YA_ESTA_EN_MARCHA);
         return false;
     }
     if (!reservar_trozo()) return false;
@@ -509,7 +510,7 @@ static bool mic_empezar_modo(Anillo *destino, uint8_t sens, uint8_t modo, uint8_
         s_filtro = (FiltroDc *)mem_datos(sizeof(FiltroDc));
         if (!s_medidor || !s_filtro) {
             soltar_trozo();
-            s_error = "no hay PSRAM para el audio";
+            s_error = TXT(NO_HAY_PSRAM_PARA_EL_AUDIO);
             return false;
         }
         nivel_empezar(s_medidor);
@@ -531,7 +532,7 @@ static bool mic_empezar_modo(Anillo *destino, uint8_t sens, uint8_t modo, uint8_
         return true;
     }
     if (!mic_presente()) {
-        s_error = "el micrófono (ES7210) no responde";
+        s_error = TXT(EL_MICROFONO_ES7210_NO_RESPONDE);
         soltar_trozo();
         return false;
     }
@@ -638,7 +639,7 @@ static bool i2s_voz_instalar()
     s_cola = nullptr;
     if (i2s_driver_install(VOZ_I2S, &c, COLA_EVENTOS, &s_cola) != ESP_OK) {
         s_cola = nullptr;
-        s_error = "no se pudo preparar el altavoz";
+        s_error = TXT(NO_SE_PUDO_PREPARAR_EL_ALTAVOZ);
         return false;
     }
     i2s_pin_config_t p;
@@ -651,7 +652,7 @@ static bool i2s_voz_instalar()
     if (i2s_set_pin(VOZ_I2S, &p) != ESP_OK) {
         i2s_driver_uninstall(VOZ_I2S);
         s_cola = nullptr;
-        s_error = "no se pudieron poner los pines del altavoz";
+        s_error = TXT(NO_SE_PUDIERON_PONER_LOS_PINES_2);
         return false;
     }
     i2s_zero_dma_buffer(VOZ_I2S);
@@ -684,7 +685,7 @@ bool voz_empezar(Anillo *origen, uint8_t vol, uint16_t ganancia)
 {
     s_error = "";
     if (s_modo != A_NADA || !origen) {
-        s_error = "el audio ya está en marcha";
+        s_error = TXT(EL_AUDIO_YA_ESTA_EN_MARCHA);
         return false;
     }
     s_anillo = origen;
@@ -698,7 +699,7 @@ bool voz_empezar_copia(CopiaAudio *copia, uint32_t pos, uint8_t vol, uint16_t ga
 {
     s_error = "";
     if (s_modo != A_NADA || !copia || !copia->datos) {
-        s_error = "el audio ya está en marcha";
+        s_error = TXT(EL_AUDIO_YA_ESTA_EN_MARCHA);
         return false;
     }
     s_copia = copia;

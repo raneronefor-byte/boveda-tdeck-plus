@@ -4,9 +4,10 @@
 #include <string.h>
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 
 static const uint8_t MAGIA[4] = {'B', 'V', 'D', 'A'};
-static const char INFO_FLUJO[] = "BVDA v1 flujo";
+static const char INFO_FLUJO[] = NO_T("BVDA v1 flujo");
 enum : size_t { O_SAL = 8, O_PREFIJO = 40, O_CEROS = 47, O_BLOQUE = 52, PREFIJO = 7 };
 
 static void poner32(uint8_t *p, uint32_t v)   // como en boveda.cpp (little-endian)

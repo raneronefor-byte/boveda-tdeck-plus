@@ -11,6 +11,7 @@
 #include <sys/random.h>
 #include "../src/auth.h"
 #include "../src/autoprueba.h"
+#include "pasar_pruebas.h"
 #include "../src/crypto.h"
 
 // --- Lo que en el T-Deck ponen crypto_esp.cpp, storage.cpp y auth_esp.cpp -------------
@@ -45,13 +46,8 @@ void auth_mac_equipo(uint8_t mac[6]) { memset(mac, 2, 6); }
 int main()
 {
     printf("Wi-Fi, hora y tiempo (Fase 6): cálculos\n");
-    int fallos = 0;
-    for (size_t i = 0; i < N_PRUEBAS_RED; i++) {
-        char d[240] = "";
-        bool ok = PRUEBAS_RED[i].fn(d, sizeof(d));
-        if (!ok) fallos++;
-        printf("  %s %s%s%s\n", ok ? "OK  " : "MAL ", PRUEBAS_RED[i].nombre, d[0] ? " — " : "", d);
-    }
-    printf("\n%s: %u pruebas, %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", (unsigned)N_PRUEBAS_RED, fallos);
+    int total = 0;
+    int fallos = pasar_pruebas(PRUEBAS_RED, N_PRUEBAS_RED, &total);
+    printf("\n%s: %d pruebas (en español y en inglés), %d fallos\n", fallos ? "HAY FALLOS" : "TODO BIEN", total, fallos);
     return fallos ? 1 : 0;
 }

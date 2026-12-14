@@ -18,6 +18,7 @@
 #include "diag.h"
 #include "errores.h"
 #include "gps.h"
+#include "idioma.h"
 #include "registro.h"
 #include "storage.h"
 #include "ui.h"
@@ -36,6 +37,10 @@ void setup()
     diag_iniciar();                          // motivo del último reinicio (no cambia por encender el USB)
     err_iniciar();                           // apuntar cada reserva de memoria fallida (v0.4.3)
     board_init();                            // alimentación de periféricos y bus SPI
+    // El idioma (V4), antes de encender la pantalla: el arranque ya sale en el idioma elegido (sin elegir,
+    // en español). Solo lee una clave de la NVS.
+    ajustes_cargar_idioma();
+    idioma_poner(ajustes_idioma() == AJ_IDIOMA_EN ? IDIOMA_EN : IDIOMA_ES);
     // La pantalla y su luz, ya: si algo falla después, se ve el paso y el porqué (y el
     // fallo del arranque anterior) en vez de una pantalla negra (desde la v0.4.1).
     ui_arranque_iniciar();

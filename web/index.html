@@ -1,163 +1,166 @@
 <!DOCTYPE html>
-<html lang="es">
+<!-- Los textos van con su nombre de traducciones/textos.txt entre llaves dobles: web/generar_web.py los cambia por
+     el texto (una página por idioma; el T-Deck sirve la de su idioma). -->
+<html lang="{{PW_IDIOMA}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>Bóveda · Transferir</title>
+<title>{{PW_TITULO}}</title>
 <link rel="stylesheet" href="/estilo.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
 <header id="cab">
-  <h1>Bóveda <span class="sub">Transferir</span></h1>
+  <h1>Bóveda <span class="sub">{{TRANSFERIR}}</span></h1>
   <div id="sesion" hidden>
     <span id="caduca"></span>
-    <button id="salir" type="button">Salir</button>
+    <button id="salir" type="button">{{PW_SALIR}}</button>
   </div>
 </header>
 
 <main>
   <!-- Entrar: la contraseña web sale en la pantalla del T-Deck (nueva cada vez) -->
   <section id="v-entrar">
-    <p>Escribe la <b>contraseña web</b> que sale en la pantalla del T-Deck, o escanea su segundo código QR.</p>
-    <label for="clave-web">Contraseña web</label>
+    <p>{{PW_ESCRIBE_LA_CONTRASENA_WEB_QUE}}</p>
+    <label for="clave-web">{{PW_CONTRASENA_WEB}}</label>
     <div class="con-ojo">
       <input id="clave-web" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <button type="button" class="ojo" data-campo="clave-web">Ver</button>
+      <button type="button" class="ojo" data-campo="clave-web">{{PW_VER}}</button>
     </div>
-    <button id="entrar" type="button" class="grande">Entrar</button>
+    <button id="entrar" type="button" class="grande">{{PW_ENTRAR}}</button>
     <p id="msg-entrar" class="msg" role="status"></p>
-    <p class="nota">Antes de escribirla, comprueba que la huella del certificado que enseña el navegador es la misma que sale en el T-Deck.</p>
+    <p class="nota">{{PW_ANTES_DE_ESCRIBIRLA}}</p>
   </section>
 
   <section id="v-app" hidden>
     <nav id="pestanas">
-      <button type="button" data-panel="p-notas" class="activa">Notas</button>
-      <button type="button" data-panel="p-claves">Contraseñas</button>
-      <button type="button" data-panel="p-archivos">Archivos</button>
-      <button type="button" data-panel="p-grabaciones">Grabaciones</button>
-      <button type="button" data-panel="p-importar">Importar</button>
+      <button type="button" data-panel="p-notas" class="activa">{{NOTAS}}</button>
+      <button type="button" data-panel="p-claves">{{CONTRASENAS}}</button>
+      <button type="button" data-panel="p-archivos">{{PW_ARCHIVOS}}</button>
+      <button type="button" data-panel="p-grabaciones">{{GRABACIONES}}</button>
+      <button type="button" data-panel="p-importar">{{PW_IMPORTAR}}</button>
     </nav>
     <p id="msg" class="msg" role="status"></p>
 
     <!-- Notas -->
     <div id="p-notas" class="panel">
-      <button id="nota-nueva" type="button" class="grande">+ Nueva nota</button>
+      <button id="nota-nueva" type="button" class="grande">{{PW_NUEVA_NOTA}}</button>
       <ul id="lista-notas" class="lista"></ul>
     </div>
     <div id="p-nota" class="panel" hidden>
-      <label for="nota-t">Título</label>
+      <label for="nota-t">{{TITULO}}</label>
       <input id="nota-t" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false">
-      <label for="nota-x">Texto</label>
+      <label for="nota-x">{{PW_TEXTO}}</label>
       <textarea id="nota-x" rows="10" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
-      <label for="nota-c">Color</label>
+      <label for="nota-c">{{PW_COLOR}}</label>
       <select id="nota-c" autocomplete="off">
-        <option value="0">Ámbar</option>
-        <option value="1">Turquesa</option>
-        <option value="2">Verde</option>
-        <option value="3">Rojo</option>
-        <option value="4">Violeta</option>
-        <option value="5">Azul</option>
-        <option value="6">Rosa</option>
-        <option value="7">Gris</option>
+        <option value="0">{{AMBAR}}</option>
+        <option value="1">{{TURQUESA}}</option>
+        <option value="2">{{VERDE}}</option>
+        <option value="3">{{ROJO}}</option>
+        <option value="4">{{VIOLETA}}</option>
+        <option value="5">{{AZUL}}</option>
+        <option value="6">{{ROSA}}</option>
+        <option value="7">{{GRIS}}</option>
       </select>
       <div class="botones">
-        <button id="nota-guardar" type="button" class="grande">Guardar</button>
-        <button id="nota-volver" type="button">Volver</button>
-        <button id="nota-borrar" type="button" class="peligro">Borrar</button>
+        <button id="nota-guardar" type="button" class="grande">{{PW_GUARDAR}}</button>
+        <button id="nota-volver" type="button">{{VOLVER}}</button>
+        <button id="nota-borrar" type="button" class="peligro">{{PW_BORRAR}}</button>
       </div>
     </div>
 
     <!-- Contraseñas -->
     <div id="p-claves" class="panel" hidden>
       <nav id="grupos" class="grupos">
-        <button type="button" id="grupo-mias" class="activa">Mías</button>
-        <button type="button" id="grupo-google">Google (CSV)</button>
+        <button type="button" id="grupo-mias" class="activa">{{MIAS}}</button>
+        <button type="button" id="grupo-google">{{PW_GOOGLE_CSV}}</button>
       </nav>
-      <button id="clave-nueva" type="button" class="grande">+ Nueva contraseña</button>
-      <input id="buscar" type="search" placeholder="Buscar (web o usuario)" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button id="clave-nueva" type="button" class="grande">{{PW_NUEVA_CONTRASENA}}</button>
+      <input id="buscar" type="search" placeholder="{{PW_BUSCAR_WEB_O_USUARIO}}" autocomplete="off" autocapitalize="none" spellcheck="false">
       <ul id="lista-claves" class="lista"></ul>
     </div>
     <div id="p-clave" class="panel" hidden>
-      <p id="clave-grupo" class="aviso" hidden>Importada del CSV de Google (grupo «Google»).</p>
-      <label for="clave-w">Web (o un nombre, p. ej. «Banco»)</label>
+      <p id="clave-grupo" class="aviso" hidden>{{PW_IMPORTADA_DEL_CSV_DE_GOOGLE}}</p>
+      <label for="clave-w">{{PW_WEB_O_UN_NOMBRE}}</label>
       <input id="clave-w" type="text" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <label for="clave-u">Usuario</label>
+      <label for="clave-u">{{PW_USUARIO}}</label>
       <input id="clave-u" type="text" maxlength="120" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <label for="clave-p">Contraseña</label>
+      <label for="clave-p">{{CONTRASENA}}</label>
       <div class="con-ojo">
         <input id="clave-p" type="password" maxlength="120" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-        <button type="button" class="ojo" data-campo="clave-p">Ver</button>
+        <button type="button" class="ojo" data-campo="clave-p">{{PW_VER}}</button>
       </div>
-      <button id="clave-sugerir" type="button">Sugerir contraseña</button>
+      <button id="clave-sugerir" type="button">{{SUGERIR_CONTRASENA}}</button>
       <!-- «Sugerir contraseña»: la crea el T-Deck con las mismas opciones que allí -->
       <div id="sugerir" hidden>
-        <p class="nota">La crea el T-Deck con su generador al azar. Tus opciones se recuerdan.</p>
+        <p class="nota">{{PW_LA_CREA_EL_TDECK}}</p>
         <div class="con-ojo">
-          <input id="sug-p" type="password" readonly autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Contraseña sugerida">
-          <button type="button" class="ojo" data-campo="sug-p">Ver</button>
+          <input id="sug-p" type="password" readonly autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="{{PW_CONTRASENA_SUGERIDA}}">
+          <button type="button" class="ojo" data-campo="sug-p">{{PW_VER}}</button>
         </div>
         <p id="sug-info" class="msg"></p>
         <div class="botones">
-          <button id="sug-otra" type="button">Otra</button>
-          <button id="sug-usar" type="button" class="grande">Usar esta</button>
-          <button id="sug-cerrar" type="button">Cerrar</button>
+          <button id="sug-otra" type="button">{{PW_OTRA}}</button>
+          <button id="sug-usar" type="button" class="grande">{{PW_USAR_ESTA}}</button>
+          <button id="sug-cerrar" type="button">{{PW_CERRAR}}</button>
         </div>
-        <label for="sug-l">Largo: <span id="sug-l-n">20</span> caracteres</label>
+        <!-- «Largo: 20 caracteres»: lo escribe app.js (con el número del deslizador) -->
+        <label for="sug-l" id="sug-l-txt"></label>
         <input id="sug-l" type="range" min="8" max="64" step="1" value="20" autocomplete="off">
         <div class="marcas">
           <label><input id="sug-j1" type="checkbox" autocomplete="off"> ABC</label>
           <label><input id="sug-j2" type="checkbox" autocomplete="off"> abc</label>
           <label><input id="sug-j4" type="checkbox" autocomplete="off"> 123</label>
         </div>
-        <p class="etiqueta">Símbolos</p>
+        <p class="etiqueta">{{PW_SIMBOLOS}}</p>
         <div class="marcas">
-          <label><input name="sug-s" type="radio" value="0" autocomplete="off"> Ninguno</label>
+          <label><input name="sug-s" type="radio" value="0" autocomplete="off"> {{NINGUNO}}</label>
           <label><input name="sug-s" type="radio" value="1" autocomplete="off"> - _</label>
-          <label><input name="sug-s" type="radio" value="2" autocomplete="off"> Todos</label>
-          <label><input name="sug-s" type="radio" value="3" autocomplete="off"> Los míos</label>
+          <label><input name="sug-s" type="radio" value="2" autocomplete="off"> {{TODOS}}</label>
+          <label><input name="sug-s" type="radio" value="3" autocomplete="off"> {{LOS_MIOS}}</label>
         </div>
-        <input id="sug-m" type="text" maxlength="32" placeholder="Tus símbolos, p. ej. -_.!" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Tus símbolos" hidden>
-        <p class="nota">«Todos»: <span id="sug-todos"></span></p>
+        <input id="sug-m" type="text" maxlength="32" placeholder="{{PW_TUS_SIMBOLOS_P_EJ}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="{{PW_TUS_SIMBOLOS}}" hidden>
+        <p class="nota">{{PW_TODOS_DOS_PUNTOS}} <span id="sug-todos"></span></p>
         <div class="marcas">
-          <label><input id="sug-sp" type="checkbox" autocomplete="off"> Sin parecidos (0 O 1 l I)</label>
+          <label><input id="sug-sp" type="checkbox" autocomplete="off"> {{SIN_PARECIDOS_0_O_1_L_I}}</label>
         </div>
       </div>
-      <label for="clave-n">Nombre (opcional)</label>
+      <label for="clave-n">{{NOMBRE_OPCIONAL}}</label>
       <input id="clave-n" type="text" maxlength="60" autocomplete="off" spellcheck="false">
-      <label for="clave-o">Nota (opcional)</label>
+      <label for="clave-o">{{NOTA_OPCIONAL}}</label>
       <textarea id="clave-o" rows="3" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
       <div class="botones">
-        <button id="clave-guardar" type="button" class="grande">Guardar</button>
-        <button id="clave-volver" type="button">Volver</button>
-        <button id="clave-borrar" type="button" class="peligro">Borrar</button>
+        <button id="clave-guardar" type="button" class="grande">{{PW_GUARDAR}}</button>
+        <button id="clave-volver" type="button">{{VOLVER}}</button>
+        <button id="clave-borrar" type="button" class="peligro">{{PW_BORRAR}}</button>
       </div>
-      <button id="clave-mias" type="button" hidden>Pasar a Mis contraseñas</button>
+      <button id="clave-mias" type="button" hidden>{{PW_PASAR_A_MIS_CONTRASENAS}}</button>
     </div>
 
     <!-- Archivos de texto -->
     <div id="p-archivos" class="panel" hidden>
-      <label for="subir">Subir un archivo de texto (.txt, .md o .csv, hasta 64 KB). Se guarda cifrado en la bóveda.</label>
+      <label for="subir">{{PW_SUBIR_UN_ARCHIVO_DE_TEXTO}}</label>
       <input id="subir" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" autocomplete="off">
       <ul id="lista-archivos" class="lista"></ul>
     </div>
 
     <!-- Grabaciones de voz (la Grabadora del T-Deck): escuchar y bajar como .wav -->
     <div id="p-grabaciones" class="panel" hidden>
-      <p class="nota">Las grabaciones de la Grabadora del T-Deck. El T-Deck las descifra por trozos al enviarlas: en el móvil ya no van cifradas.</p>
+      <p class="nota">{{PW_LAS_GRABACIONES_DE_LA_GRABADORA}}</p>
       <audio id="reproductor" controls preload="none" hidden></audio>
       <ul id="lista-grabaciones" class="lista"></ul>
     </div>
 
     <!-- Importar el CSV de Google -->
     <div id="p-importar" class="panel" hidden>
-      <p>Importa las contraseñas que exportaste de Google (passwords.google.com → Ajustes → Exportar). El archivo solo pasa por la memoria del T-Deck: no se guarda sin cifrar en ningún sitio.</p>
-      <label for="csv">Archivo CSV de Google</label>
+      <p>{{PW_IMPORTA_LAS_CONTRASENAS}}</p>
+      <label for="csv">{{PW_ARCHIVO_CSV_DE_GOOGLE}}</label>
       <input id="csv" type="file" accept=".csv,text/csv" autocomplete="off">
       <div id="resumen"></div>
-      <p class="aviso">Después, borra ese archivo CSV de tu móvil u ordenador (también de Descargas y de la papelera): lleva todas tus contraseñas sin cifrar.</p>
+      <p class="aviso">{{PW_DESPUES_BORRA_ESE_ARCHIVO_CSV}}</p>
     </div>
   </section>
 </main>

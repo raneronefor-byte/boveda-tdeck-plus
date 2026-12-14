@@ -92,6 +92,7 @@ lv_obj_t *crear_campo(lv_obj_t *padre, lv_group_t *g, bool contrasena, const cha
     return ta;
 }
 void poner_en_campo(lv_obj_t *ta, const char *txt) { lv_textarea_set_text(ta, txt ? txt : ""); }
+void campo_ver_contrasena(lv_obj_t *ta, bool ver) { tp_ver_campo(ta, ver); }   // (el ojo de ui.cpp)
 void borrar_campo(lv_obj_t *ta) { lv_textarea_set_text(ta, ""); }
 
 static Pantalla s_p[P_N];
@@ -463,11 +464,11 @@ static void correr_pruebas(const char *titulo)
     for (size_t i = 0; i < N_PRUEBAS_TP; i++) {
         char d[400] = "";
         if (PRUEBAS_TP[i].fn == ui_prueba_avisos) {
-            printf("  --  %s: solo en el T-Deck (la lógica, en prueba_teclado.sh)\n", PRUEBAS_TP[i].nombre);
+            printf("  --  %s: solo en el T-Deck (la lógica, en prueba_teclado.sh)\n", texto_de(PRUEBAS_TP[i].nombre));
             continue;
         }
         bool ok = PRUEBAS_TP[i].fn(d, sizeof(d));
-        apuntar(ok, PRUEBAS_TP[i].nombre, d);
+        apuntar(ok, texto_de(PRUEBAS_TP[i].nombre), d);
     }
 }
 

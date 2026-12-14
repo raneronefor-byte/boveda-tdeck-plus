@@ -5,6 +5,7 @@
 #include <algorithm>
 #include "crypto.h"
 #include "memoria.h"
+#include "textos.h"
 #include "utf8.h"
 #include "utilidades.h"   // el generador de contraseñas («Sugerir»)
 #include "version.h"
@@ -65,7 +66,7 @@ static void agrupar(const char *letras, size_t n, size_t g, char *out)
 
 void web_ssid(const uint8_t azar[WEB_SSID_AZAR], char out[WEB_SSID_TXT])
 {
-    memcpy(out, "Boveda-", 7);
+    memcpy(out, NO_T("Boveda-"), 7);
     b32(azar, WEB_SSID_AZAR, 6, out + 7, true);
     out[13] = 0;
 }
@@ -170,7 +171,7 @@ bool web_hex_leer(const char *txt, uint8_t *b, size_t n)
 
 void web_huella_txt(const uint8_t h[32], char out[WEB_HUELLA_TXT], uint8_t por_linea)
 {
-    static const char H[] = "0123456789ABCDEF";
+    static const char H[] = NO_T("0123456789ABCDEF");
     size_t k = 0;
     for (size_t i = 0; i < 32; i++) {
         if (i) out[k++] = (por_linea && i % por_linea == 0) ? '\n' : ':';
@@ -198,7 +199,7 @@ bool web_qr_wifi(const char *ssid, const char *clave, char *out, size_t n)
     size_t k = 0;
     if (!out || n == 0) return false;
     out[0] = 0;
-    bool ok = anadir(out, n, k, "WIFI:T:WPA;S:", false) && anadir(out, n, k, ssid, true) &&
+    bool ok = anadir(out, n, k, NO_T("WIFI:T:WPA;S:"), false) && anadir(out, n, k, ssid, true) &&
               anadir(out, n, k, ";P:", false) && anadir(out, n, k, clave, true) && anadir(out, n, k, ";;", false);
     if (!ok) cripto_borrar(out, n);
     return ok;
@@ -217,7 +218,7 @@ bool web_qr_pagina(const char token_txt[WEB_QR_TXT], bool https, char *out, size
 }
 
 // --- Base64 -------------------------------------------------------------------------------------------------
-static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static const char B64[] = NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
 
 size_t web_b64_tam(size_t n) { return (n + 2) / 3 * 4; }
 
@@ -521,7 +522,7 @@ static ResultadoApi api_notas(const BaseDatos &bd, RespuestaWeb &r)
 static ResultadoApi api_nota(const BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r)
 {
     int i = bd.indice_nota(web_query_id(p.query));
-    if (i < 0) return web_error(r, 404, "Esa nota ya no existe."), API_RESPONDER;
+    if (i < 0) return web_error(r, 404, TXT(ESA_NOTA_YA_NO_EXISTE)), API_RESPONDER;
     const Nota &x = bd.notas[i];
     JsonDocument doc(&s_asig);
     doc["id"] = x.id;
@@ -536,7 +537,7 @@ static ResultadoApi api_nota(const BaseDatos &bd, const PeticionApi &p, Respuest
 static ResultadoApi api_guardar_nota(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     uint32_t id = in["id"] | 0u;
     int c = in["c"] | 0;
     Nota n;
@@ -545,22 +546,22 @@ static ResultadoApi api_guardar_nota(BaseDatos &bd, const PeticionApi &p, Respue
     bool largo_t = false, largo_x = false;
     if (!poner_largo(n.titulo, in["t"] | "", BD_MAX_TITULO, &largo_t) ||
         !poner_largo(n.texto, in["x"] | "", BD_MAX_TEXTO, &largo_x))
-        return web_error(r, 503, "No hay memoria para guardar."), API_RESPONDER;
+        return web_error(r, 503, TXT(NO_HAY_MEMORIA_PARA_GUARDAR)), API_RESPONDER;
     if (en_blanco(n.titulo.c()) && en_blanco(n.texto.c()))
-        return web_error(r, 400, "La nota está vacía: escribe algo (o bórrala)."), API_RESPONDER;
-    if (largo_t) return web_error(r, 400, "El título es demasiado largo (80 letras como mucho)."), API_RESPONDER;
-    if (largo_x) return web_error(r, 400, "El texto es demasiado largo (4000 letras como mucho)."), API_RESPONDER;
+        return web_error(r, 400, TXT(LA_NOTA_ESTA_VACIA_ESCRIBE_ALGO)), API_RESPONDER;
+    if (largo_t) return web_error(r, 400, TXT(EL_TITULO_ES_DEMASIADO_LARGO_80)), API_RESPONDER;
+    if (largo_x) return web_error(r, 400, TXT(EL_TEXTO_ES_DEMASIADO_LARGO_4000)), API_RESPONDER;
     d.siguiente = bd.siguiente;
     if (id) {
         int i = bd.indice_nota(id);
-        if (i < 0) return web_error(r, 404, "Esa nota ya no existe."), API_RESPONDER;
+        if (i < 0) return web_error(r, 404, TXT(ESA_NOTA_YA_NO_EXISTE)), API_RESPONDER;
         n.id = id;
         d.op = OW_NOTA_CAMBIO;
         d.idx = (size_t)i;
         d.nota = std::move(bd.notas[i]);
         bd.notas[i] = std::move(n);
     } else {
-        if (bd.notas.size() >= BD_MAX_NOTAS) return web_error(r, 400, "No caben más notas."), API_RESPONDER;
+        if (bd.notas.size() >= BD_MAX_NOTAS) return web_error(r, 400, TXT(NO_CABEN_MAS_NOTAS)), API_RESPONDER;
         id = n.id = bd.nuevo_id();
         d.op = OW_NOTA_NUEVA;
         d.idx = bd.notas.size();
@@ -576,9 +577,9 @@ static ResultadoApi api_guardar_nota(BaseDatos &bd, const PeticionApi &p, Respue
 static ResultadoApi api_borrar_nota(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     int i = bd.indice_nota(in["id"] | 0u);
-    if (i < 0) return web_error(r, 404, "Esa nota ya no existe."), API_RESPONDER;
+    if (i < 0) return web_error(r, 404, TXT(ESA_NOTA_YA_NO_EXISTE)), API_RESPONDER;
     d.siguiente = bd.siguiente;
     d.op = OW_NOTA_BORRADA;
     d.idx = (size_t)i;
@@ -627,7 +628,7 @@ static ResultadoApi api_claves(const BaseDatos &bd, RespuestaWeb &r)
 static ResultadoApi api_clave(const BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r)
 {
     int i = bd.indice_entrada(web_query_id(p.query));
-    if (i < 0) return web_error(r, 404, "Esa contraseña ya no existe."), API_RESPONDER;
+    if (i < 0) return web_error(r, 404, TXT(ESA_CONTRASENA_YA_NO_EXISTE)), API_RESPONDER;
     const Entrada &x = bd.entradas[i];
     JsonDocument doc(&s_asig);
     doc["id"] = x.id;
@@ -645,7 +646,7 @@ static ResultadoApi api_clave(const BaseDatos &bd, const PeticionApi &p, Respues
 static ResultadoApi api_guardar_clave(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     uint32_t id = in["id"] | 0u;
     Entrada n;
     n.mod = p.ahora_unix;
@@ -653,24 +654,24 @@ static ResultadoApi api_guardar_clave(BaseDatos &bd, const PeticionApi &p, Respu
     if (!poner_largo(n.web, in["w"] | "", BD_MAX_WEB, &lw) || !poner_largo(n.nombre, in["n"] | "", BD_MAX_NOMBRE, &ln) ||
         !poner_largo(n.usuario, in["u"] | "", BD_MAX_USUARIO, &lu) ||
         !poner_largo(n.clave, in["p"] | "", BD_MAX_CLAVE, &lp) || !poner_largo(n.nota, in["o"] | "", BD_MAX_NOTA_CLAVE, &lo))
-        return web_error(r, 503, "No hay memoria para guardar."), API_RESPONDER;
-    if (en_blanco(n.web.c())) return web_error(r, 400, "Escribe la web (o un nombre, p. ej. «Banco»)."), API_RESPONDER;
+        return web_error(r, 503, TXT(NO_HAY_MEMORIA_PARA_GUARDAR)), API_RESPONDER;
+    if (en_blanco(n.web.c())) return web_error(r, 400, TXT(ESCRIBE_LA_WEB_O_UN_NOMBRE_P_EJ)), API_RESPONDER;
     if (en_blanco(n.usuario.c()) && n.clave.vacio())
-        return web_error(r, 400, "Escribe el usuario o la contraseña."), API_RESPONDER;
-    if (lw) return web_error(r, 400, "La web es demasiado larga (200 letras como mucho)."), API_RESPONDER;
-    if (ln) return web_error(r, 400, "El nombre es demasiado largo (60 letras como mucho)."), API_RESPONDER;
-    if (lu) return web_error(r, 400, "El usuario es demasiado largo (120 letras como mucho)."), API_RESPONDER;
-    if (lp) return web_error(r, 400, "La contraseña es demasiado larga (120 letras como mucho)."), API_RESPONDER;
-    if (lo) return web_error(r, 400, "La nota es demasiado larga (500 letras como mucho)."), API_RESPONDER;
+        return web_error(r, 400, TXT(ESCRIBE_EL_USUARIO_O_LA)), API_RESPONDER;
+    if (lw) return web_error(r, 400, TXT(LA_WEB_ES_DEMASIADO_LARGA_200)), API_RESPONDER;
+    if (ln) return web_error(r, 400, TXT(EL_NOMBRE_ES_DEMASIADO_LARGO_60)), API_RESPONDER;
+    if (lu) return web_error(r, 400, TXT(EL_USUARIO_ES_DEMASIADO_LARGO)), API_RESPONDER;
+    if (lp) return web_error(r, 400, TXT(LA_CONTRASENA_ES_DEMASIADO_LARGA)), API_RESPONDER;
+    if (lo) return web_error(r, 400, TXT(LA_NOTA_ES_DEMASIADO_LARGA_500)), API_RESPONDER;
     if (bd_duplicada(bd, n.web.c(), n.usuario.c(), id))
-        return web_error(r, 409, "Ya hay una contraseña de ese usuario en esa web: búscala en «Mías» o en «Google»."), API_RESPONDER;
+        return web_error(r, 409, TXT(YA_HAY_UNA_CONTRASENA_DE_ESE)), API_RESPONDER;
     d.siguiente = bd.siguiente;
     if (id) {
         int i = bd.indice_entrada(id);
-        if (i < 0) return web_error(r, 404, "Esa contraseña ya no existe."), API_RESPONDER;
+        if (i < 0) return web_error(r, 404, TXT(ESA_CONTRASENA_YA_NO_EXISTE)), API_RESPONDER;
         // La pendiente y el historial no se editan en la web: pasan a la nueva (copiados de verdad: la vieja
         // queda entera para deshacer), y si la contraseña cambió, la antigua va al historial.
-        if (!bd_heredar(n, bd.entradas[i], p.ahora_unix)) return web_error(r, 503, "No hay memoria para guardar."), API_RESPONDER;
+        if (!bd_heredar(n, bd.entradas[i], p.ahora_unix)) return web_error(r, 503, TXT(NO_HAY_MEMORIA_PARA_GUARDAR)), API_RESPONDER;
         n.id = id;
         // Sigue en su grupo; «Pasar a Mis contraseñas» manda "mias":true (al revés no se puede: el grupo
         // «Google» solo se llena con el CSV).
@@ -680,7 +681,7 @@ static ResultadoApi api_guardar_clave(BaseDatos &bd, const PeticionApi &p, Respu
         d.ent = std::move(bd.entradas[i]);
         bd.entradas[i] = std::move(n);
     } else {
-        if (bd.entradas.size() >= BD_MAX_ENTRADAS) return web_error(r, 400, "No caben más contraseñas."), API_RESPONDER;
+        if (bd.entradas.size() >= BD_MAX_ENTRADAS) return web_error(r, 400, TXT(NO_CABEN_MAS_CONTRASENAS)), API_RESPONDER;
         id = n.id = bd.nuevo_id();
         d.op = OW_ENT_NUEVA;
         d.idx = bd.entradas.size();
@@ -720,7 +721,7 @@ static ResultadoApi api_generador(const BaseDatos &bd, RespuestaWeb &r)
 static ResultadoApi api_generar(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     OpcionesGen o = bd.gen;
     auto u8 = [](int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); };   // (luego se arreglan)
     o.largo = u8(in["l"] | (int)o.largo);
@@ -743,7 +744,7 @@ static ResultadoApi api_generar(BaseDatos &bd, const PeticionApi &p, RespuestaWe
     azar_borrar();
     if (!ok) {
         cripto_borrar(c, sizeof(c));
-        return web_error(r, 503, "No se pudo generar: el generador aleatorio no responde. Vuelve a intentarlo."), API_RESPONDER;
+        return web_error(r, 503, TXT(NO_SE_PUDO_GENERAR_EL_GENERADOR)), API_RESPONDER;
     }
     double bits = gen_bits_opciones(o);
     JsonDocument doc(&s_asig);
@@ -759,9 +760,9 @@ static ResultadoApi api_generar(BaseDatos &bd, const PeticionApi &p, RespuestaWe
 static ResultadoApi api_borrar_clave(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     int i = bd.indice_entrada(in["id"] | 0u);
-    if (i < 0) return web_error(r, 404, "Esa contraseña ya no existe."), API_RESPONDER;
+    if (i < 0) return web_error(r, 404, TXT(ESA_CONTRASENA_YA_NO_EXISTE)), API_RESPONDER;
     d.siguiente = bd.siguiente;
     d.op = OW_ENT_BORRADA;
     d.idx = (size_t)i;
@@ -825,9 +826,9 @@ static ResultadoApi api_grabaciones(const BaseDatos &bd, RespuestaWeb &r)
 static ResultadoApi api_borrar_archivo(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
     JsonDocument in(&s_asig);
-    if (!leer_json(p, in)) return web_error(r, 400, "Los datos llegaron mal: vuelve a intentarlo."), API_RESPONDER;
+    if (!leer_json(p, in)) return web_error(r, 400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A)), API_RESPONDER;
     int i = bd.indice_archivo(in["id"] | 0u);
-    if (i < 0) return web_error(r, 404, "Ese archivo ya no existe."), API_RESPONDER;
+    if (i < 0) return web_error(r, 404, TXT(ESE_ARCHIVO_YA_NO_EXISTE)), API_RESPONDER;
     d.siguiente = bd.siguiente;
     d.op = OW_ARCH_BORRADO;
     d.idx = (size_t)i;
@@ -842,20 +843,19 @@ static ResultadoApi api_borrar_archivo(BaseDatos &bd, const PeticionApi &p, Resp
 
 static ResultadoApi api_csv(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, DeshacerWeb &d)
 {
-    if (!p.cuerpo || p.n == 0) return web_error(r, 400, "El archivo está vacío."), API_RESPONDER;
-    if (p.n > WEB_CSV_MAX) return web_error(r, 413, "El archivo es demasiado grande (512 KB como mucho)."), API_RESPONDER;
+    if (!p.cuerpo || p.n == 0) return web_error(r, 400, TXT(EL_ARCHIVO_ESTA_VACIO)), API_RESPONDER;
+    if (p.n > WEB_CSV_MAX) return web_error(r, 413, TXT(EL_ARCHIVO_ES_DEMASIADO_GRANDE)), API_RESPONDER;
     ResumenCsv rs;
     VectorSeguro<AvisoCsv> av;
     size_t n_antes = bd.entradas.size();
     uint32_t sig = bd.siguiente;
     if (!csv_importar(bd, p.cuerpo, p.n, p.ahora_unix, &rs, &av))
-        return web_error(r, 503, "No hay memoria para importarlo: no se ha cambiado nada."), API_RESPONDER;
+        return web_error(r, 503, TXT(NO_HAY_MEMORIA_PARA_IMPORTARLO)), API_RESPONDER;
     if (rs.roto)
-        return web_error(r, 400, "El archivo está cortado (unas comillas sin cerrar): no se ha importado nada."),
+        return web_error(r, 400, TXT(EL_ARCHIVO_ESTA_CORTADO_UNAS)),
                API_RESPONDER;
     if (!rs.es_google)
-        return web_error(r, 400, "No parece el archivo de contraseñas de Google: falta la primera línea "
-                                 "name,url,username,password."),
+        return web_error(r, 400, TXT(NO_PARECE_EL_ARCHIVO_DE)),
                API_RESPONDER;
     JsonDocument doc(&s_asig);
     doc["filas"] = rs.filas;
@@ -906,7 +906,7 @@ ResultadoApi web_api(BaseDatos &bd, const PeticionApi &p, RespuestaWeb &r, Desha
         if (!strcmp(ru, "/api/csv")) return api_csv(bd, p, r, d);
         if (!strcmp(ru, "/api/generar")) return api_generar(bd, p, r);
     }
-    web_error(r, 404, "No existe.");
+    web_error(r, 404, TXT(NO_EXISTE));
     return API_RESPONDER;
 }
 
@@ -931,13 +931,13 @@ bool web_subida_leer(const char *cuerpo, size_t n, char *nombre, size_t n_nombre
     if (n_nombre) nombre[0] = 0;
     const char *nl = cuerpo ? (const char *)memchr(cuerpo, '\n', n < 400 ? n : 400) : nullptr;
     if (!nl) {
-        *error = "Falta el nombre del archivo.";
+        *error = TXT(FALTA_EL_NOMBRE_DEL_ARCHIVO);
         return false;
     }
     size_t ln = (size_t)(nl - cuerpo);
     if (ln && cuerpo[ln - 1] == '\r') ln--;
     if (ln == 0 || ln >= n_nombre) {
-        *error = "El nombre del archivo no vale (80 letras como mucho).";
+        *error = TXT(EL_NOMBRE_DEL_ARCHIVO_NO_VALE_80);
         return false;
     }
     memcpy(nombre, cuerpo, ln);
@@ -949,23 +949,23 @@ bool web_subida_leer(const char *cuerpo, size_t n, char *nombre, size_t n_nombre
     }
     if (raro || utf8_longitud(nombre) > BD_MAX_NOMBRE_ARCH) {
         nombre[0] = 0;
-        *error = "El nombre del archivo no vale (80 letras como mucho, sin / ni \\).";
+        *error = TXT(EL_NOMBRE_DEL_ARCHIVO_NO_VALE_80_2);
         return false;
     }
     if (!termina_en(nombre, ".txt") && !termina_en(nombre, ".md") && !termina_en(nombre, ".csv")) {
         nombre[0] = 0;
-        *error = "Solo se pueden subir archivos de texto: .txt, .md o .csv.";
+        *error = TXT(SOLO_SE_PUEDEN_SUBIR_ARCHIVOS_DE);
         return false;
     }
     const char *d = nl + 1;
     size_t nd = n - (size_t)(d - cuerpo);
     if (nd > WEB_ARCHIVO_MAX) {
-        *error = "El archivo pasa de 64 KB.";
+        *error = TXT(EL_ARCHIVO_PASA_DE_64_KB);
         return false;
     }
     // (quien llama deja un 0 tras el cuerpo: cuerpo[n] == 0)
     if (memchr(d, 0, nd) || !utf8_valido(d)) {
-        *error = "No es un archivo de texto en UTF-8 (guárdalo como UTF-8 y vuelve a subirlo).";
+        *error = TXT(NO_ES_UN_ARCHIVO_DE_TEXTO_EN_UTF);
         return false;
     }
     *datos = d;
@@ -993,17 +993,17 @@ bool web_archivo_anadir(BaseDatos &bd, const char *nombre, uint32_t tam, const c
 
 void web_disposicion(const char *nombre, char *out, size_t n)
 {
-    static const char H[] = "0123456789ABCDEF";
+    static const char H[] = NO_T("0123456789ABCDEF");
     size_t k = 0;
     auto pon = [&](char c) {
         if (k + 1 < n) out[k++] = c;
     };
-    for (const char *s = "attachment; filename=\""; *s; s++) pon(*s);
+    for (const char *s = NO_T("attachment; filename=\""); *s; s++) pon(*s);
     for (const char *s = nombre; *s; s++) {
         uint8_t c = (uint8_t)*s;
         pon((c < 0x20 || c >= 0x7F || c == '"' || c == '\\') ? '_' : (char)c);
     }
-    for (const char *s = "\"; filename*=UTF-8''"; *s; s++) pon(*s);
+    for (const char *s = NO_T("\"; filename*=UTF-8''"); *s; s++) pon(*s);
     for (const char *s = nombre; *s; s++) {
         uint8_t c = (uint8_t)*s;
         bool libre = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
@@ -1058,9 +1058,9 @@ bool web_entrar_ok(RespuestaWeb &r, const uint8_t token[WEB_SESION_TAM])
 bool web_entrar_mal(RespuestaWeb &r, bool qr, uint16_t fallos, uint16_t limite)
 {
     char m[160];
-    snprintf(m, sizeof(m), "%s (fallos: %u de %u).",
-             qr ? "El código QR no vale (ya se usó o es de otra vez): escanea el nuevo o escribe la contraseña web"
-                : "Contraseña web incorrecta",
+    snprintf(m, sizeof(m), TXT(FALLOS_DE),
+             qr ? TXT(EL_CODIGO_QR_NO_VALE_YA_SE_USO_O)
+                : TXT(CONTRASENA_WEB_INCORRECTA),
              (unsigned)fallos, (unsigned)limite);
     JsonDocument doc(&s_asig);
     doc["error"] = (const char *)m;
@@ -1074,8 +1074,8 @@ bool web_espera(RespuestaWeb &r, uint32_t ms)
     uint32_t s = (ms + 999u) / 1000u;
     if (s == 0) s = 1;
     char m[96];
-    if (s < 120) snprintf(m, sizeof(m), "Espera %u s para volver a intentarlo.", (unsigned)s);
-    else snprintf(m, sizeof(m), "Espera %u min para volver a intentarlo.", (unsigned)((s + 59u) / 60u));
+    if (s < 120) snprintf(m, sizeof(m), TXT(ESPERA_S_PARA_VOLVER_A), (unsigned)s);
+    else snprintf(m, sizeof(m), TXT(ESPERA_MIN_PARA_VOLVER_A), (unsigned)((s + 59u) / 60u));
     JsonDocument doc(&s_asig);
     doc["error"] = (const char *)m;
     doc["espera_s"] = s;

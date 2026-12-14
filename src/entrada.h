@@ -25,6 +25,9 @@
 // Campo de solo lectura (V3: la contraseña pendiente y las antiguas, ui.cpp: campo_solo_lectura): para el teclado
 // no es un campo de texto (W/S pasan al siguiente, Retroceso es Atrás) y LVGL no deja cambiarlo.
 #define FLAG_SOLO_LEER LV_OBJ_FLAG_USER_4
+// Campo de contraseña (lo pone tp_preparar_campo): el teclado en pantalla va sin «burbuja», y deslizar empezando
+// en él no es Atrás (así se puede arrastrar el texto sin salir de la pantalla).
+#define FLAG_CONTRASENA LV_OBJ_FLAG_USER_2
 
 enum Accion : uint8_t {
     ACC_NINGUNA = 0,

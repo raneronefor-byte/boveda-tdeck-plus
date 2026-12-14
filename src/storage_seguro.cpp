@@ -12,6 +12,7 @@
 #include "errores.h"
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 
 // Desde la v0.4.3 cada fallo de la tarjeta apunta su paso y su errno (errores.h) para el
 // registro de diagnóstico. Que un archivo no exista NO se apunta: es lo normal.
@@ -93,13 +94,13 @@ static uint8_t *leer_abs(const char *abs, size_t *n, size_t max)
         return nullptr;
     FILE *f = fopen(abs, "rb");
     if (!f) {
-        err_apuntar(ERR_ERRNO, "sd: abrir para leer", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_ABRIR_PARA_LEER, errno);
         return nullptr;
     }
     size_t tam = (size_t)st.st_size;
     uint8_t *b = (uint8_t *)mem_datos(tam);   // PSRAM; si falla, lo apunta el aviso de memoria
     size_t leido = (b && tam) ? fread(b, 1, tam, f) : 0;
-    if (b && leido != tam) err_apuntar(ERR_ERRNO, "sd: leer", errno);
+    if (b && leido != tam) err_apuntar(ERR_ERRNO, TX_SD_LEER, errno);
     fclose(f);
     if (!b || leido != tam) {
         free(b);
@@ -113,21 +114,21 @@ static bool escribir_abs(const char *abs, const void *d, size_t n)
 {
     FILE *f = fopen(abs, "wb");
     if (!f) {
-        err_apuntar(ERR_ERRNO, "sd: abrir para escribir", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_ABRIR_PARA_ESCRIBIR, errno);
         return false;
     }
     bool ok = n == 0 || fwrite(d, 1, n, f) == n;
-    if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir", errno);
+    if (!ok) err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR, errno);
     if (fflush(f) != 0) {
-        if (ok) err_apuntar(ERR_ERRNO, "sd: vaciar al escribir (fflush)", errno);
+        if (ok) err_apuntar(ERR_ERRNO, TX_SD_VACIAR_AL_ESCRIBIR_FFLUSH, errno);
         ok = false;
     }
     if (fsync(fileno(f)) != 0) {   // que llegue a la tarjeta antes de seguir
-        if (ok) err_apuntar(ERR_ERRNO, "sd: sincronizar (fsync)", errno);
+        if (ok) err_apuntar(ERR_ERRNO, TX_SD_SINCRONIZAR_FSYNC, errno);
         ok = false;
     }
     if (fclose(f) != 0) {
-        if (ok) err_apuntar(ERR_ERRNO, "sd: cerrar", errno);
+        if (ok) err_apuntar(ERR_ERRNO, TX_SD_CERRAR, errno);
         ok = false;
     }
     return ok;
@@ -171,10 +172,10 @@ bool ss_crear_carpeta(const char *ruta)
         bool ok;
         if (stat(abs, &st) == 0) {
             ok = S_ISDIR(st.st_mode);
-            if (!ok) err_apuntar(ERR_OTRO, "sd: crear carpeta: ya hay un archivo con ese nombre", 0);
+            if (!ok) err_apuntar(ERR_OTRO, TX_SD_CREAR_CARPETA_YA_HAY_UN, 0);
         } else {
             ok = mkdir(abs, 0775) == 0 || errno == EEXIST;
-            if (!ok) err_apuntar(ERR_ERRNO, "sd: crear carpeta", errno);
+            if (!ok) err_apuntar(ERR_ERRNO, TX_SD_CREAR_CARPETA, errno);
         }
         abs[i] = g;
         if (!ok) return false;
@@ -208,10 +209,10 @@ static bool tmp_comprobado(const char *tmp, const void *datos, size_t n, SsVerif
     size_t m = 0;
     uint8_t *leido = leer_abs(tmp, &m, n);
     bool ok = leido && m == n && (n == 0 || memcmp(leido, datos, n) == 0);
-    if (leido && !ok) err_apuntar(ERR_OTRO, "sd: el .tmp releído no es igual a lo escrito", (int32_t)m);
-    if (!leido) err_apuntar(ERR_OTRO, "sd: no se pudo releer el .tmp recién escrito", 0);
+    if (leido && !ok) err_apuntar(ERR_OTRO, TX_SD_EL_TMP_RELEIDO_NO_ES_IGUAL_A, (int32_t)m);
+    if (!leido) err_apuntar(ERR_OTRO, TX_SD_NO_SE_PUDO_RELEER_EL_TMP, 0);
     if (ok && verificar && !verificar(leido, m, ctx)) {
-        err_apuntar(ERR_OTRO, "sd: el .tmp releído no pasa la comprobación (no descifra)", 0);
+        err_apuntar(ERR_OTRO, TX_SD_EL_TMP_RELEIDO_NO_PASA_LA, 0);
         ok = false;
     }
     if (leido) {
@@ -244,7 +245,7 @@ static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
     if (!ok) {
         usleep(20000);
         ok = tmp_comprobado(tmp, datos, n, verificar, ctx);
-        if (ok) err_apuntar(ERR_OTRO, "sd: guardar: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+        if (ok) err_apuntar(ERR_OTRO, TX_SD_GUARDAR_A_LA_2_VEZ_BIEN_EL, 0);
     }
     if (!ok) return false;
 
@@ -261,11 +262,11 @@ static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
             if (!ss_ruta_copia(ruta, 1, ra, sizeof(ra)) || !absoluta(ra, a, sizeof(a))) return false;
             remove(a);
             if (rename(abs, a) != 0) {   // la versión anterior sigue en su sitio
-                err_apuntar(ERR_ERRNO, "sd: pasar la versión anterior a backup/ (rename)", errno);
+                err_apuntar(ERR_ERRNO, TX_SD_PASAR_LA_VERSION_ANTERIOR_A, errno);
                 return false;
             }
         } else if (remove(abs) != 0) {
-            err_apuntar(ERR_ERRNO, "sd: quitar la versión anterior", errno);
+            err_apuntar(ERR_ERRNO, TX_SD_QUITAR_LA_VERSION_ANTERIOR, errno);
             return false;
         }
     }
@@ -273,7 +274,7 @@ static bool escribir_atomico(const char *ruta, const void *datos, size_t n,
     // 3) El .tmp ya comprobado pasa a ser el archivo. Si se corta aquí, ss_leer_verificado
     //    encuentra el .tmp bueno y termina el trabajo.
     if (rename(tmp, abs) != 0) {
-        err_apuntar(ERR_ERRNO, "sd: renombrar el .tmp (último paso)", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_RENOMBRAR_EL_TMP_ULTIMO_PASO, errno);
         return false;
     }
     return true;
@@ -307,7 +308,7 @@ uint8_t *ss_leer_verificado(const char *ruta, size_t *n, size_t max, SsVerificar
         uint8_t *b = leer_abs(cand, &m, max);
         if (!b) continue;
         if (verificar && !verificar(b, m, ctx)) {
-            err_apuntar(ERR_OTRO, "sd: no pasa la comprobación (1 = el archivo, 2 = su .tmp, 3-5 = copias 1-3)",
+            err_apuntar(ERR_OTRO, TX_SD_NO_PASA_LA_COMPROBACION_1_EL,
                         (int32_t)k + 1);
             cripto_borrar(b, m);
             free(b);
@@ -513,7 +514,7 @@ bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso)
         fd = open(abs, O_RDWR);   // con el descriptor, sin stdio: cada trozo es una sola escritura (v0.7.10)
     }
     if (fd < 0) {
-        err_apuntar(ERR_ERRNO, "sd: abrir para borrar", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_ABRIR_PARA_BORRAR, errno);
         return false;
     }
     const size_t TROZO = 8192;
@@ -526,7 +527,7 @@ bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso)
         {
             Cerrojo c;
             ok = escribir_fd(fd, ceros, k);
-            if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir ceros", errno);
+            if (!ok) err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_CEROS, errno);
         }
         hecho += k;
         if (progreso) *progreso = (uint8_t)(hecho * 100 / total);
@@ -573,7 +574,7 @@ SsArchivo *ss_abrir(const char *ruta, SsModo modo)
     Cerrojo c;
     a->fd = open(abs, MODOS[modo], 0644);
     if (a->fd < 0) {
-        if (modo != SS_LEER || existe_abs(abs)) err_apuntar(ERR_ERRNO, "sd: abrir por trozos", errno);
+        if (modo != SS_LEER || existe_abs(abs)) err_apuntar(ERR_ERRNO, TX_SD_ABRIR_POR_TROZOS, errno);
         free(a);
         return nullptr;
     }
@@ -616,22 +617,22 @@ bool ss_anadir(SsArchivo *a, uint64_t pos, const void *d, size_t n, uint32_t *re
         Cerrojo c;
         if (a->fd >= 0 && ir_a(a->fd, pos) && (n == 0 || escribir_o_fallar(a->fd, d, n))) return true;
         e = errno;
-        err_apuntar(ERR_ERRNO, "sd: escribir por trozos", e);
+        err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_POR_TROZOS, e);
     }
     if (e == ENOSPC) return false;   // la tarjeta, llena: repetir no sirve
     usleep(20000);                   // (un momento, soltando el bus)
     Cerrojo c;
     struct stat st;
     if (!reabrir(a) || fstat(a->fd, &st) != 0 || st.st_size < 0 || (uint64_t)st.st_size < pos) {
-        err_apuntar(ERR_ERRNO, "sd: escribir por trozos: al abrir otra vez falta lo de antes", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_POR_TROZOS_AL_ABRIR, errno);
         return false;
     }
     // Lo que llegara del intento fallido, fuera; y otra vez desde 'pos'.
     if (ftruncate(a->fd, (off_t)pos) != 0 || !ir_a(a->fd, pos) || (n && !escribir_o_fallar(a->fd, d, n))) {
-        err_apuntar(ERR_ERRNO, "sd: escribir por trozos (2.ª vez)", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_POR_TROZOS_2_VEZ, errno);
         return false;
     }
-    err_apuntar(ERR_OTRO, "sd: escribir por trozos: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+    err_apuntar(ERR_OTRO, TX_SD_ESCRIBIR_POR_TROZOS_A_LA_2, 0);
     if (repetidas) (*repetidas)++;
     return true;
 }
@@ -642,17 +643,17 @@ bool ss_sincronizar_en(SsArchivo *a, uint64_t pos, uint32_t *repetidas)
     {
         Cerrojo c;
         if (a->fd >= 0 && fsync(a->fd) == 0) return true;
-        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_SINCRONIZAR_POR_TROZOS, errno);
     }
     usleep(20000);
     Cerrojo c;
     struct stat st;
     // Al cerrar, FatFs intenta otra vez llevar a la tarjeta lo pendiente; el tamaño dice si llegó todo.
     if (!reabrir(a) || fstat(a->fd, &st) != 0 || st.st_size < 0 || (uint64_t)st.st_size != pos || !ir_a(a->fd, pos)) {
-        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos (2.ª vez)", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_SINCRONIZAR_POR_TROZOS_2_VEZ, errno);
         return false;
     }
-    err_apuntar(ERR_OTRO, "sd: sincronizar por trozos: a la 2.ª vez, bien (el fallo de antes fue puntual)", 0);
+    err_apuntar(ERR_OTRO, TX_SD_SINCRONIZAR_POR_TROZOS_A_LA_2, 0);
     if (repetidas) (*repetidas)++;
     return true;
 }
@@ -662,7 +663,7 @@ bool ss_escribir(SsArchivo *a, const void *d, size_t n)
     if (!a) return false;
     Cerrojo c;
     bool ok = n == 0 || escribir_fd(a->fd, d, n);
-    if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir por trozos", errno);
+    if (!ok) err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_POR_TROZOS, errno);
     return ok;
 }
 
@@ -671,11 +672,11 @@ bool ss_escribir_en(SsArchivo *a, uint64_t pos, const void *d, size_t n)
     if (!a || pos > 0x7FFFFFFFu) return false;
     Cerrojo c;
     if (!ir_a(a->fd, pos)) {
-        err_apuntar(ERR_ERRNO, "sd: ir a una posición", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_IR_A_UNA_POSICION, errno);
         return false;
     }
     bool ok = n == 0 || escribir_fd(a->fd, d, n);
-    if (!ok) err_apuntar(ERR_ERRNO, "sd: escribir por trozos", errno);
+    if (!ok) err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_POR_TROZOS, errno);
     return ok;
 }
 
@@ -685,7 +686,7 @@ size_t ss_leer_en(SsArchivo *a, uint64_t pos, void *d, size_t n)
     Cerrojo c;
     off_t r = lseek(a->fd, (off_t)pos, SEEK_SET);
     if (r < 0) {
-        err_apuntar(ERR_ERRNO, "sd: ir a una posición para leer", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_IR_A_UNA_POSICION_PARA_LEER, errno);
         return 0;
     }
     if ((uint64_t)r != pos) return 0;   // más allá del final (al leer, FatFs no pasa del final): nada que leer
@@ -695,7 +696,7 @@ size_t ss_leer_en(SsArchivo *a, uint64_t pos, void *d, size_t n)
         ssize_t k = read(a->fd, p + hecho, n - hecho);
         if (k < 0 && errno == EINTR) continue;
         if (k < 0) {
-            err_apuntar(ERR_ERRNO, "sd: leer por trozos", errno);
+            err_apuntar(ERR_ERRNO, TX_SD_LEER_POR_TROZOS, errno);
             break;
         }
         if (k == 0) break;   // fin del archivo
@@ -721,7 +722,7 @@ bool ss_recortar(SsArchivo *a, uint64_t tam)
     if (!a || tam > 0x7FFFFFFFu) return false;
     Cerrojo c;
     if (ftruncate(a->fd, (off_t)tam) != 0) {
-        err_apuntar(ERR_ERRNO, "sd: recortar", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_RECORTAR, errno);
         return false;
     }
     return ir_a(a->fd, tam);
@@ -732,7 +733,7 @@ bool ss_sincronizar(SsArchivo *a)
     if (!a) return false;
     Cerrojo c;
     if (fsync(a->fd) != 0) {
-        err_apuntar(ERR_ERRNO, "sd: sincronizar por trozos", errno);
+        err_apuntar(ERR_ERRNO, TX_SD_SINCRONIZAR_POR_TROZOS, errno);
         return false;
     }
     return true;
@@ -746,7 +747,7 @@ bool ss_cerrar(SsArchivo *a)
         Cerrojo c;
         ok = fsync(a->fd) == 0;
         ok = close(a->fd) == 0 && ok;
-        if (!ok) err_apuntar(ERR_ERRNO, "sd: cerrar por trozos", errno);
+        if (!ok) err_apuntar(ERR_ERRNO, TX_SD_CERRAR_POR_TROZOS, errno);
     }
     free(a);
     return ok;

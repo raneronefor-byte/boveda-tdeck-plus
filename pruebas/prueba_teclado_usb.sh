@@ -14,8 +14,8 @@ cd "$(dirname "$0")/.."
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 g++ -std=gnu++17 -O1 -Wall -Wextra -Isrc -Ipruebas/mbedtls_pi \
-    src/teclado_usb.cpp src/memoria.cpp src/utf8.cpp src/utilidades.cpp src/palabras_es.cpp src/crypto.cpp \
-    src/errores.cpp pruebas/sustitutos_mbedtls.cpp pruebas/prueba_teclado_usb.cpp -lcrypto -o "$OUT/prueba"
+    src/teclado_usb.cpp src/memoria.cpp src/utf8.cpp src/utilidades.cpp src/palabras_es.cpp src/palabras_en.cpp src/crypto.cpp \
+    src/errores.cpp src/textos.cpp src/idioma.cpp pruebas/sustitutos_mbedtls.cpp pruebas/prueba_teclado_usb.cpp -lcrypto -o "$OUT/prueba"
 FALLOS=0
 "$OUT/prueba" "$OUT/informes.txt" || FALLOS=1
 echo

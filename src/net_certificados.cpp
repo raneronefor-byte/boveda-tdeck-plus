@@ -7,9 +7,10 @@
 // (El mbedTLS del T-Deck no mira las fechas de los certificados: sin reloj fiable al encender, así
 // tampoco falla por la hora.)
 #include "net.h"
+#include "textos.h"
 
 const char NET_RAICES_PEM[] =
-    "-----BEGIN CERTIFICATE-----\n"
+    NO_T("-----BEGIN CERTIFICATE-----\n"
     "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\n"
     "TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh\n"
     "cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4\n"
@@ -53,13 +54,13 @@ const char NET_RAICES_PEM[] =
     "zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW\n"
     "tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1\n"
     "/q4AaOeMSQ+2b1tbFfLn\n"
-    "-----END CERTIFICATE-----\n";
+    "-----END CERTIFICATE-----\n");
 
 // La cadena que enseñó api.open-meteo.com el 2026-12-05 (*.open-meteo.com <- Let's Encrypt YE2 <-
 // ISRG Root YE <- ISRG Root X2 <- ISRG Root X1). Solo para la prueba de Diagnóstico «HTTPS sin red»:
 // se valida con las raíces de arriba igual que en una conexión de verdad.
 const char NET_CADENA_PRUEBA_PEM[] =
-    "-----BEGIN CERTIFICATE-----\n"
+    NO_T("-----BEGIN CERTIFICATE-----\n"
     "MIIDjzCCAxWgAwIBAgISBeFYk7oJ7vrSigIadZao/Z6QMAoGCCqGSM49BAMDMDMx\n"
     "CzAJBgNVBAYTAlVTMRYwFAYDVQQKEw1MZXQncyBFbmNyeXB0MQwwCgYDVQQDEwNZ\n"
     "RTIwHhcNMjYxMDE5MTUzODA5WhcNMjcwMTE3MTUzODA4WjAbMRkwFwYDVQQDDBAq\n"
@@ -139,4 +140,4 @@ const char NET_CADENA_PRUEBA_PEM[] =
     "pcJL1KBnMrMjP7eanvUwL3FYj3cF17jtboLt7gLoi4+2rWZFvn+w54jmd/FIuhhZ\n"
     "cEaU/wvU6BUNMtcVquVGHp7itQeDth5j+XL3j4WJ2SABwzUl6OeYdgpIt/ITZa+p\n"
     "TT0mQ/r5XyA4MEAiabn7XJjvCERlF2dcn2wqJw+CreTkkQ2R\n"
-    "-----END CERTIFICATE-----\n";
+    "-----END CERTIFICATE-----\n");

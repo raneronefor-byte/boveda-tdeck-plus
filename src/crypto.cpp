@@ -10,13 +10,14 @@
 #endif
 #include "crypto.h"
 #include "errores.h"
+#include "textos.h"
 
 // Desde la v0.4.3 cada fallo apunta el código exacto de mbedTLS (errores.h) para el registro
 // de diagnóstico. En el ESP32-S3 el AES y el SHA van por DMA y mbedTLS reserva sus contextos
 // en la RAM interna: sin RAM interna libre, todo esto falla (incidencia de la v0.4.2).
 // El GCM que se enlaza es gcm.c de mbedTLS, que comprueba cada resultado del AES: sin memoria
 // devuelve un error, nunca un resultado malo dado por bueno.
-static int apuntar_si_falla(const char *donde, int r)
+static int apuntar_si_falla(IdTexto donde, int r)
 {
     if (r != 0) err_apuntar(ERR_MBEDTLS, donde, r);
     return r;
@@ -44,13 +45,13 @@ static const mbedtls_md_info_t *md_sha256()
 bool sha256(const void *datos, size_t n, uint8_t out[HASH_TAM])
 {
     const mbedtls_md_info_t *info = md_sha256();
-    return info && apuntar_si_falla("sha256 (mbedtls_md)", mbedtls_md(info, (const unsigned char *)datos, n, out)) == 0;
+    return info && apuntar_si_falla(TX_SHA256_MBEDTLS_MD, mbedtls_md(info, (const unsigned char *)datos, n, out)) == 0;
 }
 
 bool hmac_sha256(const void *clave, size_t nclave, const void *datos, size_t n, uint8_t out[HASH_TAM])
 {
     const mbedtls_md_info_t *info = md_sha256();
-    return info && apuntar_si_falla("hmac_sha256 (mbedtls_md_hmac)",
+    return info && apuntar_si_falla(TX_HMAC_SHA256_MBEDTLS_MD_HMAC,
                                     mbedtls_md_hmac(info, (const unsigned char *)clave, nclave,
                                                     (const unsigned char *)datos, n, out)) == 0;
 }
@@ -62,7 +63,7 @@ bool hmac_alg(uint8_t alg, const void *clave, size_t nclave, const void *datos, 
     static const size_t LARGO[3] = {20, 32, 64};
     if (alg > 2 || !nout) return false;
     const mbedtls_md_info_t *info = mbedtls_md_info_from_type(TIPO[alg]);
-    bool ok = info && apuntar_si_falla("hmac_alg (mbedtls_md_hmac)",
+    bool ok = info && apuntar_si_falla(TX_HMAC_ALG_MBEDTLS_MD_HMAC,
                                        mbedtls_md_hmac(info, (const unsigned char *)clave, nclave,
                                                        (const unsigned char *)datos, n, out)) == 0;
     *nout = ok ? LARGO[alg] : 0;
@@ -76,8 +77,8 @@ bool pbkdf2_sha256(const void *pwd, size_t npwd, const void *sal, size_t nsal, u
     if (!info || iter == 0 || nout == 0 || nout > 0xFFFFFFFFu) return false;
     mbedtls_md_context_t ctx;
     mbedtls_md_init(&ctx);
-    bool ok = apuntar_si_falla("pbkdf2: mbedtls_md_setup", mbedtls_md_setup(&ctx, info, 1)) == 0 &&
-              apuntar_si_falla("pbkdf2: mbedtls_pkcs5_pbkdf2_hmac",
+    bool ok = apuntar_si_falla(TX_PBKDF2_MBEDTLS_MD_SETUP, mbedtls_md_setup(&ctx, info, 1)) == 0 &&
+              apuntar_si_falla(TX_PBKDF2_MBEDTLS_PKCS5_PBKDF2_HMAC,
                                mbedtls_pkcs5_pbkdf2_hmac(&ctx, (const unsigned char *)pwd, npwd,
                                                          (const unsigned char *)sal, nsal, iter,
                                                          (uint32_t)nout, out)) == 0;
@@ -103,16 +104,16 @@ bool hkdf_sha256_rfc5869(const void *sal, size_t nsal, const void *ikm, size_t n
 
     mbedtls_md_context_t ctx;
     mbedtls_md_init(&ctx);
-    ok = ok && apuntar_si_falla("hkdf: mbedtls_md_setup", mbedtls_md_setup(&ctx, md, 1)) == 0;
+    ok = ok && apuntar_si_falla(TX_HKDF_MBEDTLS_MD_SETUP, mbedtls_md_setup(&ctx, md, 1)) == 0;
     size_t hecho = 0, nt = 0;
     for (uint8_t i = 1; ok && hecho < nout; i++) {
-        ok = apuntar_si_falla("hkdf: hmac_starts", mbedtls_md_hmac_starts(&ctx, prk, sizeof(prk))) == 0;
-        if (ok && nt) ok = apuntar_si_falla("hkdf: hmac_update", mbedtls_md_hmac_update(&ctx, t, nt)) == 0;
+        ok = apuntar_si_falla(TX_HKDF_HMAC_STARTS, mbedtls_md_hmac_starts(&ctx, prk, sizeof(prk))) == 0;
+        if (ok && nt) ok = apuntar_si_falla(TX_HKDF_HMAC_UPDATE, mbedtls_md_hmac_update(&ctx, t, nt)) == 0;
         if (ok && ninfo)
-            ok = apuntar_si_falla("hkdf: hmac_update",
+            ok = apuntar_si_falla(TX_HKDF_HMAC_UPDATE,
                                   mbedtls_md_hmac_update(&ctx, (const unsigned char *)info, ninfo)) == 0;
-        if (ok) ok = apuntar_si_falla("hkdf: hmac_update", mbedtls_md_hmac_update(&ctx, &i, 1)) == 0;
-        if (ok) ok = apuntar_si_falla("hkdf: hmac_finish", mbedtls_md_hmac_finish(&ctx, t)) == 0;
+        if (ok) ok = apuntar_si_falla(TX_HKDF_HMAC_UPDATE, mbedtls_md_hmac_update(&ctx, &i, 1)) == 0;
+        if (ok) ok = apuntar_si_falla(TX_HKDF_HMAC_FINISH, mbedtls_md_hmac_finish(&ctx, t)) == 0;
         nt = sizeof(t);
         size_t k = (nout - hecho < sizeof(t)) ? nout - hecho : sizeof(t);
         if (ok) memcpy(out + hecho, t, k);
@@ -130,7 +131,7 @@ bool hkdf_sha256(const void *sal, size_t nsal, const void *ikm, size_t nikm,
 {
 #if defined(MBEDTLS_HKDF_C)
     const mbedtls_md_info_t *md = md_sha256();
-    bool ok = md && apuntar_si_falla("mbedtls_hkdf", mbedtls_hkdf(md, (const unsigned char *)sal, sal ? nsal : 0,
+    bool ok = md && apuntar_si_falla(TX_HKDF_MBEDTLS_HKDF, mbedtls_hkdf(md, (const unsigned char *)sal, sal ? nsal : 0,
                                                                   (const unsigned char *)ikm, nikm,
                                                                   (const unsigned char *)info, ninfo, out, nout)) == 0;
     if (!ok && out) cripto_borrar(out, nout);
@@ -151,9 +152,9 @@ bool gcm_cifrar(const uint8_t clave[CLAVE_TAM], const uint8_t nonce[NONCE_TAM],
     }
     mbedtls_gcm_context ctx;
     mbedtls_gcm_init(&ctx);
-    bool ok = apuntar_si_falla("gcm_cifrar: mbedtls_gcm_setkey",
+    bool ok = apuntar_si_falla(TX_GCM_CIFRAR_MBEDTLS_GCM_SETKEY,
                                mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, clave, 256)) == 0 &&
-              apuntar_si_falla("gcm_cifrar: mbedtls_gcm_crypt_and_tag",
+              apuntar_si_falla(TX_GCM_CIFRAR_MBEDTLS_GCM_CRYPT_AND,
                                mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, n, nonce, NONCE_TAM,
                                                          (const unsigned char *)aad, naad,
                                                          (const unsigned char *)claro, cifrado, TAG_TAM, tag)) == 0;
@@ -174,9 +175,9 @@ bool gcm_descifrar(const uint8_t clave[CLAVE_TAM], const uint8_t nonce[NONCE_TAM
     mbedtls_gcm_context ctx;
     mbedtls_gcm_init(&ctx);
     // (Con otra clave o datos alterados apunta -0x0012, GCM_AUTH_FAILED: es lo esperado.)
-    bool ok = apuntar_si_falla("gcm_descifrar: mbedtls_gcm_setkey",
+    bool ok = apuntar_si_falla(TX_GCM_DESCIFRAR_MBEDTLS_GCM_SETKEY,
                                mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, clave, 256)) == 0 &&
-              apuntar_si_falla("gcm_descifrar: mbedtls_gcm_auth_decrypt",
+              apuntar_si_falla(TX_GCM_DESCIFRAR_MBEDTLS_GCM_AUTH,
                                mbedtls_gcm_auth_decrypt(&ctx, n, nonce, NONCE_TAM, (const unsigned char *)aad, naad,
                                                         tag, TAG_TAM, (const unsigned char *)cifrado, destino)) == 0;
     mbedtls_gcm_free(&ctx);
@@ -185,7 +186,7 @@ bool gcm_descifrar(const uint8_t clave[CLAVE_TAM], const uint8_t nonce[NONCE_TAM
 }
 
 // --- Código de recuperación ----------------------------------------------------
-static const char BASE32[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+static const char BASE32[] = NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
 
 void codigo_rec_formatear(const uint8_t b[16], char out[CODIGO_REC_TXT])
 {
@@ -232,7 +233,7 @@ bool codigo_rec_normalizar(const char *e, char out[CODIGO_REC_NORM])
 // --- Calibración ----------------------------------------------------------------
 bool pbkdf2_calibrar(uint32_t objetivo_ms, uint32_t *iter_por_s, uint32_t *n)
 {
-    static const char PWD[] = "calibracion de la boveda";
+    static const char PWD[] = NO_T("calibracion de la boveda");
     uint8_t sal[SAL_TAM], out[CLAVE_TAM];
     memset(sal, 0x5A, sizeof(sal));
     uint32_t iter = 2000, t = 0;

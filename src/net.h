@@ -18,6 +18,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "textos.h"
 
 // =====================================================================================================
 // Tiempo (Open-Meteo)
@@ -93,7 +94,7 @@ const char *hora_texto_origen(OrigenHora o);   // "GPS", "Internet (NTP)", "Manu
 const char *hora_texto_fuente(FuenteHora f);
 
 struct ZonaHoraria {
-    const char *nombre;   // lo que se enseña
+    IdTexto nombre;       // lo que se enseña (con texto_de(), en el idioma elegido)
     const char *posix;    // la regla (TZ)
 };
 extern const ZonaHoraria ZONAS[];

@@ -1,0 +1,84 @@
+# glosario.txt — Las mismas palabras en inglés para lo mismo, en todos los textos (traducciones/textos.txt).
+# Español → inglés. Al traducir un texto nuevo, mira aquí primero; si aparece una palabra nueva importante, añádela.
+
+Bóveda (el programa)                  → Bóveda (es su nombre: no se traduce)
+la bóveda (donde se guarda todo)      → the vault
+huella (del firmware)                 → fingerprint
+Diagnóstico                           → Diagnostics
+Probarlo todo                         → Test everything
+Configuración                         → Settings
+Notas / Contraseñas                   → Notes / Passwords
+Mías / Mis contraseñas                → Mine / My passwords
+Utilidades                            → Utilities
+Transferir                            → Transfer
+Archivos guardados                    → Saved files
+Grabadora de voz / la Grabadora      → Voice recorder / the Recorder
+contraseña maestra                    → master password
+código de recuperación                → recovery code
+código de coacción                    → duress code
+pregunta de seguridad                 → security question
+autodestrucción                       → self-destruct
+bloqueo automático / Bloquear ahora   → auto-lock / Lock now
+entrar (en la bóveda)                 → unlock
+intento(s)                            → attempt(s)
+cabecera de claves                    → key header
+copia (backup)                        → backup
+microSD / tarjeta                     → microSD / card
+registro de diagnóstico               → diagnostic log
+fallo (el T-Deck se reinicia)         → crash
+fallo (una prueba que no pasa)        → failure / fails
+arranque / reinicio                   → boot / restart
+memoria / RAM interna / PSRAM         → memory / internal RAM / PSRAM
+reserva de memoria                    → memory allocation
+Teclado USB / escribir por USB        → USB keyboard / type over USB
+distribución del teclado              → keyboard layout
+teclado en pantalla                   → on-screen keyboard
+teclado físico                        → physical keyboard
+Mayús / BLOQ MAYÚS                    → Shift / CAPS LOCK
+ALT FIJO / SYM FIJO                   → ALT LOCK / SYM LOCK
+Intro / Retroceso / Atrás / Salir     → Enter / Backspace / Back / Exit
+bola (trackball)                      → trackball
+pulsación larga                       → long press
+Accesibilidad                         → Accessibility
+Guardar / Descartar / Borrar          → Save / Discard / Delete
+¿Guardar o descartar cambios?         → Save or discard changes?
+Fácil de recordar                     → Easy to remember
+Sugerir contraseña                    → Suggest password
+Generador (de contraseñas)            → (Password) generator
+Calculadora / Calendario              → Calculator / Calendar
+Códigos de verificación               → Verification codes
+Cronómetro / temporizador             → Stopwatch / timer
+Sol (salida y puesta)                 → Sun (sunrise and sunset)
+Linterna                              → Flashlight
+Estado del equipo                     → Device status
+Dados y moneda                        → Dice and coin
+lugares (del GPS)                     → places
+el tiempo (lluvia, sol…)              → the weather
+la hora / zona horaria                → the time / time zone
+Wi-Fi / red / punto de acceso         → Wi-Fi / network / access point
+sesión web                            → web session
+Mías / Los míos (símbolos)            → Mine / My own
+Pasar a Mis contraseñas               → Move to My passwords
+Borrar todas las de Google            → Delete all Google ones
+Contraseñas antiguas                  → Old passwords
+Escribir usuario / contraseña         → Type username / password
+Escribir antigua / nueva              → Type old / new
+Generar nueva / Confirmar cambio      → Generate new / Confirm change
+Usar esta / Otra / Otro tipo          → Use this one / Another / Another type
+Sin parecidos (0 O 1 l I)             → No look-alikes (0 O 1 l I)
+Mayúsculas: dan igual / cuentan       → Capitals: don't matter / matter
+Bloq Mayús (tecla)                    → Caps Lock
+teclas persistentes                   → sticky keys
+tecla muerta                          → dead key
+TODO BIEN / HAY FALLOS                → ALL GOOD / FAILURES
+[BIEN] / [MAL] / [OMITIDA] (informe) → [OK] / [FAIL] / [SKIPPED]
+Salir (en la web)                     → Log out
+niveles de la Grabadora: Baja/Media/Alta → Low / Medium / High
+CARA / CRUZ (moneda)                  → HEADS / TAILS
+Vuelta (cronómetro)                   → Lap
+Salida / Puesta / Mediodía (sol)      → Sunrise / Sunset / Noon
+rumbo                                 → heading
+puntos cardinales N, NE, E, SE, S, SO, O, NO → N, NE, E, SE, S, SW, W, NW
+web (un sitio, en las listas)         → site; «la web» (la página) → the website
+números: coma decimal y miles «20 000,5» → punto decimal y coma de miles «20,000.5» (idioma.h)
+fechas: siempre con idioma_fecha() (idioma.h), nunca a mano

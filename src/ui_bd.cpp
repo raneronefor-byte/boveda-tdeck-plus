@@ -28,17 +28,17 @@
 #include "entrada.h"
 #include "errores.h"
 #include "gps.h"
+#include "iconos.h"
+#include "idioma.h"
 #include "lv_mem_seguro.h"
 #include "memoria.h"
 #include "autoprueba.h"
 #include "registro.h"
 #include "storage_seguro.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
-
-#define ICO_NOTA  "\xEF\x89\x89"   // f249
-#define ICO_LLAVE "\xEF\x82\x84"   // f084
 
 static const char RUTA_BD[] = CARPETA_SEGURA "/" ARCHIVO_DATOS;
 // Modo prueba (Diagnóstico): otra carpeta y otra clave; no se cambia de pantalla.
@@ -52,8 +52,8 @@ static const uint16_t FILAS_PASO = 40;   // filas que se crean de una vez ("Ver 
 // Paleta de las notas.
 static const uint32_t COLOR_HEX[BD_COLORES] = {0xFFB300, 0x26C6DA, 0x66BB6A, 0xEF5350,
                                                 0xB388FF, 0x42A5F5, 0xF06292, 0x90A4AE};
-static const char *const COLOR_NOMBRE[BD_COLORES] = {"Ámbar", "Turquesa", "Verde", "Rojo",
-                                                      "Violeta", "Azul", "Rosa", "Gris"};
+static const IdTexto COLOR_NOMBRE[BD_COLORES] = {TX_AMBAR, TX_TURQUESA, TX_VERDE, TX_ROJO,
+                                                 TX_VIOLETA, TX_AZUL, TX_ROSA, TX_GRIS};
 
 // --- Estado ------------------------------------------------------------------------------
 enum EstadoBd : uint8_t { BD_CERRADA = 0, BD_CARGANDO, BD_LISTA, BD_ROTA };
@@ -216,19 +216,20 @@ static void aviso(const char *txt, lv_color_t color)
 
 static bool aviso_activo() { return s_aviso[0] && (int32_t)(s_aviso_hasta - millis()) > 0; }
 
-static void texto_fecha(uint32_t t, char *b, size_t n, const char *antes = "Último cambio: ")
+// «Último cambio: 5 dic 2026, 18:30» · «Last change: Dec 5, 2026, 18:30» ('antes' = lo de delante).
+static void texto_fecha(uint32_t t, char *b, size_t n, const char *antes = nullptr)
 {
-    static const char *MES[12] = {"ene", "feb", "mar", "abr", "may", "jun",
-                                  "jul", "ago", "sep", "oct", "nov", "dic"};
     if (!t) {
         b[0] = 0;
         return;
     }
+    if (!antes) antes = TXT(ULTIMO_CAMBIO);
     time_t tt = (time_t)t;
     struct tm lt;
     localtime_r(&tt, &lt);
-    snprintf(b, n, "%s%d %s %d, %02d:%02d", antes, lt.tm_mday, MES[lt.tm_mon % 12], lt.tm_year + 1900, lt.tm_hour,
-             lt.tm_min);
+    char f[32];
+    idioma_fecha(f, sizeof(f), FECHA_CORTA_ANYO, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+    snprintf(b, n, "%s%s, %02d:%02d", antes, f, lt.tm_hour, lt.tm_min);
 }
 
 // Primera línea de un texto (sin espacios delante), como mucho 'n' - 1 bytes.
@@ -561,7 +562,7 @@ static bool guardar_bd(PantallaId despues, lv_obj_t *info)
     char *j = dek ? bd_a_json(s_bd, &n) : nullptr;
     if (!j) {
         deshacer();
-        mensaje_editor(info, C_ROJO, "No hay memoria para guardar: no ha cambiado nada.");
+        mensaje_editor(info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_NO));
         return false;
     }
     memcpy(s_guardar.dek, dek, CLAVE_TAM);
@@ -574,7 +575,7 @@ static bool guardar_bd(PantallaId despues, lv_obj_t *info)
     s_op_info = info;
     s_pedido = TB_GUARDAR;
     editor_ocupado(true);
-    mensaje_editor(info, C_TEXTO2, "Guardando…");
+    mensaje_editor(info, C_TEXTO2, TXT(GUARDANDO_2));
     return true;
 }
 
@@ -606,34 +607,37 @@ static void estado_lista(Lista &l, size_t mostradas)
         return;
     }
     if (s_estado == BD_CARGANDO) {
-        pintar_estado(l.estado, C_AMBAR, "Abriendo la bóveda…");
+        pintar_estado(l.estado, C_AMBAR, TXT(ABRIENDO_LA_BOVEDA));
         return;
     }
     if (s_estado == BD_ROTA) {
         pintar_estado(l.estado, C_ROJO,
-                      "No se puede leer la base de datos de la microSD (ni sus copias). Para no perder nada, "
-                      "no se puede guardar. Apaga y revisa la tarjeta en el ordenador.");
+                      TXT(NO_SE_PUEDE_LEER_LA_BASE_DE));
         return;
     }
     bool notas = l.id == P_NOTAS;
     bool google = !notas && grupo_actual() == ORIGEN_GOOGLE;
     if ((notas ? s_bd.notas.size() : bd_contar_entradas(s_bd, grupo_actual())) == 0) {
         snprintf(t, sizeof(t), "%s",
-                 notas    ? "Aún no hay notas: crea una con «Nueva nota»."
-                 : google ? "No hay contraseñas del CSV de Google. Se importan desde Transferir → Web → Importar."
-                          : "Aún no hay contraseñas tuyas: añade una con «Nueva contraseña».");
+                 notas    ? TXT(AUN_NO_HAY_NOTAS_CREA_UNA_CON)
+                 : google ? TXT(NO_HAY_CONTRASENAS_DEL_CSV_DE)
+                          : TXT(AUN_NO_HAY_CONTRASENAS_TUYAS));
     } else if (l.filtro[0]) {
-        snprintf(t, sizeof(t), "Encontradas: %u. Intro = ir a la lista.", (unsigned)mostradas);
+        snprintf(t, sizeof(t), TXT(ENCONTRADAS_INTRO_IR_A_LA_LISTA), (unsigned)mostradas);
     } else if (notas) {
         size_t n = s_bd.notas.size();
-        snprintf(t, sizeof(t), "%u nota%s. Escribe para buscar; Intro = ir a la lista.", (unsigned)n,
-                 n == 1 ? "" : "s");
+        if (n == 1) snprintf(t, sizeof(t), "%s", TXT(N_1_NOTA_ESCRIBE_PARA_BUSCAR_INTRO));
+        else snprintf(t, sizeof(t), TXT(NOTAS_ESCRIBE_PARA_BUSCAR_INTRO), (unsigned)n);
     } else {
         // Sin búsqueda, 'mostradas' son todas las webs del grupo.
         size_t e = bd_contar_entradas(s_bd, grupo_actual());
-        snprintf(t, sizeof(t), "%u web%s, %u contraseña%s%s. Escribe para buscar; Intro = ir a la lista.",
-                 (unsigned)mostradas, mostradas == 1 ? "" : "s", (unsigned)e, e == 1 ? "" : "s",
-                 google ? " del CSV de Google" : "");
+        char w[32], c[48];
+        if (mostradas == 1) snprintf(w, sizeof(w), "%s", TXT(N_1_WEB));
+        else snprintf(w, sizeof(w), TXT(WEBS), (unsigned)mostradas);
+        if (e == 1) snprintf(c, sizeof(c), "%s", TXT(N_1_CONTRASENA));
+        else snprintf(c, sizeof(c), TXT(CONTRASENAS_2), (unsigned)e);
+        snprintf(t, sizeof(t), TXT(ESCRIBE_PARA_BUSCAR_INTRO_IR_A), w, c,
+                 google ? TXT(DEL_CSV_DE_GOOGLE) : "");
     }
     pintar_estado(l.estado, mostradas || !l.filtro[0] ? C_TEXTO2 : C_AMBAR, t);
 }
@@ -646,7 +650,7 @@ static void sitio_fila_cb(lv_event_t *e);
 static lv_obj_t *boton_ver_mas(Lista &l, size_t quedan)
 {
     char t[48];
-    snprintf(t, sizeof(t), LV_SYMBOL_DOWN "  Ver %u más", (unsigned)quedan);
+    snprintf(t, sizeof(t), TXT(VER_MAS), (unsigned)quedan);
     lv_obj_t *f = fila_botones(l.filas);
     return boton_grande(f, pantalla(l.id).grp, t, ver_mas_cb, &l);
 }
@@ -693,7 +697,7 @@ static void pintar_grupos()
     char t[48];
     for (uint8_t k = 0; k < 2; k++) {
         if (!s_grupo_btn[k]) continue;
-        snprintf(t, sizeof(t), "%s · %u", k == ORIGEN_GOOGLE ? "Google" : "Mías",
+        snprintf(t, sizeof(t), "%s · %u", k == ORIGEN_GOOGLE ? NO_T("Google") : TXT(MIAS),
                  (unsigned)bd_contar_entradas(s_bd, k));
         lv_label_set_text(lv_obj_get_child(s_grupo_btn[k], 0), t);
         if (k == g) lv_obj_add_state(s_grupo_btn[k], LV_STATE_CHECKED);
@@ -702,10 +706,10 @@ static void pintar_grupos()
     lv_obj_t *b = L_CLAVES.nueva;
     if (!b) return;
     if (g == ORIGEN_GOOGLE) {
-        lv_label_set_text(lv_obj_get_child(b, 0), LV_SYMBOL_TRASH "  Borrar todas las de Google");
+        lv_label_set_text(lv_obj_get_child(b, 0), TXT(BORRAR_TODAS_LAS_DE_GOOGLE));
         lv_obj_set_style_bg_color(b, C_ROJO, 0);
     } else {
-        lv_label_set_text(lv_obj_get_child(b, 0), LV_SYMBOL_PLUS "  Nueva contraseña");
+        lv_label_set_text(lv_obj_get_child(b, 0), TXT(NUEVA_CONTRASENA));
         lv_obj_remove_local_style_prop(b, LV_STYLE_BG_COLOR, 0);
     }
 }
@@ -743,9 +747,9 @@ static void rehacer_claves()
         const Sitio &s = s_sitios[k];
         if (s.n == 1) {
             const char *u = s_bd.entradas[s_orden[s.primero]].usuario.c();
-            snprintf(sub, sizeof(sub), "%s", u[0] ? u : "(sin usuario)");
+            snprintf(sub, sizeof(sub), "%s", u[0] ? u : TXT(SIN_USUARIO));
         } else {
-            snprintf(sub, sizeof(sub), "%u usuarios", (unsigned)s.n);
+            snprintf(sub, sizeof(sub), TXT(USUARIOS), (unsigned)s.n);
         }
         lv_obj_t *b = fila(l.filas, g, true, C_TURQUESA, s.nombre, sub, sitio_fila_cb, k);
         if (s_foco_sitio[0] && !strcmp(s.sitio, s_foco_sitio)) enfocar = b;
@@ -802,7 +806,7 @@ static void pintar_color()
 {
     lv_obj_set_style_bg_color(s_nt_muestra, lv_color_hex(COLOR_HEX[s_ed_color]), 0);
     char t[64];
-    snprintf(t, sizeof(t), "Color: %s", COLOR_NOMBRE[s_ed_color]);
+    snprintf(t, sizeof(t), NO_T("Color: %s"), texto_de(COLOR_NOMBRE[s_ed_color]));
     lv_label_set_text(s_nt_color_txt, t);
 }
 
@@ -824,12 +828,12 @@ static bool cargar_nota_en_editor(uint32_t id)
         lv_textarea_set_cursor_pos(s_nt_texto, 0);   // se lee desde el principio
         s_ed_color = n.color;
         texto_fecha(n.mod, f, sizeof(f));
-        lv_label_set_text(s_nt_cab, "Nota");
+        lv_label_set_text(s_nt_cab, TXT(NOTA));
     } else {
         borrar_campo(s_nt_titulo);
         borrar_campo(s_nt_texto);
         s_ed_color = 0;
-        lv_label_set_text(s_nt_cab, "Nota nueva");
+        lv_label_set_text(s_nt_cab, TXT(NOTA_NUEVA));
     }
     pintar_color();
     mensaje_editor(s_nt_info, C_TEXTO2, f);
@@ -856,7 +860,7 @@ static void texto_quien(const Entrada &x, char *b, size_t n)
 {
     char s[BD_SITIO_MAX];
     bd_sitio(x.web.c(), s, sizeof(s));
-    snprintf(b, n, "%s · %s", s[0] ? s : x.web.c(), x.usuario.vacio() ? "(sin usuario)" : x.usuario.c());
+    snprintf(b, n, "%s · %s", s[0] ? s : x.web.c(), x.usuario.vacio() ? TXT(SIN_USUARIO) : x.usuario.c());
 }
 
 // Los botones de escribir por USB, «Cambiar la contraseña» y «Contraseñas antiguas» (V3): solo en las guardadas.
@@ -870,13 +874,13 @@ static void pintar_usb_cuenta(const Entrada *x)
     lv_obj_clear_flag(s_ct_usb, LV_OBJ_FLAG_HIDDEN);
     bool pend = !x->pendiente.vacio();
     lv_obj_t *l = lv_obj_get_child(s_ct_cambio, 0);
-    lv_label_set_text(l, pend ? LV_SYMBOL_REFRESH "  Cambio de contraseña pendiente: termínalo"
-                              : LV_SYMBOL_REFRESH "  Cambiar la contraseña en la web");
+    lv_label_set_text(l, pend ? TXT(CAMBIO_DE_CONTRASENA_PENDIENTE)
+                              : TXT(CAMBIAR_LA_CONTRASENA_EN_LA_WEB_2));
     lv_obj_set_style_text_color(l, pend ? C_AMBAR : C_TEXTO, 0);
     size_t nh = x->historial.size();
     if (nh) {
         char t[64];
-        snprintf(t, sizeof(t), LV_SYMBOL_LIST "  Contraseñas antiguas · %u", (unsigned)nh);
+        snprintf(t, sizeof(t), TXT(CONTRASENAS_ANTIGUAS_2), (unsigned)nh);
         lv_label_set_text(lv_obj_get_child(s_ct_hist, 0), t);
         lv_obj_clear_flag(lv_obj_get_parent(s_ct_hist), LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -905,7 +909,7 @@ static bool cargar_cuenta_en_editor(uint32_t id, PantallaId padre, const char *w
         poner_en_campo(s_ct_nombre, x.nombre.c());
         poner_en_campo(s_ct_nota, x.nota.c());
         texto_fecha(x.mod, f, sizeof(f));
-        lv_label_set_text(s_ct_cab, x.origen == ORIGEN_GOOGLE ? "Contraseña · Google" : "Contraseña");
+        lv_label_set_text(s_ct_cab, x.origen == ORIGEN_GOOGLE ? TXT(CONTRASENA_GOOGLE) : TXT(CONTRASENA));
     } else {
         borrar_campo(s_ct_web);
         borrar_campo(s_ct_usuario);
@@ -913,7 +917,7 @@ static bool cargar_cuenta_en_editor(uint32_t id, PantallaId padre, const char *w
         borrar_campo(s_ct_nombre);
         borrar_campo(s_ct_nota);
         if (web_nueva && web_nueva[0]) poner_en_campo(s_ct_web, web_nueva);
-        lv_label_set_text(s_ct_cab, "Contraseña nueva");
+        lv_label_set_text(s_ct_cab, TXT(CONTRASENA_NUEVA));
     }
     // «Pasar a Mis contraseñas», solo en las del grupo «Google».
     if (i >= 0 && s_bd.entradas[i].origen == ORIGEN_GOOGLE) lv_obj_clear_flag(lv_obj_get_parent(s_ct_mias), LV_OBJ_FLAG_HIDDEN);
@@ -968,12 +972,12 @@ static void claves_borrar_grupo_si()
     s_op = OP_BORRA_GRUPO;
     s_foco_sitio[0] = 0;
     if (!guardar_bd(P_N, L_CLAVES.estado)) {   // (ya lo ha deshecho)
-        aviso("No hay memoria para guardar: no se ha borrado nada.", C_ROJO);
+        aviso(TXT(NO_HAY_MEMORIA_PARA_GUARDAR_NO_2), C_ROJO);
         rehacer_claves();
         return;
     }
     rehacer_claves();
-    pintar_estado(L_CLAVES.estado, C_TEXTO2, "Borrando…");
+    pintar_estado(L_CLAVES.estado, C_TEXTO2, TXT(BORRANDO));
 }
 
 static void nueva_cuenta_cb(lv_event_t *e)
@@ -986,10 +990,12 @@ static void nueva_cuenta_cb(lv_event_t *e)
     size_t k = bd_contar_entradas(s_bd, ORIGEN_GOOGLE);
     if (trabajando() || s_estado != BD_LISTA || !k) return;
     char t[200];
-    snprintf(t, sizeof(t), "¿Borrar %s %u contraseña%s importada%s del CSV de Google? Las de «Mías» no se tocan. "
-                           "No se podrá deshacer.",
-             k == 1 ? "la" : "las", (unsigned)k, k == 1 ? "" : "s", k == 1 ? "" : "s");
-    dialogo_abrir(D_CLAVES, t, LV_SYMBOL_TRASH "  Borrar todas", claves_borrar_grupo_si, LV_SYMBOL_CLOSE "  Cancelar",
+    if (k == 1)
+        snprintf(t, sizeof(t), "%s",
+                 TXT(BORRAR_LA_CONTRASENA_IMPORTADA));
+    else
+        snprintf(t, sizeof(t), TXT(BORRAR_LAS_CONTRASENAS), (unsigned)k);
+    dialogo_abrir(D_CLAVES, t, TXT(BORRAR_TODAS), claves_borrar_grupo_si, TXT(CANCELAR),
                   nullptr, nullptr, nullptr);
 }
 
@@ -1008,7 +1014,7 @@ static void crear_grupos(lv_obj_t *c, lv_group_t *g)
 {
     lv_obj_t *f = fila_botones(c);
     for (uintptr_t k = 0; k < 2; k++) {
-        s_grupo_btn[k] = boton_grande(f, g, k == ORIGEN_GOOGLE ? "Google" : "Mías", grupo_cb, (void *)k);
+        s_grupo_btn[k] = boton_grande(f, g, k == ORIGEN_GOOGLE ? NO_T("Google") : TXT(MIAS), grupo_cb, (void *)k);
         lv_obj_set_style_bg_color(s_grupo_btn[k], C_AMBAR, LV_STATE_CHECKED);
         lv_obj_set_style_text_color(s_grupo_btn[k], C_FONDO, LV_STATE_CHECKED);
     }
@@ -1086,7 +1092,7 @@ static void crear_lista(Lista &l, PantallaId id, const char *icono, const char *
     l.atras = cabecera(p, icono, titulo, color);
     lv_obj_t *c = cuerpo(p, true);
     if (arriba) arriba(c, p.grp);   // (lo primero, también para el foco)
-    l.buscar = crear_campo(c, p.grp, false, "Buscar…", 40);
+    l.buscar = crear_campo(c, p.grp, false, TXT(BUSCAR), 40);
     lv_obj_add_event_cb(l.buscar, buscar_cb, LV_EVENT_VALUE_CHANGED, &l);
     lv_obj_add_event_cb(l.buscar, buscar_listo_cb, LV_EVENT_READY, &l);
     lv_obj_t *fb = fila_botones(c);
@@ -1147,13 +1153,14 @@ static void al_mostrar_web()
             const Entrada &x = s_bd.entradas[orden[s->primero + j]];
             if (!x.nombre.vacio()) snprintf(sub, sizeof(sub), "%s", x.nombre.c());
             else primera_linea(x.nota.c(), sub, sizeof(sub));
-            lv_obj_t *b = fila(s_web_filas, g, false, C_TURQUESA, x.usuario.vacio() ? "(sin usuario)" : x.usuario.c(),
+            lv_obj_t *b = fila(s_web_filas, g, false, C_TURQUESA, x.usuario.vacio() ? TXT(SIN_USUARIO) : x.usuario.c(),
                                sub, web_fila_cb, x.id);
             if (x.id == s_foco_id) enfocar = b;
         }
-        snprintf(t, nt, "%u usuario%s en %s", (unsigned)s->n, s->n == 1 ? "" : "s", s->sitio);
+        if (s->n == 1) snprintf(t, nt, TXT(N_1_USUARIO_EN), s->sitio);
+        else snprintf(t, nt, TXT(USUARIOS_EN), (unsigned)s->n, s->sitio);
     } else {
-        snprintf(t, nt, "Ya no queda ningún usuario en esta web.");
+        snprintf(t, nt, TXT(YA_NO_QUEDA_NINGUN_USUARIO_EN));
     }
     lv_group_add_obj(g, s_web_atras);
     if (aviso_activo()) pintar_estado(s_web_estado, s_aviso_color, s_aviso);
@@ -1173,7 +1180,7 @@ static void crear_web()
     s_web_atras = cabecera(p, ICO_LLAVE, "", C_TURQUESA, &s_web_titulo);
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_t *fb = fila_botones(c);
-    s_web_nueva = boton_grande(fb, p.grp, LV_SYMBOL_PLUS "  Añadir usuario", web_nueva_cb);
+    s_web_nueva = boton_grande(fb, p.grp, TXT(ANADIR_USUARIO), web_nueva_cb);
     s_web_estado = parrafo(c, T_PEQ, C_TEXTO2, "");
     s_web_filas = lv_obj_create(c);
     lv_obj_remove_style_all(s_web_filas);
@@ -1205,14 +1212,14 @@ static bool nota_guardar(PantallaId despues)
     if (trabajando() || s_estado != BD_LISTA) return false;
     const char *t = texto(s_nt_titulo), *x = texto(s_nt_texto);
     if (en_blanco(t) && en_blanco(x)) {
-        mensaje_editor(s_nt_info, C_AMBAR, "La nota está vacía: escribe algo (o bórrala).");
+        mensaje_editor(s_nt_info, C_AMBAR, TXT(LA_NOTA_ESTA_VACIA_ESCRIBE_ALGO));
         return false;
     }
     Nota n;
     n.color = s_ed_color;
     n.mod = ahora_unix();
     if (!n.titulo.poner(t, BD_MAX_TITULO) || !n.texto.poner(x, BD_MAX_TEXTO)) {
-        mensaje_editor(s_nt_info, C_ROJO, "No hay memoria para guardar.");
+        mensaje_editor(s_nt_info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR));
         return false;
     }
     s_op_siguiente = s_bd.siguiente;
@@ -1226,7 +1233,7 @@ static bool nota_guardar(PantallaId despues)
         s_bd.notas[i] = std::move(n);
     } else {
         if (s_bd.notas.size() >= BD_MAX_NOTAS) {
-            mensaje_editor(s_nt_info, C_ROJO, "No caben más notas.");
+            mensaje_editor(s_nt_info, C_ROJO, TXT(NO_CABEN_MAS_NOTAS));
             return false;
         }
         n.id = s_bd.nuevo_id();
@@ -1265,8 +1272,8 @@ static void nota_borrar_cb(lv_event_t *e)
 {
     (void)e;
     if (trabajando()) return;
-    dialogo_abrir(D_NOTA, s_ed_id ? "¿Borrar esta nota? No se podrá recuperar." : "¿Tirar esta nota nueva?",
-                  LV_SYMBOL_TRASH "  Borrar", nota_borrar_si, LV_SYMBOL_CLOSE "  Cancelar", nullptr, nullptr, nullptr);
+    dialogo_abrir(D_NOTA, s_ed_id ? TXT(BORRAR_ESTA_NOTA_NO_SE_PODRA) : TXT(TIRAR_ESTA_NOTA_NUEVA),
+                  TXT(BORRAR_4), nota_borrar_si, TXT(CANCELAR), nullptr, nullptr, nullptr);
 }
 
 static void nota_color_cb(lv_event_t *e)
@@ -1293,8 +1300,8 @@ static bool nota_puede_salir(PantallaId destino)
     }
     if (!nota_hay_cambios()) return true;
     s_destino = destino;
-    dialogo_abrir(D_NOTA, "¿Guardar o descartar cambios?", LV_SYMBOL_SAVE "  Guardar", nota_dlg_guardar,
-                  LV_SYMBOL_CLOSE "  Descartar", nota_dlg_descartar, LV_SYMBOL_EDIT "  Seguir editando", nullptr);
+    dialogo_abrir(D_NOTA, TXT(GUARDAR_O_DESCARTAR_CAMBIOS), TXT(GUARDAR), nota_dlg_guardar,
+                  TXT(DESCARTAR_2), nota_dlg_descartar, TXT(SEGUIR_EDITANDO), nullptr);
     return false;
 }
 
@@ -1317,13 +1324,13 @@ static void titulo_listo_cb(lv_event_t *e)
 static void crear_nota()
 {
     Pantalla &p = nueva_pantalla(P_NOTA, P_NOTAS);
-    lv_obj_t *atras = cabecera(p, ICO_NOTA, "Nota", C_AMBAR, &s_nt_cab);
+    lv_obj_t *atras = cabecera(p, ICO_NOTA, TXT(NOTA), C_AMBAR, &s_nt_cab);
     lv_obj_t *c = cuerpo(p, true);
-    s_nt_titulo = crear_campo(c, p.grp, false, "Título", BD_MAX_TITULO);
+    s_nt_titulo = crear_campo(c, p.grp, false, TXT(TITULO), BD_MAX_TITULO);
     lv_obj_add_event_cb(s_nt_titulo, titulo_listo_cb, LV_EVENT_READY, nullptr);
     lv_obj_t *fb = fila_botones(c);
-    s_nt_guardar = boton_grande(fb, p.grp, LV_SYMBOL_SAVE "  Guardar", nota_guardar_cb);
-    s_nt_borrar = boton_grande(fb, p.grp, LV_SYMBOL_TRASH "  Borrar", nota_borrar_cb);
+    s_nt_guardar = boton_grande(fb, p.grp, TXT(GUARDAR), nota_guardar_cb);
+    s_nt_borrar = boton_grande(fb, p.grp, TXT(BORRAR_4), nota_borrar_cb);
     s_nt_gira = ruedecita(fb);
     // Color: un botón que va pasando por la paleta.
     lv_obj_t *fc = fila_botones(c);
@@ -1340,7 +1347,7 @@ static void crear_nota()
     lv_obj_clear_flag(s_nt_muestra, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_to_index(s_nt_muestra, 0);
     s_nt_color_txt = l;
-    s_nt_texto = crear_campo(c, p.grp, false, "Escribe aquí…", BD_MAX_TEXTO, 112);
+    s_nt_texto = crear_campo(c, p.grp, false, TXT(ESCRIBE_AQUI), BD_MAX_TEXTO, 112);
     s_nt_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_nota;
@@ -1376,25 +1383,25 @@ static bool cuenta_guardar(PantallaId despues)
     if (trabajando() || s_estado != BD_LISTA) return false;
     const char *w = texto(s_ct_web), *u = texto(s_ct_usuario), *k = texto(s_ct_clave);
     if (en_blanco(w)) {
-        mensaje_editor(s_ct_info, C_AMBAR, "Escribe la web (o un nombre, p. ej. «Banco»).");
+        mensaje_editor(s_ct_info, C_AMBAR, TXT(ESCRIBE_LA_WEB_O_UN_NOMBRE_P_EJ));
         lv_group_focus_obj(s_ct_web);
         return false;
     }
     if (en_blanco(u) && k[0] == 0) {
-        mensaje_editor(s_ct_info, C_AMBAR, "Escribe el usuario o la contraseña.");
+        mensaje_editor(s_ct_info, C_AMBAR, TXT(ESCRIBE_EL_USUARIO_O_LA));
         lv_group_focus_obj(s_ct_usuario);
         return false;
     }
     if (bd_duplicada(s_bd, w, u, s_ed_id)) {
         mensaje_editor(s_ct_info, C_AMBAR,
-                       "Ya hay una contraseña de ese usuario en esa web: búscala en «Mías» o en «Google».");
+                       TXT(YA_HAY_UNA_CONTRASENA_DE_ESE));
         return false;
     }
     Entrada n;
     n.mod = ahora_unix();
     if (!n.web.poner(w, BD_MAX_WEB) || !n.usuario.poner(u, BD_MAX_USUARIO) || !n.clave.poner(k, BD_MAX_CLAVE) ||
         !n.nombre.poner(texto(s_ct_nombre), BD_MAX_NOMBRE) || !n.nota.poner(texto(s_ct_nota), BD_MAX_NOTA_CLAVE)) {
-        mensaje_editor(s_ct_info, C_ROJO, "No hay memoria para guardar.");
+        mensaje_editor(s_ct_info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR));
         return false;
     }
     s_op_siguiente = s_bd.siguiente;
@@ -1404,7 +1411,7 @@ static bool cuenta_guardar(PantallaId despues)
         // La pendiente y el historial no se editan aquí: pasan a la nueva (copiados de verdad: la vieja queda
         // entera para deshacer), y si la contraseña cambió, la antigua va al historial.
         if (!bd_heredar(n, s_bd.entradas[i], n.mod)) {
-            mensaje_editor(s_ct_info, C_ROJO, "No hay memoria para guardar.");
+            mensaje_editor(s_ct_info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR));
             return false;
         }
         n.id = s_ed_id;
@@ -1417,7 +1424,7 @@ static bool cuenta_guardar(PantallaId despues)
         s_bd.entradas[i] = std::move(n);
     } else {
         if (s_bd.entradas.size() >= BD_MAX_ENTRADAS) {
-            mensaje_editor(s_ct_info, C_ROJO, "No caben más contraseñas.");
+            mensaje_editor(s_ct_info, C_ROJO, TXT(NO_CABEN_MAS_CONTRASENAS));
             return false;
         }
         n.id = s_bd.nuevo_id();
@@ -1466,8 +1473,8 @@ static void cuenta_borrar_cb(lv_event_t *e)
 {
     (void)e;
     if (trabajando()) return;
-    dialogo_abrir(D_CUENTA, s_ed_id ? "¿Borrar esta contraseña? No se podrá recuperar." : "¿Tirar esta contraseña nueva?",
-                  LV_SYMBOL_TRASH "  Borrar", cuenta_borrar_si, LV_SYMBOL_CLOSE "  Cancelar", nullptr, nullptr, nullptr);
+    dialogo_abrir(D_CUENTA, s_ed_id ? TXT(BORRAR_ESTA_CONTRASENA_NO_SE) : TXT(TIRAR_ESTA_CONTRASENA_NUEVA),
+                  TXT(BORRAR_4), cuenta_borrar_si, TXT(CANCELAR), nullptr, nullptr, nullptr);
 }
 
 static void cuenta_dlg_guardar() { cuenta_guardar(s_destino); }
@@ -1491,9 +1498,9 @@ static void cuenta_escribir(AccUsb a)
     int i = s_ed_id ? s_bd.indice_entrada(s_ed_id) : -1;
     if (i < 0 || s_estado != BD_LISTA) return;
     const Entrada &x = s_bd.entradas[i];   // (ui_usb_escribir se lo copia al empezar: no hace falta que siga aquí)
-    if (a == AU_USUARIO) ui_usb_escribir(x.usuario.c(), nullptr, "Escribir usuario", cuenta_usb_fin);
-    else if (a == AU_CLAVE) ui_usb_escribir(x.clave.c(), nullptr, "Escribir contraseña", cuenta_usb_fin);
-    else if (a == AU_AMBOS) ui_usb_escribir(x.usuario.c(), x.clave.c(), "Usuario + Tab + contraseña", cuenta_usb_fin);
+    if (a == AU_USUARIO) ui_usb_escribir(x.usuario.c(), nullptr, TXT(ESCRIBIR_USUARIO), cuenta_usb_fin);
+    else if (a == AU_CLAVE) ui_usb_escribir(x.clave.c(), nullptr, TXT(ESCRIBIR_CONTRASENA), cuenta_usb_fin);
+    else if (a == AU_AMBOS) ui_usb_escribir(x.usuario.c(), x.clave.c(), TXT(USUARIO_TAB_CONTRASENA), cuenta_usb_fin);
 }
 
 // En la pregunta, «Guardar»: se guarda y, en cuanto está guardado, se escribe (guardado()).
@@ -1515,8 +1522,8 @@ static void cuenta_usb_cb(lv_event_t *e)
     if (trabajando() || !s_ed_id || s_estado != BD_LISTA || ui_usb_activo()) return;
     if (cuenta_hay_cambios()) {
         s_usb_pend = a;
-        dialogo_abrir(D_CUENTA, "¿Guardar o descartar cambios?", LV_SYMBOL_SAVE "  Guardar", cuenta_usb_dlg_guardar,
-                      LV_SYMBOL_CLOSE "  Descartar", cuenta_usb_dlg_descartar, LV_SYMBOL_EDIT "  Seguir editando", nullptr);
+        dialogo_abrir(D_CUENTA, TXT(GUARDAR_O_DESCARTAR_CAMBIOS), TXT(GUARDAR), cuenta_usb_dlg_guardar,
+                      TXT(DESCARTAR_2), cuenta_usb_dlg_descartar, TXT(SEGUIR_EDITANDO), nullptr);
         return;
     }
     cuenta_escribir(a);
@@ -1547,7 +1554,7 @@ static void sugerir_usar(const char *clave)
 {
     poner_en_campo(s_ct_clave, clave);
     sugerir_cerrar(true);
-    mensaje_editor(s_ct_info, C_VERDE, "Contraseña puesta: pulsa Guardar para guardarla.");
+    mensaje_editor(s_ct_info, C_VERDE, TXT(CONTRASENA_PUESTA_PULSA_GUARDAR));
 }
 
 static void sugerir_cb(lv_event_t *e)
@@ -1559,7 +1566,7 @@ static void sugerir_cb(lv_event_t *e)
     lv_obj_add_flag(s_ct_cuerpo, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(s_ct_sug, LV_OBJ_FLAG_HIDDEN);
     lv_obj_scroll_to_y(s_ct_sug, 0, LV_ANIM_OFF);
-    lv_label_set_text(s_ct_cab, "Sugerir contraseña");
+    lv_label_set_text(s_ct_cab, TXT(SUGERIR_CONTRASENA));
     s_sug_abierto = true;
     ui_util_sugerir_abrir(SUG_EDITOR);   // genera una y pone el foco en «Usar esta»
 }
@@ -1577,8 +1584,8 @@ static bool cuenta_puede_salir(PantallaId destino)
     }
     if (!cuenta_hay_cambios()) return true;
     s_destino = destino;
-    dialogo_abrir(D_CUENTA, "¿Guardar o descartar cambios?", LV_SYMBOL_SAVE "  Guardar", cuenta_dlg_guardar,
-                  LV_SYMBOL_CLOSE "  Descartar", cuenta_dlg_descartar, LV_SYMBOL_EDIT "  Seguir editando", nullptr);
+    dialogo_abrir(D_CUENTA, TXT(GUARDAR_O_DESCARTAR_CAMBIOS), TXT(GUARDAR), cuenta_dlg_guardar,
+                  TXT(DESCARTAR_2), cuenta_dlg_descartar, TXT(SEGUIR_EDITANDO), nullptr);
     return false;
 }
 
@@ -1589,7 +1596,7 @@ static void al_mostrar_cuenta()
     PantallaId de = pantalla_anterior();
     if ((de == P_CAMBIO || de == P_HISTORIAL) && s_ed_id) {
         if (!cargar_cuenta_en_editor(s_ed_id, s_cuenta_padre, nullptr)) {
-            mensaje_editor(s_ct_info, C_AMBAR, "Esta contraseña ya no está.");
+            mensaje_editor(s_ct_info, C_AMBAR, TXT(ESTA_CONTRASENA_YA_NO_ESTA));
             return;
         }
         bool hist = de == P_HISTORIAL && !lv_obj_has_flag(lv_obj_get_parent(s_ct_hist), LV_OBJ_FLAG_HIDDEN);
@@ -1618,38 +1625,38 @@ static void siguiente_cb(lv_event_t *e)
 static void crear_cuenta()
 {
     Pantalla &p = nueva_pantalla(P_CUENTA, P_CLAVES);
-    lv_obj_t *atras = cabecera(p, ICO_LLAVE, "Contraseña", C_TURQUESA, &s_ct_cab);
+    lv_obj_t *atras = cabecera(p, ICO_LLAVE, TXT(CONTRASENA), C_TURQUESA, &s_ct_cab);
     ui_usb_icono_cabecera(s_ct_cab);   // (V3) el icono USB: en color con un ordenador conectado
     lv_obj_t *c = cuerpo(p, true);
-    s_ct_web = crear_campo(c, p.grp, false, "Web o enlace (p. ej. google.com)", BD_MAX_WEB);
-    s_ct_usuario = crear_campo(c, p.grp, false, "Usuario o correo", BD_MAX_USUARIO);
-    s_ct_clave = crear_campo(c, p.grp, true, "Contraseña", BD_MAX_CLAVE);
+    s_ct_web = crear_campo(c, p.grp, false, TXT(WEB_O_ENLACE_P_EJ_GOOGLE_COM), BD_MAX_WEB);
+    s_ct_usuario = crear_campo(c, p.grp, false, TXT(USUARIO_O_CORREO), BD_MAX_USUARIO);
+    s_ct_clave = crear_campo(c, p.grp, true, TXT(CONTRASENA), BD_MAX_CLAVE);
     // Escribir por USB, cambiar la contraseña y las antiguas (V3, 6.3): solo en las guardadas (en las nuevas, oculto).
     s_ct_usb = lv_obj_create(c);
     lv_obj_remove_style_all(s_ct_usb);
     lv_obj_set_size(s_ct_usb, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s_ct_usb, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(s_ct_usb, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *const ESC[3] = {LV_SYMBOL_KEYBOARD "  Escribir usuario", LV_SYMBOL_KEYBOARD "  Escribir contraseña",
-                                       LV_SYMBOL_KEYBOARD "  Usuario + Tab + contraseña"};
+    static const IdTexto ESC[3] = {TX_ESCRIBIR_USUARIO_2, TX_ESCRIBIR_CONTRASENA_2,
+                                   TX_USUARIO_TAB_CONTRASENA_2};
     for (uintptr_t k = 0; k < 3; k++) {
-        s_ct_esc[k] = boton_ancho(s_ct_usb, p.grp, ESC[k], cuenta_usb_cb, (void *)(k + AU_USUARIO));
+        s_ct_esc[k] = boton_ancho(s_ct_usb, p.grp, texto_de(ESC[k]), cuenta_usb_cb, (void *)(k + AU_USUARIO));
         ui_usb_boton(s_ct_esc[k]);   // en gris sin ordenador, en color con él
     }
     s_ct_cambio = boton_ancho(s_ct_usb, p.grp, "", cuenta_ir_cb, (void *)(uintptr_t)P_CAMBIO);
     s_ct_hist = boton_ancho(s_ct_usb, p.grp, "", cuenta_ir_cb, (void *)(uintptr_t)P_HISTORIAL);
     lv_obj_add_flag(s_ct_usb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *fs = fila_botones(c);
-    s_ct_sugerir = boton_grande(fs, p.grp, LV_SYMBOL_REFRESH "  Sugerir contraseña", sugerir_cb);
+    s_ct_sugerir = boton_grande(fs, p.grp, TXT(SUGERIR_CONTRASENA_2), sugerir_cb);
     lv_obj_t *fb = fila_botones(c);
-    s_ct_guardar = boton_grande(fb, p.grp, LV_SYMBOL_SAVE "  Guardar", cuenta_guardar_cb);
-    s_ct_borrar = boton_grande(fb, p.grp, LV_SYMBOL_TRASH "  Borrar", cuenta_borrar_cb);
+    s_ct_guardar = boton_grande(fb, p.grp, TXT(GUARDAR), cuenta_guardar_cb);
+    s_ct_borrar = boton_grande(fb, p.grp, TXT(BORRAR_4), cuenta_borrar_cb);
     s_ct_gira = ruedecita(fb);
     lv_obj_t *fm = fila_botones(c);   // (oculta salvo en las del grupo «Google»)
-    s_ct_mias = boton_grande(fm, p.grp, "Pasar a «Mis contraseñas»", cuenta_mias_cb);
+    s_ct_mias = boton_grande(fm, p.grp, TXT(PASAR_A_MIS_CONTRASENAS), cuenta_mias_cb);
     lv_obj_add_flag(fm, LV_OBJ_FLAG_HIDDEN);
-    s_ct_nombre = crear_campo(c, p.grp, false, "Nombre (opcional)", BD_MAX_NOMBRE);
-    s_ct_nota = crear_campo(c, p.grp, false, "Nota (opcional)", BD_MAX_NOTA_CLAVE, 70);
+    s_ct_nombre = crear_campo(c, p.grp, false, TXT(NOMBRE_OPCIONAL), BD_MAX_NOMBRE);
+    s_ct_nota = crear_campo(c, p.grp, false, TXT(NOTA_OPCIONAL), BD_MAX_NOTA_CLAVE, 70);
     s_ct_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_add_event_cb(s_ct_web, siguiente_cb, LV_EVENT_READY, s_ct_usuario);
     lv_obj_add_event_cb(s_ct_usuario, siguiente_cb, LV_EVENT_READY, s_ct_clave);
@@ -1705,7 +1712,7 @@ static bool copiar_para_deshacer(int i, lv_obj_t *info)
     s_op_ent = Entrada();
     if (bd_copiar_entrada(s_op_ent, s_bd.entradas[i])) return true;
     s_op_ent = Entrada();
-    mensaje_editor(info, C_ROJO, "No hay memoria para guardar: no ha cambiado nada.");
+    mensaje_editor(info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_NO));
     return false;
 }
 
@@ -1722,7 +1729,7 @@ static void pintar_cambio()
     const Entrada *x = entrada_abierta();
     char t[200];
     if (x) texto_quien(*x, t, sizeof(t));
-    lv_label_set_text(s_cb_quien, x ? t : "Esta contraseña ya no está.");
+    lv_label_set_text(s_cb_quien, x ? t : TXT(ESTA_CONTRASENA_YA_NO_ESTA));
     if (x && !x->pendiente.vacio()) {
         poner_en_campo(s_cb_pend, x->pendiente.c());   // (campo de contraseña: oculta; el ojo la enseña)
         lv_obj_clear_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN);
@@ -1739,7 +1746,7 @@ static bool cambio_poner_pendiente(const char *nueva)
     if (i < 0 || trabajando() || !nueva || !nueva[0]) return false;
     Texto t;
     if (!t.poner(nueva, BD_MAX_CLAVE)) {
-        cambio_mensaje(C_ROJO, "No hay memoria para guardar: no ha cambiado nada.");
+        cambio_mensaje(C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_NO));
         return false;
     }
     if (!copiar_para_deshacer(i, s_cb_info)) return false;
@@ -1755,8 +1762,8 @@ static void cambio_generar()
     if (!ok) {
         cripto_borrar(c, sizeof(c));
         cambio_mensaje(C_ROJO, cripto_wifi_encendido()
-                                   ? "El Wi-Fi está encendido unos segundos (tiempo u hora): vuelve a intentarlo enseguida."
-                                   : "No se pudo generar: el generador aleatorio (TRNG) no responde.");
+                                   ? TXT(EL_WI_FI_ESTA_ENCENDIDO_UNOS_2)
+                                   : TXT(NO_SE_PUDO_GENERAR_EL_GENERADOR_2));
         return;
     }
     cambio_poner_pendiente(c);
@@ -1809,9 +1816,8 @@ static void cambio_nueva_cb(lv_event_t *e)
     s_cb_otro_tipo = lv_event_get_target(e) == s_cb_otro;
     if (!x->pendiente.vacio()) {
         dialogo_abrir(D_CAMBIO,
-                      "Ya hay una contraseña nueva pendiente. Si ya la has escrito en la web, no hagas otra: usa "
-                      "«Escribir nueva» o «Confirmar cambio». ¿Hacer otra?",
-                      LV_SYMBOL_REFRESH "  Hacer otra", cambio_si_otra, LV_SYMBOL_CLOSE "  Cancelar", nullptr, nullptr,
+                      TXT(YA_HAY_UNA_CONTRASENA_NUEVA),
+                      TXT(HACER_OTRA), cambio_si_otra, TXT(CANCELAR), nullptr, nullptr,
                       nullptr);
         return;
     }
@@ -1823,10 +1829,8 @@ static void cambio_usb_fin(ResUsb r, const char *t)
     if (!s_cb_info) return;
     if (r == RU_HECHO && s_cb_escrito) {
         cambio_mensaje(C_VERDE, s_cb_escrito == 1
-                                    ? "Escrita dos veces (nueva, Tab y nueva). Pulsa tú Intro en el ordenador: el T-Deck "
-                                      "nunca lo pulsa. Cuando la web diga que ha cambiado, «Confirmar cambio»."
-                                    : "Escrita una vez. Pulsa tú Intro en el ordenador: el T-Deck nunca lo pulsa. Cuando "
-                                      "la web diga que ha cambiado, «Confirmar cambio».");
+                                    ? TXT(ESCRITA_DOS_VECES_NUEVA_TAB_Y)
+                                    : TXT(ESCRITA_UNA_VEZ_PULSA_TU_INTRO));
         return;
     }
     cambio_mensaje(r == RU_HECHO ? C_VERDE : r == RU_CANCELADO ? C_AMBAR : C_ROJO, t);
@@ -1839,10 +1843,10 @@ static void cambio_escribir_cb(lv_event_t *e)
     const Entrada *x = entrada_abierta();
     if (!x || trabajando() || ui_usb_activo()) return;
     s_cb_escrito = (uint8_t)k;
-    if (k == 0) ui_usb_escribir(x->clave.c(), nullptr, "Escribir antigua", cambio_usb_fin);
-    else if (x->pendiente.vacio()) cambio_mensaje(C_AMBAR, "Primero, «Generar nueva».");
-    else if (k == 1) ui_usb_escribir(x->pendiente.c(), x->pendiente.c(), "Escribir nueva (dos veces)", cambio_usb_fin);
-    else ui_usb_escribir(x->pendiente.c(), nullptr, "Escribir nueva (una vez)", cambio_usb_fin);
+    if (k == 0) ui_usb_escribir(x->clave.c(), nullptr, TXT(ESCRIBIR_ANTIGUA), cambio_usb_fin);
+    else if (x->pendiente.vacio()) cambio_mensaje(C_AMBAR, TXT(PRIMERO_GENERAR_NUEVA));
+    else if (k == 1) ui_usb_escribir(x->pendiente.c(), x->pendiente.c(), TXT(ESCRIBIR_NUEVA_DOS_VECES), cambio_usb_fin);
+    else ui_usb_escribir(x->pendiente.c(), nullptr, TXT(ESCRIBIR_NUEVA_UNA_VEZ), cambio_usb_fin);
 }
 
 static void cambio_confirmar_si()
@@ -1852,7 +1856,7 @@ static void cambio_confirmar_si()
     if (!copiar_para_deshacer(i, s_cb_info)) return;
     if (!bd_confirmar_pendiente(s_bd.entradas[i], ahora_unix())) {   // (sin memoria: no ha cambiado nada)
         s_op_ent = Entrada();
-        cambio_mensaje(C_ROJO, "No hay memoria para guardar: no ha cambiado nada.");
+        cambio_mensaje(C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_NO));
         return;
     }
     guardar_cambio(OP_CONFIRMAR, i, s_cb_info);
@@ -1875,9 +1879,8 @@ static void cambio_confirmar_cb(lv_event_t *e)
     const Entrada *x = entrada_abierta();
     if (!x || trabajando() || ui_usb_activo() || x->pendiente.vacio()) return;
     dialogo_abrir(D_CAMBIO,
-                  "¿La web ya ha aceptado la contraseña nueva? Al confirmar, la nueva pasa a ser la contraseña de esta "
-                  "cuenta y la antigua se guarda en «Contraseñas antiguas».",
-                  LV_SYMBOL_OK "  Sí, confirmar", cambio_confirmar_si, LV_SYMBOL_CLOSE "  Cancelar", nullptr, nullptr,
+                  TXT(LA_WEB_YA_HA_ACEPTADO_LA),
+                  TXT(SI_CONFIRMAR), cambio_confirmar_si, TXT(CANCELAR), nullptr, nullptr,
                   nullptr);
 }
 
@@ -1887,9 +1890,8 @@ static void cambio_descartar_cb(lv_event_t *e)
     const Entrada *x = entrada_abierta();
     if (!x || trabajando() || ui_usb_activo() || x->pendiente.vacio()) return;
     dialogo_abrir(D_CAMBIO,
-                  "¿Descartar la contraseña nueva? Si ya la has cambiado en la web, no la descartes: la web solo "
-                  "aceptará la nueva.",
-                  LV_SYMBOL_TRASH "  Descartar la nueva", cambio_descartar_si, LV_SYMBOL_CLOSE "  Cancelar", nullptr,
+                  TXT(DESCARTAR_LA_CONTRASENA_NUEVA_SI),
+                  TXT(DESCARTAR_LA_NUEVA), cambio_descartar_si, TXT(CANCELAR), nullptr,
                   nullptr, nullptr);
 }
 
@@ -1913,8 +1915,7 @@ static void al_mostrar_cambio()
     pintar_cambio();
     const Entrada *x = entrada_abierta();
     if (x && !x->pendiente.vacio())
-        cambio_mensaje(C_AMBAR, "Hay una contraseña nueva pendiente de antes: sigue con «Escribir nueva» y «Confirmar "
-                                "cambio», o descártala.");
+        cambio_mensaje(C_AMBAR, TXT(HAY_UNA_CONTRASENA_NUEVA));
     else cambio_mensaje(C_TEXTO2, "");
     lv_group_focus_obj(s_cb_antigua);
 }
@@ -1931,18 +1932,17 @@ static void crear_cambio()
 {
     Pantalla &p = nueva_pantalla(P_CAMBIO, P_CUENTA);
     lv_obj_t *tit = nullptr;
-    lv_obj_t *atras = cabecera(p, ICO_LLAVE, "Cambiar la contraseña", C_TURQUESA, &tit);
+    lv_obj_t *atras = cabecera(p, ICO_LLAVE, TXT(CAMBIAR_LA_CONTRASENA), C_TURQUESA, &tit);
     ui_usb_icono_cabecera(tit);
     lv_obj_t *c = cuerpo(p, false);
     s_cb_cuerpo = c;
     s_cb_quien = parrafo(c, T_NORMAL, C_TEXTO, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "En el ordenador, abre en la web la página de cambiar la contraseña. Antes de cada paso, pon el cursor en "
-            "su campo.");
-    s_cb_antigua = boton_ancho(c, p.grp, LV_SYMBOL_KEYBOARD "  1. Escribir antigua", cambio_escribir_cb, (void *)0);
+            TXT(EN_EL_ORDENADOR_ABRE_EN_LA_WEB));
+    s_cb_antigua = boton_ancho(c, p.grp, TXT(N_1_ESCRIBIR_ANTIGUA), cambio_escribir_cb, (void *)0);
     ui_usb_boton(s_cb_antigua);
-    s_cb_generar = boton_ancho(c, p.grp, LV_SYMBOL_REFRESH "  2. Generar nueva", cambio_nueva_cb);
-    s_cb_otro = boton_ancho(c, p.grp, "Otro tipo (si la web pide otra cosa)", cambio_nueva_cb);
+    s_cb_generar = boton_ancho(c, p.grp, TXT(N_2_GENERAR_NUEVA), cambio_nueva_cb);
+    s_cb_otro = boton_ancho(c, p.grp, TXT(OTRO_TIPO_SI_LA_WEB_PIDE_OTRA), cambio_nueva_cb);
     // La nueva pendiente y los pasos 3 y 4 (ocultos sin nueva).
     s_cb_caja = lv_obj_create(c);
     lv_obj_remove_style_all(s_cb_caja);
@@ -1951,19 +1951,18 @@ static void crear_cambio()
     lv_obj_set_style_pad_row(s_cb_caja, 6, 0);
     lv_obj_clear_flag(s_cb_caja, LV_OBJ_FLAG_SCROLLABLE);
     parrafo(s_cb_caja, T_PEQ, C_AMBAR,
-            "Nueva, pendiente: hasta «Confirmar cambio», la contraseña de esta cuenta sigue siendo la antigua.");
+            TXT(NUEVA_PENDIENTE_HASTA_CONFIRMAR));
     s_cb_pend = campo_ver(s_cb_caja, p.grp);
     parrafo(s_cb_caja, T_PEQ, C_TEXTO2,
-            "«Escribir nueva» la escribe dos veces (nueva, Tab y nueva), para el campo nuevo y el de confirmar. Si la web "
-            "solo tiene un campo, «Solo una vez».");
-    s_cb_nueva2 = boton_ancho(s_cb_caja, p.grp, LV_SYMBOL_KEYBOARD "  3. Escribir nueva", cambio_escribir_cb, (void *)1);
+            TXT(ESCRIBIR_NUEVA_LA_ESCRIBE_DOS));
+    s_cb_nueva2 = boton_ancho(s_cb_caja, p.grp, TXT(N_3_ESCRIBIR_NUEVA), cambio_escribir_cb, (void *)1);
     ui_usb_boton(s_cb_nueva2);
-    s_cb_nueva1 = boton_ancho(s_cb_caja, p.grp, LV_SYMBOL_KEYBOARD "  Solo una vez", cambio_escribir_cb, (void *)2);
+    s_cb_nueva1 = boton_ancho(s_cb_caja, p.grp, TXT(SOLO_UNA_VEZ), cambio_escribir_cb, (void *)2);
     ui_usb_boton(s_cb_nueva1);
-    parrafo(s_cb_caja, T_PEQ, C_TEXTO2, "Cuando la web diga que la contraseña ha cambiado:");
-    s_cb_confirmar = boton_ancho(s_cb_caja, p.grp, LV_SYMBOL_OK "  4. Confirmar cambio", cambio_confirmar_cb);
+    parrafo(s_cb_caja, T_PEQ, C_TEXTO2, TXT(CUANDO_LA_WEB_DIGA_QUE_LA));
+    s_cb_confirmar = boton_ancho(s_cb_caja, p.grp, TXT(N_4_CONFIRMAR_CAMBIO), cambio_confirmar_cb);
     lv_obj_set_style_bg_color(s_cb_confirmar, lv_color_hex(0x2E7D32), 0);
-    s_cb_descartar = boton_ancho(s_cb_caja, p.grp, LV_SYMBOL_TRASH "  Descartar la nueva", cambio_descartar_cb);
+    s_cb_descartar = boton_ancho(s_cb_caja, p.grp, TXT(DESCARTAR_LA_NUEVA), cambio_descartar_cb);
     lv_obj_add_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN);
     s_cb_gira = ruedecita(c);
     s_cb_info = parrafo(c, T_PEQ, C_TEXTO2, "");
@@ -1987,15 +1986,15 @@ static void pintar_hist()
     const Entrada *x = entrada_abierta();
     char t[200];
     if (x) texto_quien(*x, t, sizeof(t));
-    lv_label_set_text(s_hi_quien, x ? t : "Esta contraseña ya no está.");
+    lv_label_set_text(s_hi_quien, x ? t : TXT(ESTA_CONTRASENA_YA_NO_ESTA));
     size_t n = x ? x->historial.size() : 0;
     for (size_t k = 0; k < BD_MAX_HISTORIAL; k++) {
         lv_obj_t *fila = lv_obj_get_parent(s_hi_campo[k]);
         if (k < n) {
             const ClaveVieja &v = x->historial[k];
             char f[64];
-            texto_fecha(v.fecha, f, sizeof(f), "Usada hasta el ");
-            snprintf(t, sizeof(t), "%u. %s", (unsigned)(k + 1), f[0] ? f : "Sin fecha (la hora no era fiable)");
+            texto_fecha(v.fecha, f, sizeof(f), TXT(USADA_HASTA_EL));
+            snprintf(t, sizeof(t), "%u. %s", (unsigned)(k + 1), f[0] ? f : TXT(SIN_FECHA_LA_HORA_NO_ERA_FIABLE));
             lv_label_set_text(s_hi_fecha[k], t);
             poner_en_campo(s_hi_campo[k], v.clave.c());
             lv_obj_clear_flag(s_hi_fecha[k], LV_OBJ_FLAG_HIDDEN);
@@ -2032,9 +2031,9 @@ static void hist_borrar_cb(lv_event_t *e)
     if (!x || trabajando() || x->historial.empty()) return;
     char t[160];
     size_t n = x->historial.size();
-    if (n == 1) snprintf(t, sizeof(t), "¿Borrar la contraseña antigua de esta cuenta? No se podrá recuperar.");
-    else snprintf(t, sizeof(t), "¿Borrar las %u contraseñas antiguas de esta cuenta? No se podrán recuperar.", (unsigned)n);
-    dialogo_abrir(D_HIST, t, LV_SYMBOL_TRASH "  Borrar", hist_borrar_si, LV_SYMBOL_CLOSE "  Cancelar", nullptr, nullptr,
+    if (n == 1) snprintf(t, sizeof(t), TXT(BORRAR_LA_CONTRASENA_ANTIGUA_DE));
+    else snprintf(t, sizeof(t), TXT(BORRAR_LAS_CONTRASENAS_ANTIGUAS), (unsigned)n);
+    dialogo_abrir(D_HIST, t, TXT(BORRAR_4), hist_borrar_si, TXT(CANCELAR), nullptr, nullptr,
                   nullptr);
 }
 
@@ -2067,18 +2066,18 @@ static void al_ocultar_hist()
 static void crear_historial()
 {
     Pantalla &p = nueva_pantalla(P_HISTORIAL, P_CUENTA);
-    lv_obj_t *atras = cabecera(p, ICO_LLAVE, "Contraseñas antiguas", C_TURQUESA);
+    lv_obj_t *atras = cabecera(p, ICO_LLAVE, TXT(CONTRASENAS_ANTIGUAS), C_TURQUESA);
     s_hi_atras = atras;
     lv_obj_t *c = cuerpo(p, false);
     s_hi_quien = parrafo(c, T_NORMAL, C_TEXTO, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Las 5 últimas contraseñas de esta cuenta, de la más reciente a la más antigua. Toca el ojo para ver una.");
-    s_hi_vacio = parrafo(c, T_NORMAL, C_TEXTO2, "Esta cuenta no tiene contraseñas antiguas.");
+            TXT(LAS_5_ULTIMAS_CONTRASENAS_DE));
+    s_hi_vacio = parrafo(c, T_NORMAL, C_TEXTO2, TXT(ESTA_CUENTA_NO_TIENE_CONTRASENAS));
     for (size_t k = 0; k < BD_MAX_HISTORIAL; k++) {
         s_hi_fecha[k] = parrafo(c, T_PEQ, C_TEXTO2, "");
         s_hi_campo[k] = campo_ver(c, p.grp);
     }
-    s_hi_borrar = boton_ancho(c, p.grp, LV_SYMBOL_TRASH "  Borrar las contraseñas antiguas", hist_borrar_cb);
+    s_hi_borrar = boton_ancho(c, p.grp, TXT(BORRAR_LAS_CONTRASENAS_ANTIGUAS_2), hist_borrar_cb);
     s_hi_gira = ruedecita(c);
     s_hi_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_group_add_obj(p.grp, atras);
@@ -2092,7 +2091,7 @@ static void cambio_hecho(Op op, bool ok, lv_obj_t *info)
 {
     if (op == OP_BORRA_HIST) {
         pintar_hist();
-        if (ok) mensaje_editor(info, C_VERDE, "Contraseñas antiguas borradas.");
+        if (ok) mensaje_editor(info, C_VERDE, TXT(CONTRASENAS_ANTIGUAS_BORRADAS));
         return;
     }
     pintar_cambio();
@@ -2102,16 +2101,15 @@ static void cambio_hecho(Op op, bool ok, lv_obj_t *info)
     }
     switch (op) {
     case OP_PENDIENTE:
-        mensaje_editor(info, C_VERDE, "Nueva contraseña guardada (cifrada) como pendiente. Ahora, «Escribir nueva».");
+        mensaje_editor(info, C_VERDE, TXT(NUEVA_CONTRASENA_GUARDADA));
         lv_group_focus_obj(s_cb_nueva2);
         break;
     case OP_CONFIRMAR:
-        mensaje_editor(info, C_VERDE, "Cambio confirmado: la nueva ya es la contraseña de esta cuenta, y la antigua está "
-                                      "en «Contraseñas antiguas».");
+        mensaje_editor(info, C_VERDE, TXT(CAMBIO_CONFIRMADO_LA_NUEVA_YA_ES));
         lv_group_focus_obj(s_cb_antigua);
         break;
     case OP_DESCARTAR:
-        mensaje_editor(info, C_VERDE, "Nueva descartada: la contraseña sigue siendo la de antes.");
+        mensaje_editor(info, C_VERDE, TXT(NUEVA_DESCARTADA_LA_CONTRASENA));
         lv_group_focus_obj(s_cb_generar);
         break;
     default:
@@ -2129,16 +2127,15 @@ static void cargado()
         s_estado = BD_ROTA;    // no se toca la tarjeta: no se puede guardar encima
         s_bd.vaciar();
         if (!s_prueba)   // fallo grave en uso normal: error_NNN.txt en /boveda_diagnostico/
-            registro_error_grave(!d.leido ? "No se pudo leer la base de datos de notas y contraseñas "
-                                            "(ni su .tmp ni sus copias): aviso rojo, no se guarda nada encima"
-                                          : "La base de datos se descifró, pero su contenido no es válido",
+            registro_error_grave(!d.leido ? TXT(NO_SE_PUDO_LEER_LA_BASE_DE_DATOS)
+                                          : TXT(LA_BASE_DE_DATOS_SE_DESCIFRO),
                                  s_err_trabajo);
     } else {
         s_estado = BD_LISTA;
         if (d.origen == SS_TEMPORAL)
-            aviso("Se terminó de guardar un cambio que quedó a medias (corte de luz).", C_AMBAR);
+            aviso(TXT(SE_TERMINO_DE_GUARDAR_UN_CAMBIO), C_AMBAR);
         else if (d.origen >= SS_COPIA_1)
-            aviso("El archivo estaba dañado: se ha recuperado la copia de seguridad más reciente.", C_AMBAR);
+            aviso(TXT(EL_ARCHIVO_ESTABA_DANADO_SE_HA), C_AMBAR);
     }
     PantallaId a = pantalla_actual();
     if (!s_prueba && a == P_NOTAS) rehacer_notas();
@@ -2159,7 +2156,7 @@ static void guardado()
         if (!s_guardar.ok) {
             if (desh) desh();
             if (!s_guardar.prueba)
-                registro_error_grave("No se pudo guardar la base de datos (Utilidades; no ha cambiado nada)", s_err_trabajo);
+                registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_LA_BASE_DE), s_err_trabajo);
         }
         if (listo) listo(s_guardar.ok);
         return;
@@ -2174,16 +2171,15 @@ static void guardado()
         bool grupo = op_mal == OP_BORRA_GRUPO;
         deshacer();
         if (!s_guardar.prueba)   // fallo grave en uso normal: error_NNN.txt en /boveda_diagnostico/
-            registro_error_grave("No se pudo guardar la base de datos de notas y contraseñas (no ha cambiado nada)",
+            registro_error_grave(TXT(NO_SE_PUDO_GUARDAR_LA_BASE_DE_2),
                                  s_err_trabajo);
         s_despues = P_N;
         if (grupo) {   // «Borrar todas las de Google»: vuelven todas a la lista
-            aviso("No se pudo guardar en la microSD: no se ha borrado nada. Revisa la tarjeta.", C_ROJO);
+            aviso(TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_8), C_ROJO);
             if (pantalla_actual() == P_CLAVES || s_prueba) rehacer_claves();
             return;
         }
-        mensaje_editor(info, C_ROJO, "No se pudo guardar en la microSD: no ha cambiado nada. Revisa la tarjeta y "
-                                     "vuelve a intentarlo.");
+        mensaje_editor(info, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_7));
         if (op_mal >= OP_PENDIENTE) cambio_hecho(op_mal, false, info);   // (la pantalla, otra vez como estaba)
         return;
     }
@@ -2197,12 +2193,12 @@ static void guardado()
     case OP_CAMBIO_NOTA:
         if (op == OP_NUEVA_NOTA) s_ed_id = id_nuevo;
         s_foco_id = s_ed_id;
-        aviso("Nota guardada.", C_VERDE);
+        aviso(TXT(NOTA_GUARDADA), C_VERDE);
         break;
     case OP_BORRA_NOTA:
         s_ed_descartar = true;
         s_foco_id = 0;
-        aviso("Nota borrada.", C_VERDE);
+        aviso(TXT(NOTA_BORRADA), C_VERDE);
         break;
     case OP_NUEVA_ENT:
     case OP_CAMBIO_ENT: {
@@ -2213,15 +2209,16 @@ static void guardado()
         if (i >= 0 && s_ed_tipo == ED_CUENTA) pintar_usb_cuenta(&s_bd.entradas[i]);   // (ya guardada; quizá con otra antigua)
         if (a_mias) {   // «Pasar a Mis contraseñas»: se vuelve a la lista de «Mías», con ella enfocada
             s_grupo = ORIGEN_MIA;
-            aviso("Pasada a «Mis contraseñas».", C_VERDE);
+            aviso(TXT(PASADA_A_MIS_CONTRASENAS), C_VERDE);
         } else {
-            aviso("Contraseña guardada.", C_VERDE);
+            aviso(TXT(CONTRASENA_GUARDADA), C_VERDE);
         }
         break;
     }
     case OP_BORRA_GRUPO: {
         char t[96];
-        snprintf(t, sizeof(t), "Borradas %u contraseña%s del CSV de Google.", (unsigned)quitadas, quitadas == 1 ? "" : "s");
+        if (quitadas == 1) snprintf(t, sizeof(t), "%s", TXT(BORRADA_1_CONTRASENA_DEL_CSV_DE));
+        else snprintf(t, sizeof(t), TXT(BORRADAS_CONTRASENAS_DEL_CSV_DE), (unsigned)quitadas);
         aviso(t, C_VERDE);
         if (pantalla_actual() == P_CLAVES || s_prueba) rehacer_claves();
         s_despues = P_N;
@@ -2230,7 +2227,7 @@ static void guardado()
     case OP_BORRA_ENT:
         s_ed_descartar = true;
         s_foco_id = 0;
-        aviso("Contraseña borrada.", C_VERDE);
+        aviso(TXT(CONTRASENA_BORRADA), C_VERDE);
         break;
     case OP_PENDIENTE:
     case OP_CONFIRMAR:
@@ -2245,7 +2242,7 @@ static void guardado()
     PantallaId d = s_despues;
     s_despues = P_N;
     if (d == P_N) {
-        mensaje_editor(info, C_VERDE, "Guardado.");   // (guardado antes de bloquear, o antes de escribir por USB)
+        mensaje_editor(info, C_VERDE, TXT(GUARDADO));   // (guardado antes de bloquear, o antes de escribir por USB)
         if (usb != AU_NADA && op == OP_CAMBIO_ENT && s_ed_tipo == ED_CUENTA) cuenta_escribir(usb);
         return;
     }
@@ -2256,12 +2253,12 @@ static void guardado()
 // --- Lo que ven ui.cpp y ui_auth.cpp ----------------------------------------------------------------------
 void crear_pantallas_bd()
 {
-    crear_lista(L_NOTAS, P_NOTAS, ICO_NOTA, "Notas", C_AMBAR, LV_SYMBOL_PLUS "  Nueva nota", nueva_nota_cb);
+    crear_lista(L_NOTAS, P_NOTAS, ICO_NOTA, TXT(NOTAS), C_AMBAR, TXT(NUEVA_NOTA), nueva_nota_cb);
     Pantalla &pn = pantalla(P_NOTAS);
     pn.al_mostrar = al_mostrar_notas;
     pn.al_ocultar = al_ocultar_notas;
     pn.puede_salir = notas_puede_salir;
-    crear_lista(L_CLAVES, P_CLAVES, ICO_LLAVE, "Contraseñas", C_TURQUESA, LV_SYMBOL_PLUS "  Nueva contraseña",
+    crear_lista(L_CLAVES, P_CLAVES, ICO_LLAVE, TXT(CONTRASENAS), C_TURQUESA, TXT(NUEVA_CONTRASENA),
                 nueva_cuenta_cb, crear_grupos);
     Pantalla &pc = pantalla(P_CLAVES);
     dialogo_crear(D_CLAVES, pc, P_CLAVES, L_CLAVES.nueva);
@@ -2417,7 +2414,7 @@ static bool esperar(char *d, size_t n)
     while (trabajando()) {
         trabajos_paso();
         if (!trabajando()) break;
-        if (millis() - t0 > 30000) return mal(d, n, "la tarea de fondo no termina (más de 30 s)");
+        if (millis() - t0 > 30000) return mal(d, n, TXT(LA_TAREA_DE_FONDO_NO_TERMINA_MAS));
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     return true;
@@ -2502,7 +2499,7 @@ static bool huella_archivos(const char *ruta, uint8_t out[HASH_TAM], int *existe
 // con s_ruta), así ningún fallo puede llevarlas a tu base de datos de verdad.
 static bool recargar(char *d, size_t n)
 {
-    if (!s_prueba) return mal(d, n, "la prueba se cortó: no se toca nada");
+    if (!s_prueba) return mal(d, n, TXT(LA_PRUEBA_SE_CORTO_NO_SE_TOCA));
     s_bd.vaciar();
     s_estado = BD_CARGANDO;
     memcpy(s_cargar.dek, s_dek_prueba, CLAVE_TAM);
@@ -2601,7 +2598,7 @@ static bool t_preparar(char *d, size_t n)
 {
     if (s_prueba) ui_bd_prueba_limpiar();   // restos de una prueba cortada
     s_huellas = false;
-    if (!auth_sesion_abierta()) return mal(d, n, "la bóveda no está abierta");
+    if (!auth_sesion_abierta()) return mal(d, n, TXT(LA_BOVEDA_NO_ESTA_ABIERTA_2));
     // Si tu base de datos aún se está abriendo o guardando, se espera (10 s como mucho).
     uint32_t t0 = millis();
     while ((trabajando() || cripto_ocupado()) && millis() - t0 < 10000) {
@@ -2609,12 +2606,12 @@ static bool t_preparar(char *d, size_t n)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     if (s_estado == BD_CARGANDO || s_estado == BD_CERRADA || trabajando() || cripto_ocupado())
-        return mal(d, n, "tu bóveda aún se está abriendo o guardando: espera un momento y repite");
+        return mal(d, n, TXT(TU_BOVEDA_AUN_SE_ESTA_ABRIENDO_O));
     // Huellas de tus datos (en la RAM y en la tarjeta): al terminar tienen que ser iguales.
     if (!huella_bd(s_bd, s_huella_ram) || !huella_archivos(RUTA_BD, s_huella_arch, &s_arch_existen))
-        return mal(d, n, "no hay memoria para tomar la huella de tus datos");
+        return mal(d, n, TXT(NO_HAY_MEMORIA_PARA_TOMAR_LA));
     s_huellas = true;
-    if (!trng_llenar(s_dek_prueba, CLAVE_TAM)) return mal(d, n, "el generador aleatorio (TRNG) no responde");
+    if (!trng_llenar(s_dek_prueba, CLAVE_TAM)) return mal(d, n, TXT(EL_GENERADOR_ALEATORIO_TRNG_NO_2));
     std::swap(s_bd, s_bd_apartada);   // tus datos, a un lado (siguen en la RAM)
     s_estado_apartado = s_estado;
     s_grupo_apartado = s_grupo;       // (el grupo que tenías elegido en Contraseñas)
@@ -2629,56 +2626,56 @@ static bool t_preparar(char *d, size_t n)
     s_foco_id = 0;
     s_foco_sitio[0] = 0;
     ss_borrar_arbol(DIR_PRUEBA_F4);
-    if (!ss_crear_carpeta(DIR_PRUEBA_F4)) return mal(d, n, "no se puede escribir en la microSD");
+    if (!ss_crear_carpeta(DIR_PRUEBA_F4)) return mal(d, n, TXT(NO_SE_PUEDE_ESCRIBIR_EN_LA));
     // (v0.7.11) Sin cuántas notas y contraseñas tienes: el registro se puede adjuntar a una incidencia pública.
-    snprintf(d, n, "tus notas y contraseñas, apartadas; la prueba va en %s/", DIR_PRUEBA_F4);
+    snprintf(d, n, TXT(TUS_NOTAS_Y_CONTRASENAS), DIR_PRUEBA_F4);
     return true;
 }
 
 static const char *const NOTAS_PRUEBA[4][2] = {
-    {"Zapato", "Comprar zapatos nuevos para el invierno"},
-    {"árbol", "Regar el árbol del patio"},
-    {"Ñandú", "Un ave que corre muchísimo"},
-    {"nube", "Una nube blanca sobre el mar"},
+    {NO_T("Zapato"), NO_T("Comprar zapatos nuevos para el invierno")},
+    {NO_T("árbol"), NO_T("Regar el árbol del patio")},
+    {NO_T("Ñandú"), NO_T("Un ave que corre muchísimo")},
+    {"nube", NO_T("Una nube blanca sobre el mar")},
 };
 
 static bool t_crear_notas(char *d, size_t n)
 {
     for (int k = 0; k < 4; k++) {
         const char *t = NOTAS_PRUEBA[k][0];
-        if (!cargar_nota_en_editor(0)) return mal(d, n, "el editor no abre una nota nueva");
+        if (!cargar_nota_en_editor(0)) return mal(d, n, TXT(EL_EDITOR_NO_ABRE_UNA_NOTA_NUEVA));
         poner_en_campo(s_nt_titulo, t);
         poner_en_campo(s_nt_texto, NOTAS_PRUEBA[k][1]);
         s_ed_color = (uint8_t)k;
         if (!nota_guardar(P_N)) {
-            mal(d, n, "«%s» no se guardó: %s", t, lv_label_get_text(s_nt_info));
+            mal(d, n, TXT(NO_SE_GUARDO), t, lv_label_get_text(s_nt_info));
             cerrar_editor_prueba();
             return false;
         }
         if (!esperar(d, n)) return false;
         if (nota_por_titulo(t) < 0) {
-            mal(d, n, "«%s» no está tras guardarla: %s", t, lv_label_get_text(s_nt_info));
+            mal(d, n, TXT(NO_ESTA_TRAS_GUARDARLA), t, lv_label_get_text(s_nt_info));
             cerrar_editor_prueba();
             return false;
         }
     }
     cerrar_editor_prueba();
     s_id_nube = s_bd.notas[nota_por_titulo("nube")].id;
-    s_id_zapato = s_bd.notas[nota_por_titulo("Zapato")].id;
-    snprintf(d, n, "Zapato, árbol, Ñandú y nube: guardadas (cifradas) en la carpeta de prueba");
+    s_id_zapato = s_bd.notas[nota_por_titulo(NO_T("Zapato"))].id;
+    snprintf(d, n, TXT(ZAPATO_ARBOL_NANDU_Y_NUBE));
     return true;
 }
 
 static bool t_orden(char *d, size_t n)
 {
-    static const char *const ESPERADO[4] = {"árbol", "nube", "Ñandú", "Zapato"};
+    static const char *const ESPERADO[4] = {NO_T("árbol"), "nube", NO_T("Ñandú"), NO_T("Zapato")};
     char visto[160];
     uint32_t filas = buscar_notas("", visto, sizeof(visto));
     bool ok = filas == 4;
     for (uint32_t k = 0; ok && k < 4; k++)
         ok = !strcmp(texto_fila(lv_obj_get_child(L_NOTAS.filas, (int32_t)k), 0), ESPERADO[k]);
     lv_obj_clean(L_NOTAS.filas);
-    snprintf(d, n, "%s: %s", ok ? "en la lista" : "sale (y debía ser árbol, nube, Ñandú, Zapato)", visto);
+    snprintf(d, n, "%s: %s", ok ? TXT(EN_LA_LISTA) : TXT(SALE_Y_DEBIA_SER_ARBOL_NUBE), visto);
     return ok;
 }
 
@@ -2686,9 +2683,9 @@ static bool t_buscar_nandu(char *d, size_t n)
 {
     char visto[160];
     uint32_t filas = buscar_notas("nandu", visto, sizeof(visto));
-    bool ok = filas == 1 && !strcmp(visto, "Ñandú");
+    bool ok = filas == 1 && !strcmp(visto, NO_T("Ñandú"));
     lv_obj_clean(L_NOTAS.filas);
-    snprintf(d, n, "«nandu» encuentra: %s", filas ? visto : "nada");
+    snprintf(d, n, TXT(NANDU_ENCUENTRA), filas ? visto : TXT(NADA_2));
     return ok;
 }
 
@@ -2700,65 +2697,65 @@ static bool t_buscar_texto(char *d, size_t n)
     char nada[8];
     buscar_notas("", nada, sizeof(nada));   // la búsqueda, otra vez vacía
     lv_obj_clean(L_NOTAS.filas);
-    snprintf(d, n, "«blanca» (dentro del texto de «nube») encuentra: %s", filas ? visto : "nada");
+    snprintf(d, n, TXT(BLANCA_DENTRO_DEL_TEXTO_DE_NUBE), filas ? visto : TXT(NADA_2));
     return ok;
 }
 
 static bool t_descartar(char *d, size_t n)
 {
-    if (!cargar_nota_en_editor(s_id_nube)) return mal(d, n, "no se abre la nota «nube»");
-    poner_en_campo(s_nt_titulo, "nube cambiada");
+    if (!cargar_nota_en_editor(s_id_nube)) return mal(d, n, TXT(NO_SE_ABRE_LA_NOTA_NUBE));
+    poner_en_campo(s_nt_titulo, NO_T("nube cambiada"));
     bool cambios = nota_hay_cambios();
     bool sale = nota_puede_salir(P_NOTAS);   // como pulsar Atrás
     bool pregunta = !sale && D_NOTA.abierto &&
-                    !strcmp(lv_label_get_text(D_NOTA.texto), "¿Guardar o descartar cambios?") &&
-                    strstr(lv_label_get_text(lv_obj_get_child(D_NOTA.btn[1], 0)), "Descartar");
+                    !strcmp(lv_label_get_text(D_NOTA.texto), TXT(GUARDAR_O_DESCARTAR_CAMBIOS)) &&
+                    strstr(lv_label_get_text(lv_obj_get_child(D_NOTA.btn[1], 0)), TXT(DESCARTAR));
     if (D_NOTA.abierto) lv_event_send(D_NOTA.btn[1], LV_EVENT_CLICKED, nullptr);   // «Descartar»
     int i = s_bd.indice_nota(s_id_nube);
     bool igual = i >= 0 && !strcmp(s_bd.notas[i].titulo.c(), "nube") && !D_NOTA.abierto && !nota_hay_cambios() &&
                  !trabajando();
     cerrar_editor_prueba();
-    if (!cambios) return mal(d, n, "no se dio cuenta de que la nota había cambiado");
-    if (!pregunta) return mal(d, n, "Atrás no preguntó «¿Guardar o descartar cambios?» con sus botones");
-    if (!igual) return mal(d, n, "tras «Descartar», la nota cambió o la pregunta siguió abierta");
-    snprintf(d, n, "preguntó «¿Guardar o descartar cambios?» y, al descartar, la nota sigue igual");
+    if (!cambios) return mal(d, n, TXT(NO_SE_DIO_CUENTA_DE_QUE_LA_NOTA));
+    if (!pregunta) return mal(d, n, TXT(ATRAS_NO_PREGUNTO_GUARDAR_O));
+    if (!igual) return mal(d, n, TXT(TRAS_DESCARTAR_LA_NOTA_CAMBIO_O));
+    snprintf(d, n, TXT(PREGUNTO_GUARDAR_O_DESCARTAR));
     return true;
 }
 
 static bool t_guardar_dialogo(char *d, size_t n)
 {
-    static const char NUEVO[] = "Una nube gris de tormenta";
-    if (!cargar_nota_en_editor(s_id_nube)) return mal(d, n, "no se abre la nota «nube»");
+    static const char NUEVO[] = NO_T("Una nube gris de tormenta");
+    if (!cargar_nota_en_editor(s_id_nube)) return mal(d, n, TXT(NO_SE_ABRE_LA_NOTA_NUBE));
     poner_en_campo(s_nt_texto, NUEVO);
     nota_puede_salir(P_NOTAS);   // como pulsar Atrás
     if (!D_NOTA.abierto) {
         cerrar_editor_prueba();
-        return mal(d, n, "Atrás no preguntó «¿Guardar o descartar cambios?»");
+        return mal(d, n, TXT(ATRAS_NO_PREGUNTO_GUARDAR_O_2));
     }
     lv_event_send(D_NOTA.btn[0], LV_EVENT_CLICKED, nullptr);   // «Guardar»
     if (!esperar(d, n)) return false;
     int i = s_bd.indice_nota(s_id_nube);
-    bool ok = i >= 0 && !strcmp(s_bd.notas[i].texto.c(), NUEVO) && !strcmp(s_aviso, "Nota guardada.");
+    bool ok = i >= 0 && !strcmp(s_bd.notas[i].texto.c(), NUEVO) && !strcmp(s_aviso, TXT(NOTA_GUARDADA));
     char info[96];
     snprintf(info, sizeof(info), "%s", lv_label_get_text(s_nt_info));
     cerrar_editor_prueba();
-    if (!ok) return mal(d, n, "tras «Guardar» el texto no cambió (%s)", info);
-    snprintf(d, n, "guardada desde la pregunta: «%s»", NUEVO);
+    if (!ok) return mal(d, n, TXT(TRAS_GUARDAR_EL_TEXTO_NO_CAMBIO), info);
+    snprintf(d, n, TXT(GUARDADA_DESDE_LA_PREGUNTA), NUEVO);
     return true;
 }
 
 static bool t_borrar(char *d, size_t n)
 {
-    if (!cargar_nota_en_editor(s_id_zapato)) return mal(d, n, "no se abre la nota «Zapato»");
+    if (!cargar_nota_en_editor(s_id_zapato)) return mal(d, n, TXT(NO_SE_ABRE_LA_NOTA_ZAPATO));
     lv_event_send(s_nt_borrar, LV_EVENT_CLICKED, nullptr);   // botón «Borrar»
-    bool pregunta = D_NOTA.abierto && strstr(lv_label_get_text(D_NOTA.texto), "¿Borrar esta nota?");
+    bool pregunta = D_NOTA.abierto && strstr(lv_label_get_text(D_NOTA.texto), TXT(BORRAR_ESTA_NOTA));
     if (D_NOTA.abierto) lv_event_send(D_NOTA.btn[0], LV_EVENT_CLICKED, nullptr);   // confirmar
     if (!esperar(d, n)) return false;
-    bool ok = pregunta && nota_por_titulo("Zapato") < 0 && s_bd.notas.size() == 3;
+    bool ok = pregunta && nota_por_titulo(NO_T("Zapato")) < 0 && s_bd.notas.size() == 3;
     cerrar_editor_prueba();
-    if (!pregunta) return mal(d, n, "no pidió confirmación antes de borrar");
-    if (!ok) return mal(d, n, "«Zapato» sigue ahí tras borrarla");
-    snprintf(d, n, "pidió confirmación y «Zapato» ya no está (quedan 3)");
+    if (!pregunta) return mal(d, n, TXT(NO_PIDIO_CONFIRMACION_ANTES_DE));
+    if (!ok) return mal(d, n, TXT(ZAPATO_SIGUE_AHI_TRAS_BORRARLA));
+    snprintf(d, n, TXT(PIDIO_CONFIRMACION_Y_ZAPATO_YA));
     return true;
 }
 
@@ -2773,32 +2770,32 @@ static bool guardar_cuenta_prueba(const char *web, const char *usuario, const ch
 
 static bool t_cuenta_nueva(char *d, size_t n)
 {
-    if (!guardar_cuenta_prueba("google.com", "ana@correo.es", "Clave-Falsa-123", P_CLAVES)) {
-        mal(d, n, "no se guardó: %s", lv_label_get_text(s_ct_info));
+    if (!guardar_cuenta_prueba("google.com", "ana@correo.es", NO_T("Clave-Falsa-123"), P_CLAVES)) {
+        mal(d, n, TXT(NO_SE_GUARDO_2), lv_label_get_text(s_ct_info));
         cerrar_editor_prueba();
         return false;
     }
     if (!esperar(d, n)) return false;
     int i = entrada_por_usuario("ana@correo.es");
     cerrar_editor_prueba();
-    if (i < 0) return mal(d, n, "no está tras guardarla");
+    if (i < 0) return mal(d, n, TXT(NO_ESTA_TRAS_GUARDARLA_2));
     s_id_ana = s_bd.entradas[i].id;
-    snprintf(d, n, "google.com · ana@correo.es: guardada");
+    snprintf(d, n, TXT(GOOGLE_COM_ANA_CORREO_ES));
     return true;
 }
 
 static bool t_ojo(char *d, size_t n)
 {
-    static const char CLAVE[] = "Clave-Falsa-123";
+    static const char CLAVE[] = NO_T("Clave-Falsa-123");
     if (!cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr))
-        return mal(d, n, "no se abre la contraseña de google.com");
+        return mal(d, n, TXT(NO_SE_ABRE_LA_CONTRASENA_DE));
     bool oculta = lv_textarea_get_password_mode(s_ct_clave) && solo_puntos(s_ct_clave, CLAVE) &&
                   !strcmp(lv_textarea_get_text(s_ct_clave), CLAVE);
     lv_obj_t *ojo = lv_obj_get_child(lv_obj_get_parent(s_ct_clave), 1);   // (crear_campo: campo y ojo)
     if (!ojo) {
         cerrar_editor_prueba();
-        if (!oculta) return mal(d, n, "la contraseña NO sale oculta al abrirla");
-        snprintf(d, n, "sale oculta (el ojo está desactivado en Accesibilidad: no se prueba)");
+        if (!oculta) return mal(d, n, TXT(LA_CONTRASENA_NO_SALE_OCULTA_AL));
+        snprintf(d, n, TXT(SALE_OCULTA_EL_OJO_ESTA));
         return true;
     }
     lv_event_send(ojo, LV_EVENT_CLICKED, nullptr);   // el ojo: enseñar
@@ -2807,10 +2804,10 @@ static bool t_ojo(char *d, size_t n)
     lv_event_send(ojo, LV_EVENT_CLICKED, nullptr);   // el ojo: ocultar otra vez
     bool vuelve = lv_textarea_get_password_mode(s_ct_clave) && solo_puntos(s_ct_clave, CLAVE);
     cerrar_editor_prueba();
-    if (!oculta) return mal(d, n, "la contraseña NO sale oculta al abrirla");
-    if (!se_ve) return mal(d, n, "el ojo no la enseña");
-    if (!vuelve) return mal(d, n, "al pulsar otra vez el ojo no se oculta");
-    snprintf(d, n, "sale oculta (solo puntos), el ojo la enseña y la vuelve a ocultar");
+    if (!oculta) return mal(d, n, TXT(LA_CONTRASENA_NO_SALE_OCULTA_AL));
+    if (!se_ve) return mal(d, n, TXT(EL_OJO_NO_LA_ENSENA));
+    if (!vuelve) return mal(d, n, TXT(AL_PULSAR_OTRA_VEZ_EL_OJO_NO_SE));
+    snprintf(d, n, TXT(SALE_OCULTA_SOLO_PUNTOS_EL_OJO));
     return true;
 }
 
@@ -2819,12 +2816,12 @@ static bool t_ojo(char *d, size_t n)
 // campo; al guardar, la contraseña es «Mía» y las opciones quedan guardadas (cifradas) con ella.
 static bool t_sugerir(char *d, size_t n)
 {
-    static const char PERMITIDOS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    static const char PERMITIDOS[] = NO_T("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_");
     OpcionesGen antes = s_bd.gen;
     char c[GEN_SALIDA_MAX];
     c[0] = 0;
     bool ok = true;
-    if (!cargar_cuenta_en_editor(0, P_CLAVES, "sugerir.es")) return mal(d, n, "no se abre el editor");
+    if (!cargar_cuenta_en_editor(0, P_CLAVES, "sugerir.es")) return mal(d, n, TXT(NO_SE_ABRE_EL_EDITOR));
     poner_en_campo(s_ct_usuario, "sugerida@correo.es");
     s_bd.gen = OpcionesGen();
     s_bd.gen.largo = 18;
@@ -2834,28 +2831,28 @@ static bool t_sugerir(char *d, size_t n)
     lv_event_send(s_ct_sugerir, LV_EVENT_CLICKED, nullptr);
     snprintf(c, sizeof(c), "%s", ui_util_sugerir_clave(SUG_EDITOR));
     if (!s_sug_abierto || !lv_obj_has_flag(s_ct_cuerpo, LV_OBJ_FLAG_HIDDEN) || lv_obj_has_flag(s_ct_sug, LV_OBJ_FLAG_HIDDEN))
-        ok = mal(d, n, "«Sugerir contraseña» no abre su panel");
+        ok = mal(d, n, TXT(SUGERIR_CONTRASENA_NO_ABRE_SU));
     else if (strcmp(s_bd.gen.mios, "#%&*") != 0)
-        ok = mal(d, n, "al abrir el panel, «Los míos» (#%%&*) se corta: «%s»", s_bd.gen.mios);
+        ok = mal(d, n, TXT(AL_ABRIR_EL_PANEL_LOS_MIOS_SE), s_bd.gen.mios);
     else if (strlen(c) != 18 || strspn(c, PERMITIDOS) != 18 || !strpbrk(c, "-_"))
-        ok = mal(d, n, "la sugerida no tiene 18 caracteres con - o _ (tiene %u)", (unsigned)strlen(c));
+        ok = mal(d, n, TXT(LA_SUGERIDA_NO_TIENE_18), (unsigned)strlen(c));
     else if (lv_group_get_focused(pantalla(P_CUENTA).grp) != ui_util_sugerir_boton_usar(SUG_EDITOR))
-        ok = mal(d, n, "al abrirse, el foco no está en «Usar esta»");
+        ok = mal(d, n, TXT(AL_ABRIRSE_EL_FOCO_NO_ESTA_EN));
     // Atrás: se cierra sin tocar la contraseña del editor, y lo sugerido sale de la RAM.
     else if (cuenta_puede_salir(P_CLAVES) || s_sug_abierto || texto(s_ct_clave)[0] ||
              lv_obj_has_flag(s_ct_cuerpo, LV_OBJ_FLAG_HIDDEN) || D_CUENTA.abierto)
-        ok = mal(d, n, "Atrás no cierra el panel, o toca la contraseña");
+        ok = mal(d, n, TXT(ATRAS_NO_CIERRA_EL_PANEL_O_TOCA));
     else if (ui_util_sugerir_clave(SUG_EDITOR)[0])
-        ok = mal(d, n, "al cerrarlo, lo sugerido se queda en el panel");
+        ok = mal(d, n, TXT(AL_CERRARLO_LO_SUGERIDO_SE_QUEDA));
     if (ok) {
         lv_event_send(s_ct_sugerir, LV_EVENT_CLICKED, nullptr);
         snprintf(c, sizeof(c), "%s", ui_util_sugerir_clave(SUG_EDITOR));
         lv_event_send(ui_util_sugerir_boton_usar(SUG_EDITOR), LV_EVENT_CLICKED, nullptr);
         if (s_sug_abierto || !c[0] || strcmp(texto(s_ct_clave), c) || !lv_textarea_get_password_mode(s_ct_clave) ||
             !solo_puntos(s_ct_clave, c))
-            ok = mal(d, n, "«Usar esta» no la pone (oculta) en el campo de la contraseña");
+            ok = mal(d, n, TXT(USAR_ESTA_NO_LA_PONE_OCULTA_EN));
         else if (!cuenta_guardar(P_N))
-            ok = mal(d, n, "no se guardó: %s", lv_label_get_text(s_ct_info));
+            ok = mal(d, n, TXT(NO_SE_GUARDO_2), lv_label_get_text(s_ct_info));
     }
     if (!ok) {
         cerrar_editor_prueba();
@@ -2867,9 +2864,9 @@ static bool t_sugerir(char *d, size_t n)
     cerrar_editor_prueba();
     int i = entrada_por_usuario("sugerida@correo.es");
     if (i < 0 || strcmp(s_bd.entradas[i].clave.c(), c) != 0 || s_bd.entradas[i].origen != ORIGEN_MIA)
-        ok = mal(d, n, "tras guardar y leer de la tarjeta, no está (o no es «Mía», o es otra contraseña)");
+        ok = mal(d, n, TXT(TRAS_GUARDAR_Y_LEER_DE_LA));
     else if (s_bd.gen.largo != 18 || s_bd.gen.simbolos != GEN_SIM_GUIONES || strcmp(s_bd.gen.mios, "#%&*") != 0)
-        ok = mal(d, n, "las opciones (18 caracteres, - _, «Los míos» #%%&*) no se guardaron con ella");
+        ok = mal(d, n, TXT(LAS_OPCIONES_18_CARACTERES_LOS));
     cripto_borrar(c, sizeof(c));
     // Se borra (las pruebas siguientes cuentan las contraseñas). Las opciones de antes vuelven
     // antes de borrarla: así se guardan con el borrado y la tarjeta queda igual que la memoria
@@ -2880,14 +2877,14 @@ static bool t_sugerir(char *d, size_t n)
         if (!esperar(d, n)) return false;
     }
     cerrar_editor_prueba();
-    if (ok) snprintf(d, n, "18 caracteres con - o _; «Los míos» intactos; Atrás no toca nada; «Usar esta» la pone oculta; se guarda «Mía»");
+    if (ok) snprintf(d, n, TXT(N_18_CARACTERES_CON_O_LOS_MIOS));
     return ok;
 }
 
 static bool t_dos_usuarios(char *d, size_t n)
 {
-    if (!guardar_cuenta_prueba("https://www.google.com/", "luis@correo.es", "Otra-Clave-456", P_WEB)) {
-        mal(d, n, "el segundo usuario no se guardó: %s", lv_label_get_text(s_ct_info));
+    if (!guardar_cuenta_prueba("https://www.google.com/", "luis@correo.es", NO_T("Otra-Clave-456"), P_WEB)) {
+        mal(d, n, TXT(EL_SEGUNDO_USUARIO_NO_SE_GUARDO), lv_label_get_text(s_ct_info));
         cerrar_editor_prueba();
         return false;
     }
@@ -2897,29 +2894,30 @@ static bool t_dos_usuarios(char *d, size_t n)
     limpiar_listas_prueba();
     rehacer_claves();
     lv_obj_update_layout(L_CLAVES.filas);
-    char linea2[64] = "(no sale google.com)";
+    char linea2[64];
+    snprintf(linea2, sizeof(linea2), "%s", TXT(NO_SALE_GOOGLE_COM));
     uint32_t filas = lv_obj_get_child_cnt(L_CLAVES.filas);
     for (uint32_t k = 0; k < filas; k++) {
         lv_obj_t *f = lv_obj_get_child(L_CLAVES.filas, (int32_t)k);
         if (!strcmp(texto_fila(f, 0), "google.com")) snprintf(linea2, sizeof(linea2), "%s", texto_fila(f, 1));
     }
     limpiar_listas_prueba();
-    bool ok = filas == 1 && !strcmp(linea2, "2 usuarios");
-    snprintf(d, n, "la lista enseña «google.com: %s»%s", linea2, ok ? "" : " (debía ser «2 usuarios»)");
+    bool ok = filas == 1 && !strcmp(linea2, TXT(N_2_USUARIOS));
+    snprintf(d, n, TXT(LA_LISTA_ENSENA_GOOGLE_COM), linea2, ok ? "" : TXT(DEBIA_SER_2_USUARIOS));
     return ok;
 }
 
 static bool t_repetido(char *d, size_t n)
 {
     size_t antes = s_bd.entradas.size();
-    bool lanzado = guardar_cuenta_prueba("google.com", "ANA@correo.es", "otra cualquiera", P_CLAVES);
+    bool lanzado = guardar_cuenta_prueba("google.com", NO_T("ANA@correo.es"), NO_T("otra cualquiera"), P_CLAVES);
     if (lanzado && !esperar(d, n)) return false;
     char info[160];
     snprintf(info, sizeof(info), "%s", lv_label_get_text(s_ct_info));
     cerrar_editor_prueba();
-    if (lanzado || s_bd.entradas.size() != antes) return mal(d, n, "dejó guardar el mismo usuario otra vez");
-    if (!strstr(info, "Ya hay una contraseña de ese usuario")) return mal(d, n, "no avisó: «%s»", info);
-    snprintf(d, n, "«ANA@correo.es» en google.com: avisa «Ya hay una contraseña de ese usuario…»");
+    if (lanzado || s_bd.entradas.size() != antes) return mal(d, n, TXT(DEJO_GUARDAR_EL_MISMO_USUARIO));
+    if (!strstr(info, TXT(YA_HAY_UNA_CONTRASENA_DE_ESE_2))) return mal(d, n, TXT(NO_AVISO), info);
+    snprintf(d, n, TXT(ANA_CORREO_ES_EN_GOOGLE_COM));
     return true;
 }
 
@@ -2950,61 +2948,61 @@ static bool t_grupos(char *d, size_t n)
         Entrada e;
         e.id = s_bd.nuevo_id();
         e.origen = ORIGEN_GOOGLE;
-        if (!e.web.poner(W[k], BD_MAX_WEB) || !e.usuario.poner(U[k], BD_MAX_USUARIO) || !e.clave.poner("G-Falsa-1", BD_MAX_CLAVE))
-            return mal(d, n, "sin memoria");
+        if (!e.web.poner(W[k], BD_MAX_WEB) || !e.usuario.poner(U[k], BD_MAX_USUARIO) || !e.clave.poner(NO_T("G-Falsa-1"), BD_MAX_CLAVE))
+            return mal(d, n, TXT(SIN_MEMORIA));
         s_bd.entradas.push_back(std::move(e));
     }
     // 1. Cada grupo con su lista: «google.com» sale en los dos, cada vez con sus usuarios.
     char visto[200];
     s_grupo = ORIGEN_GOOGLE;
     uint32_t fg = filas_claves(visto, sizeof(visto));
-    bool lista_g = fg == 3 && strstr(visto, "google.com: pepe@correo.es") && strstr(visto, "tienda.es: eva") &&
-                   strstr(visto, "banco.es: yo");
-    bool rojo = strstr(lv_label_get_text(lv_obj_get_child(L_CLAVES.nueva, 0)), "Borrar todas") != nullptr;
+    bool lista_g = fg == 3 && strstr(visto, NO_T("google.com: pepe@correo.es")) && strstr(visto, NO_T("tienda.es: eva")) &&
+                   strstr(visto, NO_T("banco.es: yo"));
+    bool rojo = strstr(lv_label_get_text(lv_obj_get_child(L_CLAVES.nueva, 0)), TXT(BORRAR_TODAS_2)) != nullptr;
     char vg[200];
     snprintf(vg, sizeof(vg), "%s", visto);
     s_grupo = ORIGEN_MIA;
     uint32_t fm = filas_claves(visto, sizeof(visto));
-    bool lista_m = fm == 1 && strstr(visto, "google.com: 2 usuarios");
-    bool nueva = strstr(lv_label_get_text(lv_obj_get_child(L_CLAVES.nueva, 0)), "Nueva contraseña") != nullptr;
+    bool lista_m = fm == 1 && strstr(visto, TXT(GOOGLE_COM_2_USUARIOS));
+    bool nueva = strstr(lv_label_get_text(lv_obj_get_child(L_CLAVES.nueva, 0)), TXT(NUEVA_CONTRASENA_2)) != nullptr;
     limpiar_listas_prueba();
-    if (!lista_g) return mal(d, n, "la lista de «Google» enseña «%s»", vg);
-    if (!lista_m) return mal(d, n, "la lista de «Mías» enseña «%s»", visto);
-    if (!rojo || !nueva) return mal(d, n, "el botón grande no cambia («Nueva contraseña» / «Borrar todas»)");
+    if (!lista_g) return mal(d, n, TXT(LA_LISTA_DE_GOOGLE_ENSENA), vg);
+    if (!lista_m) return mal(d, n, TXT(LA_LISTA_DE_MIAS_ENSENA), visto);
+    if (!rojo || !nueva) return mal(d, n, TXT(EL_BOTON_GRANDE_NO_CAMBIA_NUEVA));
     // 2. Editar una de «Google» en el T-Deck: sigue en «Google». «Pasar a Mis contraseñas»: a «Mías».
     s_grupo = ORIGEN_GOOGLE;
     int i = entrada_por_usuario("eva");
     uint32_t id_eva = i >= 0 ? s_bd.entradas[i].id : 0;
-    if (!cargar_cuenta_en_editor(id_eva, P_CLAVES, nullptr)) return mal(d, n, "no se abre una de «Google»");
+    if (!cargar_cuenta_en_editor(id_eva, P_CLAVES, nullptr)) return mal(d, n, TXT(NO_SE_ABRE_UNA_DE_GOOGLE));
     bool boton = !lv_obj_has_flag(lv_obj_get_parent(s_ct_mias), LV_OBJ_FLAG_HIDDEN);
-    poner_en_campo(s_ct_clave, "G-Falsa-2");
+    poner_en_campo(s_ct_clave, NO_T("G-Falsa-2"));
     if (!cuenta_guardar(P_N) || !esperar(d, n)) {
         cerrar_editor_prueba();
-        return mal(d, n, "no se guarda una de «Google»");
+        return mal(d, n, TXT(NO_SE_GUARDA_UNA_DE_GOOGLE));
     }
     i = entrada_por_usuario("eva");
-    bool sigue = i >= 0 && s_bd.entradas[i].origen == ORIGEN_GOOGLE && !strcmp(s_bd.entradas[i].clave.c(), "G-Falsa-2");
+    bool sigue = i >= 0 && s_bd.entradas[i].origen == ORIGEN_GOOGLE && !strcmp(s_bd.entradas[i].clave.c(), NO_T("G-Falsa-2"));
     lv_event_send(s_ct_mias, LV_EVENT_CLICKED, nullptr);   // el botón, como al tocarlo
     if (!esperar(d, n)) return false;
     i = entrada_por_usuario("eva");
     bool pasada = i >= 0 && s_bd.entradas[i].origen == ORIGEN_MIA && s_grupo == ORIGEN_MIA;
     cerrar_editor_prueba();
-    if (!cargar_cuenta_en_editor(id_eva, P_CLAVES, nullptr)) return mal(d, n, "no se abre tras pasarla");
+    if (!cargar_cuenta_en_editor(id_eva, P_CLAVES, nullptr)) return mal(d, n, TXT(NO_SE_ABRE_TRAS_PASARLA));
     bool sin_boton = lv_obj_has_flag(lv_obj_get_parent(s_ct_mias), LV_OBJ_FLAG_HIDDEN);
     cerrar_editor_prueba();
-    if (!boton || !sin_boton) return mal(d, n, "«Pasar a Mis contraseñas» no sale (solo) en las de «Google»");
-    if (!sigue) return mal(d, n, "al editarla en el T-Deck, una de «Google» cambia de grupo");
-    if (!pasada) return mal(d, n, "«Pasar a Mis contraseñas» no la pasa");
+    if (!boton || !sin_boton) return mal(d, n, TXT(PASAR_A_MIS_CONTRASENAS_NO_SALE));
+    if (!sigue) return mal(d, n, TXT(AL_EDITARLA_EN_EL_T_DECK_UNA_DE));
+    if (!pasada) return mal(d, n, TXT(PASAR_A_MIS_CONTRASENAS_NO_LA));
     // 3. «Borrar todas las de Google», con su pregunta: quedan las mías (también la que se pasó) y se guarda.
     s_grupo = ORIGEN_GOOGLE;
     limpiar_listas_prueba();
     rehacer_claves();
     lv_event_send(L_CLAVES.nueva, LV_EVENT_CLICKED, nullptr);
-    bool pregunta = D_CLAVES.abierto && strstr(lv_label_get_text(D_CLAVES.texto), "¿Borrar las 2 contraseñas") != nullptr;
+    bool pregunta = D_CLAVES.abierto && strstr(lv_label_get_text(D_CLAVES.texto), TXT(BORRAR_LAS_2_CONTRASENAS)) != nullptr;
     if (!pregunta) {
         dialogo_cerrar(D_CLAVES, false);
         limpiar_listas_prueba();
-        return mal(d, n, "no pregunta antes de borrar («%s»)", lv_label_get_text(D_CLAVES.texto));
+        return mal(d, n, TXT(NO_PREGUNTA_ANTES_DE_BORRAR), lv_label_get_text(D_CLAVES.texto));
     }
     lv_event_send(D_CLAVES.btn[0], LV_EVENT_CLICKED, nullptr);   // «Borrar todas»
     if (!esperar(d, n)) return false;
@@ -3014,10 +3012,9 @@ static bool t_grupos(char *d, size_t n)
     bool guardado = s_estado == BD_LISTA && bd_contar_entradas(s_bd, ORIGEN_GOOGLE) == 0 &&
                     bd_contar_entradas(s_bd, ORIGEN_MIA) == mias + 1 && entrada_por_usuario("eva") >= 0;
     s_grupo = ORIGEN_MIA;
-    if (!borradas) return mal(d, n, "«Borrar todas las de Google» toca las mías o deja alguna");
-    if (!guardado) return mal(d, n, "tras volver a abrir la bóveda, el borrado no está guardado");
-    snprintf(d, n, "cada grupo con su lista; editar no cambia de grupo; «Pasar a Mis contraseñas»; «Borrar todas "
-                   "las de Google» pregunta, deja las %u mías y queda guardado", (unsigned)(mias + 1));
+    if (!borradas) return mal(d, n, TXT(BORRAR_TODAS_LAS_DE_GOOGLE_TOCA_2));
+    if (!guardado) return mal(d, n, TXT(TRAS_VOLVER_A_ABRIR_LA_BOVEDA_EL));
+    snprintf(d, n, TXT(CADA_GRUPO_CON_SU_LISTA_EDITAR), (unsigned)(mias + 1));
     return true;
 }
 
@@ -3035,45 +3032,45 @@ static uint16_t escrito_usb(int *pos_tab, uint8_t *tabs, bool *intro)
 
 static bool t_usb_cuenta(char *d, size_t n)
 {
-    static const char U[] = "ana@correo.es", K[] = "Clave-Falsa-123", NOTA[] = "Nota falsa de la prueba USB";
+    static const char U[] = "ana@correo.es", K[] = NO_T("Clave-Falsa-123"), NOTA[] = NO_T("Nota falsa de la prueba USB");
     const unsigned nu = (unsigned)strlen(U), nk = (unsigned)strlen(K);
-    if (!cargar_cuenta_en_editor(0, P_CLAVES, nullptr)) return mal(d, n, "el editor no abre una contraseña nueva");
+    if (!cargar_cuenta_en_editor(0, P_CLAVES, nullptr)) return mal(d, n, TXT(EL_EDITOR_NO_ABRE_UNA_CONTRASENA));
     bool oculto = lv_obj_has_flag(s_ct_usb, LV_OBJ_FLAG_HIDDEN);
     cerrar_editor_prueba();
-    if (!oculto) return mal(d, n, "en una contraseña nueva (aún sin guardar) salen los botones de escribir por USB");
+    if (!oculto) return mal(d, n, TXT(EN_UNA_CONTRASENA_NUEVA_AUN_SIN));
     bool ok = true;
     int pos = -1;
     uint8_t tabs = 0;
     bool intro = false;
     unsigned k = 0;
     // 1. «Usuario + Tab + contraseña»: lo guardado, con un solo Tab en medio y sin Intro.
-    if (!ui_usb_prueba_mentira(true)) ok = mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
-    else if (!cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr)) ok = mal(d, n, "no se abre la contraseña de google.com");
+    if (!ui_usb_prueba_mentira(true)) ok = mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    else if (!cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr)) ok = mal(d, n, TXT(NO_SE_ABRE_LA_CONTRASENA_DE));
     else if (lv_obj_has_flag(s_ct_usb, LV_OBJ_FLAG_HIDDEN))
-        ok = mal(d, n, "en una contraseña guardada no salen los botones de escribir por USB");
+        ok = mal(d, n, TXT(EN_UNA_CONTRASENA_GUARDADA_NO));
     if (ok) {
         lv_event_send(s_ct_esc[2], LV_EVENT_CLICKED, nullptr);
         k = escrito_usb(&pos, &tabs, &intro);
         if (k != nu + 1 + nk || tabs != 1 || pos != (int)nu || intro)
-            ok = mal(d, n, "«Usuario + Tab + contraseña»: %u teclas (debían ser %u), %u Tab (en la tecla %d)%s. %s", k,
-                     nu + 1 + nk, (unsigned)tabs, pos + 1, intro ? ", ¡y pulsó Intro!" : "", lv_label_get_text(s_ct_info));
+            ok = mal(d, n, TXT(USUARIO_TAB_CONTRASENA_TECLAS), k,
+                     nu + 1 + nk, (unsigned)tabs, pos + 1, intro ? TXT(Y_PULSO_INTRO) : "", lv_label_get_text(s_ct_info));
     }
     // 2. Con cambios sin guardar, antes «¿Guardar o descartar cambios?»; «Descartar» vuelve a lo guardado y escribe eso.
-    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
+    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
     if (ok) {
         poner_en_campo(s_ct_usuario, "cambiado@correo.es");
         lv_event_send(s_ct_esc[0], LV_EVENT_CLICKED, nullptr);   // «Escribir usuario»
         bool pregunta = D_CUENTA.abierto && !ui_usb_activo() &&
-                        !strcmp(lv_label_get_text(D_CUENTA.texto), "¿Guardar o descartar cambios?");
+                        !strcmp(lv_label_get_text(D_CUENTA.texto), TXT(GUARDAR_O_DESCARTAR_CAMBIOS));
         if (D_CUENTA.abierto) lv_event_send(D_CUENTA.btn[1], LV_EVENT_CLICKED, nullptr);   // «Descartar»
         bool vuelve = !strcmp(texto(s_ct_usuario), U);
         k = escrito_usb(&pos, &tabs, &intro);
-        if (!pregunta) ok = mal(d, n, "con cambios sin guardar, no pregunta «¿Guardar o descartar cambios?» antes de escribir");
-        else if (!vuelve) ok = mal(d, n, "tras «Descartar», el usuario no vuelve a ser el guardado");
-        else if (k != nu || tabs || intro) ok = mal(d, n, "tras «Descartar», «Escribir usuario» escribe %u teclas (debían ser %u)", k, nu);
+        if (!pregunta) ok = mal(d, n, TXT(CON_CAMBIOS_SIN_GUARDAR_NO));
+        else if (!vuelve) ok = mal(d, n, TXT(TRAS_DESCARTAR_EL_USUARIO_NO));
+        else if (k != nu || tabs || intro) ok = mal(d, n, TXT(TRAS_DESCARTAR_ESCRIBIR_USUARIO), k, nu);
     }
     // 3. «Guardar» en esa pregunta: primero se guarda y, ya guardado, se escribe.
-    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
+    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
     if (ok) {
         poner_en_campo(s_ct_nota, NOTA);
         lv_event_send(s_ct_esc[1], LV_EVENT_CLICKED, nullptr);   // «Escribir contraseña»
@@ -3086,16 +3083,15 @@ static bool t_usb_cuenta(char *d, size_t n)
             int i = s_bd.indice_entrada(s_id_ana);
             bool guardada = i >= 0 && !strcmp(s_bd.entradas[i].nota.c(), NOTA);
             k = escrito_usb(&pos, &tabs, &intro);
-            if (!pregunta) ok = mal(d, n, "con cambios sin guardar, no pregunta antes de escribir");
-            else if (!guardada || !espera) ok = mal(d, n, "«Guardar» (en la pregunta) no guarda antes de escribir");
-            else if (k != nk || tabs || intro) ok = mal(d, n, "tras «Guardar», «Escribir contraseña» escribe %u teclas (debían ser %u)", k, nk);
+            if (!pregunta) ok = mal(d, n, TXT(CON_CAMBIOS_SIN_GUARDAR_NO_2));
+            else if (!guardada || !espera) ok = mal(d, n, TXT(GUARDAR_EN_LA_PREGUNTA_NO_GUARDA));
+            else if (k != nk || tabs || intro) ok = mal(d, n, TXT(TRAS_GUARDAR_ESCRIBIR_CONTRASENA), k, nk);
         }
     }
     cerrar_editor_prueba();
     ui_usb_prueba_mentira(false);
     if (ok)
-        snprintf(d, n, "solo en las guardadas; «Usuario + Tab + contraseña» = %u teclas, un Tab y sin Intro; con cambios sin "
-                       "guardar, primero la pregunta y escribe lo guardado",
+        snprintf(d, n, TXT(SOLO_EN_LAS_GUARDADAS_USUARIO),
                  nu + 1 + nk);
     return ok;
 }
@@ -3103,12 +3099,12 @@ static bool t_usb_cuenta(char *d, size_t n)
 static bool t_cambio(char *d, size_t n)
 {
     int i = s_bd.indice_entrada(s_id_ana);
-    if (i < 0) return mal(d, n, "no está la contraseña de google.com");
+    if (i < 0) return mal(d, n, TXT(NO_ESTA_LA_CONTRASENA_DE_GOOGLE));
     Texto antigua, nueva, otra;   // (se borran de la RAM al acabar)
-    if (!antigua.poner(s_bd.entradas[i].clave.c(), BD_MAX_CLAVE)) return mal(d, n, "sin memoria");
+    if (!antigua.poner(s_bd.entradas[i].clave.c(), BD_MAX_CLAVE)) return mal(d, n, TXT(SIN_MEMORIA));
     const size_t h0 = s_bd.entradas[i].historial.size(), h1 = std::min<size_t>(h0 + 1, BD_MAX_HISTORIAL);
     const OpcionesGen gen_antes = s_bd.gen;
-    bool ok = ui_usb_prueba_mentira(true) || mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
+    bool ok = ui_usb_prueba_mentira(true) || mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
     int pos = -1;
     uint8_t tabs = 0;
     bool intro = false;
@@ -3116,12 +3112,12 @@ static bool t_cambio(char *d, size_t n)
     s_ed_id = s_id_ana;   // como al pulsar «Cambiar la contraseña en la web» en su editor
     al_mostrar_cambio();
     // 1. Sin cambio en marcha, solo los pasos 1 y 2. «Escribir antigua»: la contraseña de ahora.
-    if (ok && !lv_obj_has_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN)) ok = mal(d, n, "sin cambio en marcha ya salen los pasos 3 y 4");
+    if (ok && !lv_obj_has_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN)) ok = mal(d, n, TXT(SIN_CAMBIO_EN_MARCHA_YA_SALEN));
     if (ok) {
         lv_event_send(s_cb_antigua, LV_EVENT_CLICKED, nullptr);
         k = escrito_usb(&pos, &tabs, &intro);
         if (k != strlen(antigua.c()) || tabs || intro)
-            ok = mal(d, n, "«Escribir antigua» escribe %u teclas (debían ser %u)", k, (unsigned)strlen(antigua.c()));
+            ok = mal(d, n, TXT(ESCRIBIR_ANTIGUA_ESCRIBE_TECLAS), k, (unsigned)strlen(antigua.c()));
     }
     // 2. «Generar nueva»: fácil de recordar, guardada (cifrada, en la tarjeta) como pendiente; la antigua sigue.
     if (ok) {
@@ -3129,71 +3125,71 @@ static bool t_cambio(char *d, size_t n)
         if (!esperar(d, n) || !recargar(d, n)) {
             ok = false;
         } else if ((i = s_bd.indice_entrada(s_id_ana)) < 0 || !nueva.poner(s_bd.entradas[i].pendiente.c(), BD_MAX_CLAVE)) {
-            ok = mal(d, n, "tras volver a abrir la bóveda, la contraseña no está");
+            ok = mal(d, n, TXT(TRAS_VOLVER_A_ABRIR_LA_BOVEDA_LA));
         } else {
             const Entrada &x = s_bd.entradas[i];
             pintar_cambio();
             if (!gen_facil_valida(nueva.c()))
-                ok = mal(d, n, "la nueva pendiente no es «Fácil de recordar» (o no se guardó en la tarjeta)");
+                ok = mal(d, n, TXT(LA_NUEVA_PENDIENTE_NO_ES_FACIL));
             else if (strcmp(x.clave.c(), antigua.c()) != 0 || x.historial.size() != h0)
-                ok = mal(d, n, "al generar la nueva, la antigua ha cambiado: debe seguir hasta «Confirmar cambio»");
+                ok = mal(d, n, TXT(AL_GENERAR_LA_NUEVA_LA_ANTIGUA));
             else if (lv_obj_has_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN) || strcmp(texto(s_cb_pend), nueva.c()) != 0 ||
                      !lv_textarea_get_password_mode(s_cb_pend) || !solo_puntos(s_cb_pend, nueva.c()))
-                ok = mal(d, n, "la nueva no sale oculta en su campo, con los pasos 3 y 4");
+                ok = mal(d, n, TXT(LA_NUEVA_NO_SALE_OCULTA_EN_SU));
         }
     }
     // Su campo es de solo lectura.
     if (ok) {
         lv_textarea_add_text(s_cb_pend, "x");
         lv_textarea_del_char(s_cb_pend);
-        if (strcmp(texto(s_cb_pend), nueva.c()) != 0) ok = mal(d, n, "se puede escribir o borrar en el campo de la nueva");
+        if (strcmp(texto(s_cb_pend), nueva.c()) != 0) ok = mal(d, n, TXT(SE_PUEDE_ESCRIBIR_O_BORRAR_EN_EL));
     }
     // Con una nueva pendiente, «Generar nueva» pregunta antes; «Cancelar» no toca nada.
     if (ok) {
         lv_event_send(s_cb_generar, LV_EVENT_CLICKED, nullptr);
-        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), "Ya hay una contraseña nueva pendiente");
+        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), TXT(YA_HAY_UNA_CONTRASENA_NUEVA_2));
         if (D_CAMBIO.abierto) lv_event_send(D_CAMBIO.btn[1], LV_EVENT_CLICKED, nullptr);   // «Cancelar»
         i = s_bd.indice_entrada(s_id_ana);
-        if (!pregunta) ok = mal(d, n, "con una nueva pendiente, «Generar nueva» no pregunta antes");
+        if (!pregunta) ok = mal(d, n, TXT(CON_UNA_NUEVA_PENDIENTE_GENERAR));
         else if (trabajando() || i < 0 || strcmp(s_bd.entradas[i].pendiente.c(), nueva.c()) != 0)
-            ok = mal(d, n, "«Cancelar» ha cambiado la nueva");
+            ok = mal(d, n, TXT(CANCELAR_HA_CAMBIADO_LA_NUEVA));
     }
     // 3. «Escribir nueva»: nueva + Tab + nueva. «Solo una vez»: la nueva.
     const unsigned nn = (unsigned)strlen(nueva.c());
-    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
+    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
     if (ok) {
         lv_event_send(s_cb_nueva2, LV_EVENT_CLICKED, nullptr);
         k = escrito_usb(&pos, &tabs, &intro);
         if (k != 2 * nn + 1 || tabs != 1 || pos != (int)nn || intro)
-            ok = mal(d, n, "«Escribir nueva»: %u teclas (debían ser %u: nueva, Tab y nueva), %u Tab (en la tecla %d)", k,
+            ok = mal(d, n, TXT(ESCRIBIR_NUEVA_TECLAS_DEBIAN_SER), k,
                      2 * nn + 1, (unsigned)tabs, pos + 1);
     }
-    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, "no hay memoria (PSRAM) para el ordenador de mentira");
+    if (ok && !ui_usb_prueba_mentira(true)) ok = mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
     if (ok) {
         lv_event_send(s_cb_nueva1, LV_EVENT_CLICKED, nullptr);
         k = escrito_usb(&pos, &tabs, &intro);
-        if (k != nn || tabs || intro) ok = mal(d, n, "«Solo una vez»: %u teclas (debían ser %u)", k, nn);
+        if (k != nn || tabs || intro) ok = mal(d, n, TXT(SOLO_UNA_VEZ_TECLAS_DEBIAN_SER), k, nn);
     }
     // 4. «Confirmar cambio» (con pregunta): la nueva es la contraseña, y la antigua, la primera de las antiguas.
     if (ok) {
         lv_event_send(s_cb_confirmar, LV_EVENT_CLICKED, nullptr);
-        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), "¿La web ya ha aceptado");
+        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), TXT(LA_WEB_YA_HA_ACEPTADO));
         if (D_CAMBIO.abierto) lv_event_send(D_CAMBIO.btn[0], LV_EVENT_CLICKED, nullptr);   // «Sí, confirmar»
         if (!pregunta) {
-            ok = mal(d, n, "«Confirmar cambio» no pregunta antes");
+            ok = mal(d, n, TXT(CONFIRMAR_CAMBIO_NO_PREGUNTA));
         } else if (!esperar(d, n) || !recargar(d, n)) {
             ok = false;
         } else if ((i = s_bd.indice_entrada(s_id_ana)) < 0) {
-            ok = mal(d, n, "tras confirmar, la contraseña ya no está");
+            ok = mal(d, n, TXT(TRAS_CONFIRMAR_LA_CONTRASENA_YA));
         } else {
             const Entrada &x = s_bd.entradas[i];
             pintar_cambio();
             if (strcmp(x.clave.c(), nueva.c()) != 0 || !x.pendiente.vacio())
-                ok = mal(d, n, "tras confirmar, la contraseña no es la nueva (o la nueva sigue pendiente)");
+                ok = mal(d, n, TXT(TRAS_CONFIRMAR_LA_CONTRASENA_NO));
             else if (x.historial.size() != h1 || strcmp(x.historial[0].clave.c(), antigua.c()) != 0)
-                ok = mal(d, n, "tras confirmar, la antigua no está la primera en «Contraseñas antiguas»");
+                ok = mal(d, n, TXT(TRAS_CONFIRMAR_LA_ANTIGUA_NO));
             else if (!lv_obj_has_flag(s_cb_caja, LV_OBJ_FLAG_HIDDEN) || texto(s_cb_pend)[0])
-                ok = mal(d, n, "tras confirmar, la nueva sigue en la pantalla como pendiente");
+                ok = mal(d, n, TXT(TRAS_CONFIRMAR_LA_NUEVA_SIGUE_EN));
         }
     }
     // «Otro tipo» (el panel del generador, aquí con «Fácil de recordar») → «Usar esta» → «Descartar la nueva»: la
@@ -3203,13 +3199,13 @@ static bool t_cambio(char *d, size_t n)
         lv_obj_t *facil = ui_util_sugerir_boton_modo(SUG_CAMBIO, GEN_MODO_FACIL);
         if (facil) lv_event_send(facil, LV_EVENT_CLICKED, nullptr);
         if (!s_cb_sug_abierto || !facil || !otra.poner(ui_util_sugerir_clave(SUG_CAMBIO), BD_MAX_CLAVE) || !gen_facil_valida(otra.c())) {
-            ok = mal(d, n, "«Otro tipo» no abre el panel del generador (o su «Fácil de recordar» no sale bien)");
+            ok = mal(d, n, TXT(OTRO_TIPO_NO_ABRE_EL_PANEL_DEL));
         } else {
             lv_event_send(ui_util_sugerir_boton_usar(SUG_CAMBIO), LV_EVENT_CLICKED, nullptr);   // «Usar esta»
-            if (s_cb_sug_abierto) ok = mal(d, n, "«Usar esta» no cierra el panel");
+            if (s_cb_sug_abierto) ok = mal(d, n, TXT(USAR_ESTA_NO_CIERRA_EL_PANEL));
             else if (!esperar(d, n)) ok = false;
             else if ((i = s_bd.indice_entrada(s_id_ana)) < 0 || strcmp(s_bd.entradas[i].pendiente.c(), otra.c()) != 0)
-                ok = mal(d, n, "«Usar esta» (en «Otro tipo») no la deja como nueva pendiente");
+                ok = mal(d, n, TXT(USAR_ESTA_EN_OTRO_TIPO_NO_LA));
         }
     }
     // Las opciones del generador, como estaban, antes del último guardado: así la tarjeta queda igual que la memoria
@@ -3217,18 +3213,18 @@ static bool t_cambio(char *d, size_t n)
     s_bd.gen = gen_antes;
     if (ok) {
         lv_event_send(s_cb_descartar, LV_EVENT_CLICKED, nullptr);
-        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), "¿Descartar la contraseña nueva?");
+        bool pregunta = D_CAMBIO.abierto && strstr(lv_label_get_text(D_CAMBIO.texto), TXT(DESCARTAR_LA_CONTRASENA_NUEVA));
         if (D_CAMBIO.abierto) lv_event_send(D_CAMBIO.btn[0], LV_EVENT_CLICKED, nullptr);   // «Descartar la nueva»
         if (!pregunta) {
-            ok = mal(d, n, "«Descartar la nueva» no pregunta antes");
+            ok = mal(d, n, TXT(DESCARTAR_LA_NUEVA_NO_PREGUNTA));
         } else if (!esperar(d, n) || !recargar(d, n)) {
             ok = false;
         } else if ((i = s_bd.indice_entrada(s_id_ana)) < 0) {
-            ok = mal(d, n, "tras descartar, la contraseña ya no está");
+            ok = mal(d, n, TXT(TRAS_DESCARTAR_LA_CONTRASENA_YA));
         } else {
             const Entrada &x = s_bd.entradas[i];
             if (!x.pendiente.vacio() || strcmp(x.clave.c(), nueva.c()) != 0 || x.historial.size() != h1)
-                ok = mal(d, n, "«Descartar la nueva» ha tocado algo más que la nueva");
+                ok = mal(d, n, TXT(DESCARTAR_LA_NUEVA_HA_TOCADO));
         }
     }
     if (trabajando()) {   // (si algo falló a medias: que no quede un guardado sin recoger)
@@ -3239,8 +3235,7 @@ static bool t_cambio(char *d, size_t n)
     cerrar_editor_prueba();
     ui_usb_prueba_mentira(false);
     if (ok)
-        snprintf(d, n, "escribe la antigua; nueva fácil de recordar, pendiente y cifrada; nueva + Tab + nueva; al confirmar, "
-                       "la antigua va al historial; «Otro tipo» y «Descartar»");
+        snprintf(d, n, TXT(ESCRIBE_LA_ANTIGUA_NUEVA_FACIL));
     return ok;
 }
 
@@ -3250,11 +3245,11 @@ static bool t_historial(char *d, size_t n)
     // reciente primero (las de antes ya no caben).
     char k[24];
     for (int v = 1; v <= 6; v++) {
-        snprintf(k, sizeof(k), "Antigua-Falsa-%d", v);
-        if (!cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr)) return mal(d, n, "no se abre la contraseña de google.com");
+        snprintf(k, sizeof(k), NO_T("Antigua-Falsa-%d"), v);
+        if (!cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr)) return mal(d, n, TXT(NO_SE_ABRE_LA_CONTRASENA_DE));
         poner_en_campo(s_ct_clave, k);
         if (!cuenta_guardar(P_N)) {
-            mal(d, n, "no se guardó el cambio %d: %s", v, lv_label_get_text(s_ct_info));
+            mal(d, n, TXT(NO_SE_GUARDO_EL_CAMBIO), v, lv_label_get_text(s_ct_info));
             cerrar_editor_prueba();
             return false;
         }
@@ -3262,15 +3257,15 @@ static bool t_historial(char *d, size_t n)
         cerrar_editor_prueba();
     }
     int i = s_bd.indice_entrada(s_id_ana);
-    if (i < 0) return mal(d, n, "la contraseña de google.com ya no está");
+    if (i < 0) return mal(d, n, TXT(LA_CONTRASENA_DE_GOOGLE_COM_YA));
     const Entrada &x = s_bd.entradas[i];
     bool cinco = x.historial.size() == BD_MAX_HISTORIAL;
     for (size_t j = 0; cinco && j < BD_MAX_HISTORIAL; j++) {
-        snprintf(k, sizeof(k), "Antigua-Falsa-%u", (unsigned)(5 - j));
+        snprintf(k, sizeof(k), NO_T("Antigua-Falsa-%u"), (unsigned)(5 - j));
         cinco = !strcmp(x.historial[j].clave.c(), k);
     }
     if (!cinco)
-        return mal(d, n, "tras 6 cambios no quedan las 5 últimas antiguas, de la más reciente a la más antigua (hay %u)",
+        return mal(d, n, TXT(TRAS_6_CAMBIOS_NO_QUEDAN_LAS_5),
                    (unsigned)x.historial.size());
     // El editor enseña «Contraseñas antiguas · 5».
     bool boton = cargar_cuenta_en_editor(s_id_ana, P_CLAVES, nullptr) &&
@@ -3289,22 +3284,22 @@ static bool t_historial(char *d, size_t n)
         snprintf(num, sizeof(num), "%u. ", (unsigned)(j + 1));
         const char *f = lv_label_get_text(s_hi_fecha[j]);
         fechas = fechas && !strncmp(f, num, strlen(num)) &&
-                 strstr(f, x.historial[j].fecha ? "Usada hasta el " : "Sin fecha") != nullptr;
+                 strstr(f, x.historial[j].fecha ? TXT(USADA_HASTA_EL) : TXT(SIN_FECHA_2)) != nullptr;
     }
     lv_textarea_add_text(s_hi_campo[0], "x");
-    bool solo_leer = !strcmp(texto(s_hi_campo[0]), "Antigua-Falsa-5");
+    bool solo_leer = !strcmp(texto(s_hi_campo[0]), NO_T("Antigua-Falsa-5"));
     lv_obj_t *ojo = ojo_de(s_hi_campo[0]);
     bool ojo_ok = true;
     if (ojo) {
         lv_event_send(ojo, LV_EVENT_CLICKED, nullptr);   // enseñar
         ojo_ok = !lv_textarea_get_password_mode(s_hi_campo[0]) &&
-                 !strcmp(lv_label_get_text(lv_textarea_get_label(s_hi_campo[0])), "Antigua-Falsa-5");
+                 !strcmp(lv_label_get_text(lv_textarea_get_label(s_hi_campo[0])), NO_T("Antigua-Falsa-5"));
         lv_event_send(ojo, LV_EVENT_CLICKED, nullptr);   // ocultar otra vez
         ojo_ok = ojo_ok && lv_textarea_get_password_mode(s_hi_campo[0]);
     }
     // «Borrar las contraseñas antiguas», con pregunta; queda guardado en la tarjeta.
     lv_event_send(s_hi_borrar, LV_EVENT_CLICKED, nullptr);
-    bool pregunta = D_HIST.abierto && strstr(lv_label_get_text(D_HIST.texto), "¿Borrar las 5 contraseñas antiguas") != nullptr;
+    bool pregunta = D_HIST.abierto && strstr(lv_label_get_text(D_HIST.texto), TXT(BORRAR_LAS_5_CONTRASENAS)) != nullptr;
     if (D_HIST.abierto) lv_event_send(D_HIST.btn[0], LV_EVENT_CLICKED, nullptr);   // «Borrar»
     if (!esperar(d, n) || !recargar(d, n)) {
         al_ocultar_hist();
@@ -3312,25 +3307,24 @@ static bool t_historial(char *d, size_t n)
         return false;
     }
     i = s_bd.indice_entrada(s_id_ana);
-    bool borradas = i >= 0 && s_bd.entradas[i].historial.empty() && !strcmp(s_bd.entradas[i].clave.c(), "Antigua-Falsa-6");
+    bool borradas = i >= 0 && s_bd.entradas[i].historial.empty() && !strcmp(s_bd.entradas[i].clave.c(), NO_T("Antigua-Falsa-6"));
     pintar_hist();
     bool vacia = !lv_obj_has_flag(s_hi_vacio, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(lv_obj_get_parent(s_hi_campo[0]), LV_OBJ_FLAG_HIDDEN);
     s_ed_id = s_id_ana;
     al_mostrar_hist();
-    poner_en_campo(s_hi_campo[1], "Antigua-Falsa-2");   // (lo que hubiera) se borra al salir de la pantalla
+    poner_en_campo(s_hi_campo[1], NO_T("Antigua-Falsa-2"));   // (lo que hubiera) se borra al salir de la pantalla
     al_ocultar_hist();
     bool limpio = !texto(s_hi_campo[1])[0];
     cerrar_editor_prueba();
-    if (!boton) return mal(d, n, "el editor no enseña «Contraseñas antiguas · 5»");
-    if (!ocultas) return mal(d, n, "las antiguas no salen ocultas (solo puntos) en sus campos");
-    if (!fechas) return mal(d, n, "las antiguas no llevan su número y su fecha («1. Usada hasta el…» o «Sin fecha»)");
-    if (!solo_leer) return mal(d, n, "se puede escribir en el campo de una antigua");
-    if (!ojo_ok) return mal(d, n, "el ojo no enseña (y vuelve a ocultar) una antigua");
-    if (!pregunta) return mal(d, n, "«Borrar las contraseñas antiguas» no pregunta antes");
-    if (!borradas) return mal(d, n, "tras borrarlas (y volver a abrir la bóveda) siguen ahí, o la contraseña cambió");
-    if (!vacia || !limpio) return mal(d, n, "la pantalla no se queda vacía, o las antiguas siguen en sus campos al salir");
-    snprintf(d, n, "tras 6 cambios, las 5 últimas (la más reciente primero), ocultas, de solo lectura y con su fecha; el "
-                   "ojo las enseña; «Borrar» pregunta y se guarda");
+    if (!boton) return mal(d, n, TXT(EL_EDITOR_NO_ENSENA_CONTRASENAS));
+    if (!ocultas) return mal(d, n, TXT(LAS_ANTIGUAS_NO_SALEN_OCULTAS));
+    if (!fechas) return mal(d, n, TXT(LAS_ANTIGUAS_NO_LLEVAN_SU_NUMERO));
+    if (!solo_leer) return mal(d, n, TXT(SE_PUEDE_ESCRIBIR_EN_EL_CAMPO_DE));
+    if (!ojo_ok) return mal(d, n, TXT(EL_OJO_NO_ENSENA_Y_VUELVE_A));
+    if (!pregunta) return mal(d, n, TXT(BORRAR_LAS_CONTRASENAS_ANTIGUAS_3));
+    if (!borradas) return mal(d, n, TXT(TRAS_BORRARLAS_Y_VOLVER_A_ABRIR));
+    if (!vacia || !limpio) return mal(d, n, TXT(LA_PANTALLA_NO_SE_QUEDA_VACIA_O));
+    snprintf(d, n, TXT(TRAS_6_CAMBIOS_LAS_5_ULTIMAS_LA));
     return true;
 }
 
@@ -3338,12 +3332,12 @@ static bool t_reinicio(char *d, size_t n)
 {
     uint8_t antes[HASH_TAM], despues[HASH_TAM];
     unsigned nn = (unsigned)s_bd.notas.size(), ne = (unsigned)s_bd.entradas.size();
-    if (!huella_bd(s_bd, antes)) return mal(d, n, "sin memoria");
+    if (!huella_bd(s_bd, antes)) return mal(d, n, TXT(SIN_MEMORIA));
     if (!recargar(d, n)) return false;
-    if (s_estado != BD_LISTA) return mal(d, n, "no se pudo volver a abrir");
+    if (s_estado != BD_LISTA) return mal(d, n, TXT(NO_SE_PUDO_VOLVER_A_ABRIR));
     bool ok = huella_bd(s_bd, despues) && cripto_iguales(antes, despues, HASH_TAM);
-    if (!ok) return mal(d, n, "al volver a abrirla, algo ha cambiado");
-    snprintf(d, n, "cerrada y abierta otra vez: %u notas y %u contraseñas, iguales", nn, ne);
+    if (!ok) return mal(d, n, TXT(AL_VOLVER_A_ABRIRLA_ALGO_HA));
+    snprintf(d, n, TXT(CERRADA_Y_ABIERTA_OTRA_VEZ_NOTAS), nn, ne);
     return true;
 }
 
@@ -3354,17 +3348,17 @@ static bool t_corte_final(char *d, size_t n)
     // con quitarla), pero el .tmp aún no se ha renombrado.
     Nota x;
     x.id = s_bd.nuevo_id();
-    x.titulo.poner("Corte de luz", BD_MAX_TITULO);
-    x.texto.poner("Guardada justo antes del corte", BD_MAX_TEXTO);
+    x.titulo.poner(NO_T("Corte de luz"), BD_MAX_TITULO);
+    x.texto.poner(NO_T("Guardada justo antes del corte"), BD_MAX_TEXTO);
     s_bd.notas.push_back(std::move(x));
     bool escrito = escribir_tmp(true);
     s_bd.notas.pop_back();
-    if (!escrito || !ss_borrar(RUTA_PRUEBA_F4)) return mal(d, n, "no se pudo preparar el corte en la tarjeta");
+    if (!escrito || !ss_borrar(RUTA_PRUEBA_F4)) return mal(d, n, TXT(NO_SE_PUDO_PREPARAR_EL_CORTE_EN));
     if (!recargar(d, n)) return false;
-    bool ok = s_estado == BD_LISTA && nota_por_titulo("Corte de luz") >= 0 && s_cargar.origen == SS_TEMPORAL &&
-              strstr(s_aviso, "a medias");
-    if (!ok) return mal(d, n, "al abrir no se terminó el guardado que quedó a medias");
-    snprintf(d, n, "al abrir se terminó el guardado («Corte de luz» está) y avisa del corte");
+    bool ok = s_estado == BD_LISTA && nota_por_titulo(NO_T("Corte de luz")) >= 0 && s_cargar.origen == SS_TEMPORAL &&
+              strstr(s_aviso, TXT(A_MEDIAS));
+    if (!ok) return mal(d, n, TXT(AL_ABRIR_NO_SE_TERMINO_EL));
+    snprintf(d, n, TXT(AL_ABRIR_SE_TERMINO_EL_GUARDADO));
     return true;
 }
 
@@ -3373,41 +3367,41 @@ static bool t_corte_mitad(char *d, size_t n)
     // Ahora la luz se corta A MITAD de escribir el .tmp: tiene que quedar la versión de antes.
     Nota x;
     x.id = s_bd.nuevo_id();
-    x.titulo.poner("Corte a medias", BD_MAX_TITULO);
+    x.titulo.poner(NO_T("Corte a medias"), BD_MAX_TITULO);
     s_bd.notas.push_back(std::move(x));
     bool escrito = escribir_tmp(false);
     s_bd.notas.pop_back();
-    if (!escrito) return mal(d, n, "no se pudo preparar el .tmp a medias");
+    if (!escrito) return mal(d, n, TXT(NO_SE_PUDO_PREPARAR_EL_TMP_A));
     if (!recargar(d, n)) return false;
     char tmp[SS_RUTA_MAX];
     ss_ruta_tmp(RUTA_PRUEBA_F4, tmp, sizeof(tmp));
-    bool ok = s_estado == BD_LISTA && nota_por_titulo("Corte a medias") < 0 && nota_por_titulo("Corte de luz") >= 0 &&
+    bool ok = s_estado == BD_LISTA && nota_por_titulo(NO_T("Corte a medias")) < 0 && nota_por_titulo(NO_T("Corte de luz")) >= 0 &&
               s_cargar.origen == SS_ARCHIVO && !ss_existe(tmp);
-    if (!ok) return mal(d, n, "no quedó la versión anterior entera (o el .tmp roto sigue ahí)");
-    snprintf(d, n, "queda la versión anterior, entera; el .tmp roto se descarta");
+    if (!ok) return mal(d, n, TXT(NO_QUEDO_LA_VERSION_ANTERIOR));
+    snprintf(d, n, TXT(QUEDA_LA_VERSION_ANTERIOR_ENTERA));
     return true;
 }
 
 static bool t_bloqueo(char *d, size_t n)
 {
-    static const char TITULO[] = "Escrita sin guardar", TEXTO[] = "Lo que estaba escribiendo al bloquearse";
-    if (!cargar_nota_en_editor(0)) return mal(d, n, "el editor no abre una nota nueva");
+    static const char TITULO[] = NO_T("Escrita sin guardar"), TEXTO[] = NO_T("Lo que estaba escribiendo al bloquearse");
+    if (!cargar_nota_en_editor(0)) return mal(d, n, TXT(EL_EDITOR_NO_ABRE_UNA_NOTA_NUEVA));
     poner_en_campo(s_nt_titulo, TITULO);
     poner_en_campo(s_nt_texto, TEXTO);
     // Lo mismo que hace el bloqueo automático con lo que se está escribiendo (sin esperar
     // 5 min y sin bloquear de verdad, para poder seguir con las pruebas).
     if (ui_bd_listo_para_bloquear()) {
         cerrar_editor_prueba();
-        return mal(d, n, "se habría bloqueado sin guardar lo escrito");
+        return mal(d, n, TXT(SE_HABRIA_BLOQUEADO_SIN_GUARDAR));
     }
     if (!esperar(d, n)) return false;
     bool listo = ui_bd_listo_para_bloquear();
     cerrar_editor_prueba();
-    if (!listo) return mal(d, n, "después de guardar aún no dejaba bloquear");
+    if (!listo) return mal(d, n, TXT(DESPUES_DE_GUARDAR_AUN_NO_DEJABA));
     if (!recargar(d, n)) return false;   // ¿está de verdad en la tarjeta?
     int i = nota_por_titulo(TITULO);
-    if (i < 0 || strcmp(s_bd.notas[i].texto.c(), TEXTO) != 0) return mal(d, n, "lo escrito no está tras volver a abrir");
-    snprintf(d, n, "lo escrito se guardó antes de bloquear (comprobado tras volver a abrir)");
+    if (i < 0 || strcmp(s_bd.notas[i].texto.c(), TEXTO) != 0) return mal(d, n, TXT(LO_ESCRITO_NO_ESTA_TRAS_VOLVER_A));
+    snprintf(d, n, TXT(LO_ESCRITO_SE_GUARDO_ANTES_DE));
     return true;
 }
 
@@ -3418,17 +3412,17 @@ static bool t_danada(char *d, size_t n)
     int nr = rutas_bd(RUTA_PRUEBA_F4, r), danados = 0;
     for (int k = 0; k < nr; k++)
         if (ss_existe(r[k]) && ss_sobrescribir_aleatorio(r[k])) danados++;
-    if (danados < 2) return mal(d, n, "no había archivo y copias que dañar");
+    if (danados < 2) return mal(d, n, TXT(NO_HABIA_ARCHIVO_Y_COPIAS_QUE));
     uint8_t h_antes[HASH_TAM], h_despues[HASH_TAM];
     int e_antes = 0, e_despues = 0;
-    if (!huella_archivos(RUTA_PRUEBA_F4, h_antes, &e_antes)) return mal(d, n, "sin memoria");
+    if (!huella_archivos(RUTA_PRUEBA_F4, h_antes, &e_antes)) return mal(d, n, TXT(SIN_MEMORIA));
     if (!recargar(d, n)) return false;
     bool rota = s_estado == BD_ROTA;
     s_aviso[0] = 0;   // (si quedaba un aviso verde de antes, taparía el rojo)
     rehacer_notas();
     const char *txt = lv_label_get_text(L_NOTAS.estado);
     lv_color_t col = lv_obj_get_style_text_color(L_NOTAS.estado, LV_PART_MAIN);
-    bool aviso_rojo = strstr(txt, "No se puede leer la base de datos") && col.full == C_ROJO.full;
+    bool aviso_rojo = strstr(txt, TXT(NO_SE_PUEDE_LEER_LA_BASE_DE_2)) && col.full == C_ROJO.full;
     bool nueva_off = lv_obj_has_state(L_NOTAS.nueva, LV_STATE_DISABLED);
     bool no_abre = !cargar_nota_en_editor(0);
     bool no_guarda = !nota_guardar(P_N) && !trabajando();   // aunque se intente, nada
@@ -3442,11 +3436,11 @@ static bool t_danada(char *d, size_t n)
     s_bd.vaciar();
     s_estado = BD_LISTA;
     s_aviso[0] = 0;
-    if (!rota) return mal(d, n, "con el archivo y sus copias dañados, se abrió como si nada");
-    if (!aviso_rojo) return mal(d, n, "no sale el aviso rojo «No se puede leer la base de datos…»");
-    if (!nueva_off || !no_abre || !no_guarda) return mal(d, n, "con la base de datos dañada aún se podía crear o guardar");
-    if (!intactos) return mal(d, n, "¡se escribió encima de los archivos dañados!");
-    snprintf(d, n, "aviso rojo, «Nueva nota» desactivado y los %d archivos dañados, sin tocar", danados);
+    if (!rota) return mal(d, n, TXT(CON_EL_ARCHIVO_Y_SUS_COPIAS));
+    if (!aviso_rojo) return mal(d, n, TXT(NO_SALE_EL_AVISO_ROJO_NO_SE));
+    if (!nueva_off || !no_abre || !no_guarda) return mal(d, n, TXT(CON_LA_BASE_DE_DATOS_DANADA_AUN));
+    if (!intactos) return mal(d, n, TXT(SE_ESCRIBIO_ENCIMA_DE_LOS));
+    snprintf(d, n, TXT(AVISO_ROJO_NUEVA_NOTA), danados);
     return true;
 }
 
@@ -3502,7 +3496,7 @@ static bool ronda_estres(char *d, size_t n)
     rehacer_notas();
     rehacer_claves();
     char visto[160];
-    buscar_notas("ña", visto, sizeof(visto));
+    buscar_notas(NO_T("ña"), visto, sizeof(visto));
     buscar_notas("", visto, sizeof(visto));
     limpiar_listas_prueba();
     lv_obj_t *caja = lv_obj_create(L_NOTAS.filas);
@@ -3510,9 +3504,9 @@ static bool ronda_estres(char *d, size_t n)
     for (int k = 0; k < 24; k++) et[k] = lv_label_create(caja);
     for (int op = 0; op < 600; op++) lv_label_set_text(et[azar() % 24], texto_azar(azar() % 700));
     lv_obj_del(caja);
-    if (!guardar_bd(P_N, s_nt_info)) return mal(d, n, "no se pudo empezar a guardar: %s", lv_label_get_text(s_nt_info));
+    if (!guardar_bd(P_N, s_nt_info)) return mal(d, n, TXT(NO_SE_PUDO_EMPEZAR_A_GUARDAR), lv_label_get_text(s_nt_info));
     if (!esperar(d, n)) return false;
-    if (!s_guardar.ok) return mal(d, n, "no se pudo guardar en la microSD");
+    if (!s_guardar.ok) return mal(d, n, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_9));
     VectorSeguro<Nota>().swap(s_bd.notas);   // todo fuera (cada texto se borra al soltarse)
     VectorSeguro<Entrada>().swap(s_bd.entradas);
     cripto_borrar(s_buf_prueba, sizeof(s_buf_prueba));
@@ -3549,20 +3543,19 @@ static bool t_estres(char *d, size_t n)
     // Desde la v0.4.3 LVGL va entero a la PSRAM: la RAM interna es para el cifrado por DMA.
     LvMemUso lv;
     lv_mem_seguro_uso(&lv);
-    if (!integra) return mal(d, n, "¡la memoria está dañada (marcas de control rotas)!");
+    if (!integra) return mal(d, n, TXT(LA_MEMORIA_ESTA_DANADA_MARCAS_DE));
     if (lv.bloques_interna || lv.pico_interna)
-        return mal(d, n, "LVGL ha usado la RAM interna (%u bloques ahora, máximo %u bytes): debería ir todo a la PSRAM",
+        return mal(d, n, TXT(LVGL_HA_USADO_LA_RAM_INTERNA),
                    (unsigned)lv.bloques_interna, (unsigned)lv.pico_interna);
     if (baja_i > 4096 || baja_p > 16384) {
         // Lo libre tras cada ronda: si baja en todas es una fuga; si solo en una, algo que se reserva una vez.
         bool interna = baja_i > 4096;
         const size_t *v = interna ? ri : rp;
-        return mal(d, n, "la memoria libre va bajando: %ld B de RAM interna y %ld de PSRAM en %d rondas (%s tras cada una: "
-                   "%u %u %u %u)",
-                   baja_i, baja_p, RONDAS - 1, interna ? "interna" : "PSRAM", (unsigned)v[0], (unsigned)v[1],
+        return mal(d, n, TXT(LA_MEMORIA_LIBRE_VA_BAJANDO_B_DE),
+                   baja_i, baja_p, RONDAS - 1, interna ? TXT(INTERNA) : NO_T("PSRAM"), (unsigned)v[0], (unsigned)v[1],
                    (unsigned)v[2], (unsigned)v[3]);
     }
-    snprintf(d, n, "%d rondas de 120 notas y 120 contraseñas. Libre: RAM interna %u → %u, PSRAM %u → %u; íntegra",
+    snprintf(d, n, TXT(RONDAS_DE_120_NOTAS_Y_120),
              RONDAS, (unsigned)ri[0], (unsigned)ri[RONDAS - 1], (unsigned)rp[0], (unsigned)rp[RONDAS - 1]);
     return true;
 }
@@ -3573,7 +3566,7 @@ static bool t_devolver(char *d, size_t n)
     ui_bd_prueba_limpiar();
     s_huellas = false;
     if (!habia_huellas) {
-        snprintf(d, n, "carpeta de prueba borrada (tus datos no se llegaron a apartar)");
+        snprintf(d, n, TXT(CARPETA_DE_PRUEBA_BORRADA_TUS));
         return !ss_existe(DIR_PRUEBA_F4);
     }
     uint8_t h[HASH_TAM];
@@ -3583,10 +3576,10 @@ static bool t_devolver(char *d, size_t n)
                 cripto_iguales(h, s_huella_arch, HASH_TAM);
     cripto_borrar(s_huella_ram, sizeof(s_huella_ram));
     cripto_borrar(s_huella_arch, sizeof(s_huella_arch));
-    if (!ram) return mal(d, n, "¡tus notas y contraseñas en la RAM no son iguales que al empezar!");
-    if (!arch) return mal(d, n, "¡tu base de datos de la tarjeta (o sus copias) ha cambiado!");
-    if (ss_existe(DIR_PRUEBA_F4) || s_prueba) return mal(d, n, "no se pudo borrar la carpeta de prueba");
-    snprintf(d, n, "tus notas y contraseñas, iguales que antes (también tus archivos de la tarjeta)");   // (v0.7.11) sin recuentos
+    if (!ram) return mal(d, n, TXT(TUS_NOTAS_Y_CONTRASENAS_EN_LA));
+    if (!arch) return mal(d, n, TXT(TU_BASE_DE_DATOS_DE_LA_TARJETA_O));
+    if (ss_existe(DIR_PRUEBA_F4) || s_prueba) return mal(d, n, TXT(NO_SE_PUDO_BORRAR_LA_CARPETA_DE));
+    snprintf(d, n, TXT(TUS_NOTAS_Y_CONTRASENAS_IGUALES));   // (v0.7.11) sin recuentos
     return true;
 }
 
@@ -3618,35 +3611,35 @@ void ui_bd_prueba_limpiar()
 template <bool (*prueba)(char *, size_t)> static bool en_prueba(char *d, size_t n)
 {
     if (!s_prueba || s_ruta != RUTA_PRUEBA_F4)
-        return mal(d, n, "la prueba se cortó (¿se bloqueó la bóveda?): no se ha tocado nada");
+        return mal(d, n, TXT(LA_PRUEBA_SE_CORTO_SE_BLOQUEO_LA));
     return prueba(d, n);
 }
 
 const Prueba PRUEBAS_FASE4[] = {
-    {"Apartar tus datos y preparar la prueba", PR_CRITICA, t_preparar},
-    {"Crear 4 notas con el editor", PR_CRITICA, en_prueba<t_crear_notas>},
-    {"Orden: árbol, nube, Ñandú, Zapato", 0, en_prueba<t_orden>},
-    {"Buscar «nandu» (sin ñ ni tilde)", 0, en_prueba<t_buscar_nandu>},
-    {"Buscar una palabra del texto", 0, en_prueba<t_buscar_texto>},
-    {"Editar y «Descartar»", 0, en_prueba<t_descartar>},
-    {"Editar y «Guardar»", 0, en_prueba<t_guardar_dialogo>},
-    {"Borrar una nota (con confirmación)", 0, en_prueba<t_borrar>},
-    {"Contraseña nueva para google.com", 0, en_prueba<t_cuenta_nueva>},
-    {"Sale oculta y el ojo la enseña", 0, en_prueba<t_ojo>},
-    {"Otro usuario: «2 usuarios»", 0, en_prueba<t_dos_usuarios>},
-    {"No deja repetir el mismo usuario", 0, en_prueba<t_repetido>},
-    {"Grupos «Mías» y «Google»: listas, pasar y borrar", 0, en_prueba<t_grupos>},
-    {"«Sugerir contraseña» en el editor", 0, en_prueba<t_sugerir>},
-    {"Escribir por USB desde la contraseña (ordenador de mentira)", 0, en_prueba<t_usb_cuenta>},
-    {"Cambiar la contraseña en la web: pendiente, confirmar y descartar", 0, en_prueba<t_cambio>},
-    {"Contraseñas antiguas: las 5 últimas, con el ojo, y borrarlas", 0, en_prueba<t_historial>},
-    {"Reinicio simulado: todo sigue ahí", 0, en_prueba<t_reinicio>},
-    {"Corte de luz al final de guardar", 0, en_prueba<t_corte_final>},
-    {"Corte de luz a mitad de guardar", 0, en_prueba<t_corte_mitad>},
-    {"Bloqueo automático a mitad de escribir", 0, en_prueba<t_bloqueo>},
-    {"Base de datos dañada: aviso rojo", 0, en_prueba<t_danada>},
-    {"Estrés de memoria (tarda unos segundos)", 0, en_prueba<t_estres>},
-    {"Devolver tus datos y borrar la prueba", PR_SIEMPRE, t_devolver},
+    {TX_APARTAR_TUS_DATOS_Y_PREPARAR_LA, PR_CRITICA, t_preparar},
+    {TX_CREAR_4_NOTAS_CON_EL_EDITOR, PR_CRITICA, en_prueba<t_crear_notas>},
+    {TX_ORDEN_ARBOL_NUBE_NANDU_ZAPATO, 0, en_prueba<t_orden>},
+    {TX_BUSCAR_NANDU_SIN_N_NI_TILDE, 0, en_prueba<t_buscar_nandu>},
+    {TX_BUSCAR_UNA_PALABRA_DEL_TEXTO, 0, en_prueba<t_buscar_texto>},
+    {TX_EDITAR_Y_DESCARTAR, 0, en_prueba<t_descartar>},
+    {TX_EDITAR_Y_GUARDAR, 0, en_prueba<t_guardar_dialogo>},
+    {TX_BORRAR_UNA_NOTA_CON_CONFIRMACION, 0, en_prueba<t_borrar>},
+    {TX_CONTRASENA_NUEVA_PARA_GOOGLE_COM, 0, en_prueba<t_cuenta_nueva>},
+    {TX_SALE_OCULTA_Y_EL_OJO_LA_ENSENA, 0, en_prueba<t_ojo>},
+    {TX_OTRO_USUARIO_2_USUARIOS, 0, en_prueba<t_dos_usuarios>},
+    {TX_NO_DEJA_REPETIR_EL_MISMO_USUARIO, 0, en_prueba<t_repetido>},
+    {TX_GRUPOS_MIAS_Y_GOOGLE_LISTAS, 0, en_prueba<t_grupos>},
+    {TX_SUGERIR_CONTRASENA_EN_EL_EDITOR, 0, en_prueba<t_sugerir>},
+    {TX_ESCRIBIR_POR_USB_DESDE_LA, 0, en_prueba<t_usb_cuenta>},
+    {TX_CAMBIAR_LA_CONTRASENA_EN_LA_WEB, 0, en_prueba<t_cambio>},
+    {TX_CONTRASENAS_ANTIGUAS_LAS_5, 0, en_prueba<t_historial>},
+    {TX_REINICIO_SIMULADO_TODO_SIGUE_AHI, 0, en_prueba<t_reinicio>},
+    {TX_CORTE_DE_LUZ_AL_FINAL_DE_GUARDAR, 0, en_prueba<t_corte_final>},
+    {TX_CORTE_DE_LUZ_A_MITAD_DE_GUARDAR, 0, en_prueba<t_corte_mitad>},
+    {TX_BLOQUEO_AUTOMATICO_A_MITAD_DE, 0, en_prueba<t_bloqueo>},
+    {TX_BASE_DE_DATOS_DANADA_AVISO_ROJO, 0, en_prueba<t_danada>},
+    {TX_ESTRES_DE_MEMORIA_TARDA_UNOS, 0, en_prueba<t_estres>},
+    {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, t_devolver},
 };
 const size_t N_PRUEBAS_FASE4 = sizeof(PRUEBAS_FASE4) / sizeof(PRUEBAS_FASE4[0]);
 
@@ -3663,10 +3656,10 @@ const char *ui_bd_carpeta() { return s_prueba ? DIR_PRUEBA_F4 : CARPETA_SEGURA; 
 const char *ui_bd_por_que_no()
 {
     switch (s_estado) {
-    case BD_CERRADA: return "La bóveda no está abierta.";
-    case BD_CARGANDO: return "Abriendo la bóveda… Un momento.";
-    case BD_ROTA: return "No se puede leer la base de datos: no se guarda nada encima (mira Notas).";
-    default: return trabajando() ? "Guardando… Un momento." : "";
+    case BD_CERRADA: return TXT(LA_BOVEDA_NO_ESTA_ABIERTA_3);
+    case BD_CARGANDO: return TXT(ABRIENDO_LA_BOVEDA_UN_MOMENTO);
+    case BD_ROTA: return TXT(NO_SE_PUEDE_LEER_LA_BASE_DE_3);
+    default: return trabajando() ? TXT(GUARDANDO_UN_MOMENTO) : "";
     }
 }
 

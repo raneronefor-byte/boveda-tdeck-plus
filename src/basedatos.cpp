@@ -6,6 +6,7 @@
 #include "basedatos.h"
 #include "crypto.h"
 #include "memoria.h"
+#include "textos.h"
 #include "utf8.h"
 #include "utilidades.h"   // cal_desde_fecha (fechas de las notas por día)
 
@@ -785,7 +786,7 @@ void bd_titulo_nota(const Nota &x, char *out, size_t n)
         copiar_utf8(s, lim, out, n < 121 ? n : 121);   // ~40 caracteres
         return;
     }
-    snprintf(out, n, "(sin título)");
+    snprintf(out, n, TXT(SIN_TITULO));
 }
 
 void bd_lista_notas(const BaseDatos &bd, const char *buscado, VectorSeguro<uint16_t> &out)

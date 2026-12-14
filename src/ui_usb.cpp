@@ -21,9 +21,11 @@
 #include "crypto.h"
 #include "diag.h"
 #include "entrada.h"
+#include "iconos.h"
 #include "memoria.h"
 #include "soc/soc_memory_types.h"
 #include "teclado_usb.h"
+#include "textos.h"
 #include "ui_interno.h"
 #include "usb_hid_esp.h"
 #include "utf8.h"
@@ -31,7 +33,6 @@
 LV_FONT_DECLARE(font_reloj_56);
 LV_FONT_DECLARE(font_iconos_26);
 
-#define ICO_USB     "\xEF\x8A\x87"            // f287: el enchufe USB (font_iconos_26; LV_SYMBOL_USB es el mismo)
 #define C_BOTON_USB lv_color_hex(0x00838F)    // turquesa oscuro: los botones de escribir, con ordenador
 #define C_APAGADO   lv_color_hex(0x4A5568)    // el icono USB sin ordenador
 static const uint32_t GRACIA_MS = 500;        // al empezar, la actividad no cuenta (soltar la tecla o el dedo)
@@ -64,14 +65,15 @@ static uint32_t s_t_pintar = 0;
 
 static lv_obj_t *s_aj_estado = nullptr, *s_aj_dist, *s_aj_vel, *s_aj_info;
 
-static const char TXT_DUDOSO[] =
-    "Lleva un signo que, con el teclado español, puede salir distinto según el ordenador: ~ ^ ` ´ ¨ (sobre todo en "
-    "Android; ´ y ¨ también en la Raspberry Pi). Si lo escribes, comprueba en el ordenador que ha salido bien.";
+static const char *texto_dudoso()
+{
+    return TXT(LLEVA_UN_SIGNO_QUE_CON_EL);
+}
 
-// Textos fijos de «Escribir un texto de prueba» (nunca datos de la bóveda): TU_TEXTO_PRUEBA_ES/US, en teclado_usb.cpp
+// Textos fijos de «Escribir un texto de prueba» (nunca datos de la bóveda): tu_texto_prueba(), en teclado_usb.cpp
 // (la prueba de la Pi comprueba que salen exactos en Windows, en Linux y en Android).
-#define TXT_PRUEBA_ES TU_TEXTO_PRUEBA_ES
-#define TXT_PRUEBA_US TU_TEXTO_PRUEBA_US
+#define TXT_PRUEBA_ES tu_texto_prueba(DIST_ES)
+#define TXT_PRUEBA_US tu_texto_prueba(DIST_US)
 
 static const SalidaUsb &salida() { return s_sal ? *s_sal : usb_hid_salida(); }
 
@@ -99,7 +101,7 @@ static void pintar_estado_aj(bool con)
 {
     if (!s_aj_estado) return;
     lv_obj_set_style_text_color(s_aj_estado, con ? C_VERDE : C_TEXTO2, 0);
-    lv_label_set_text(s_aj_estado, con ? LV_SYMBOL_USB "  Ordenador conectado" : LV_SYMBOL_USB "  Sin ordenador conectado");
+    lv_label_set_text(s_aj_estado, con ? TXT(ORDENADOR_CONECTADO) : TXT(SIN_ORDENADOR_CONECTADO));
 }
 
 static void pintar_todo(bool con)
@@ -193,13 +195,13 @@ static void pintar_capa(uint32_t ahora)
         snprintf(t, sizeof(t), "%u", (unsigned)(seg ? seg : 1));
         lv_label_set_text(s_cap_num, t);
         lv_obj_clear_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_cap_txt, "Pon el cursor en el campo del ordenador. Cualquier tecla cancela.");
+        lv_label_set_text(s_cap_txt, TXT(PON_EL_CURSOR_EN_EL_CAMPO_DEL));
         return;
     }
     lv_obj_add_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s_cap_txt, s_esc.estado == ESC_BLOQ_QUITAR ? "Quitando el Bloq Mayús del ordenador…"
-                                 : s_esc.estado == ESC_BLOQ_PONER ? "Volviendo a poner el Bloq Mayús del ordenador…"
-                                                                  : "Escribiendo… No toques el T-Deck: cualquier tecla cancela.");
+    lv_label_set_text(s_cap_txt, s_esc.estado == ESC_BLOQ_QUITAR ? TXT(QUITANDO_EL_BLOQ_MAYUS_DEL)
+                                 : s_esc.estado == ESC_BLOQ_PONER ? TXT(VOLVIENDO_A_PONER_EL_BLOQ_MAYUS)
+                                                                  : TXT(ESCRIBIENDO_NO_TOQUES_EL_T_DECK));
 }
 
 static void avisar(ResUsb r, const char *t)
@@ -217,26 +219,26 @@ static void acabar(EstadoEsc st)
     s_esc = EscritorUsb();
     tu_soltar_plan(s_plan);
     capa_cerrar();
-    const char *resto = parte ? " Puede que se haya escrito una parte: bórrala en el ordenador." : " No se ha escrito nada.";
+    const char *resto = parte ? TXT(PUEDE_QUE_SE_HAYA_ESCRITO_UNA) : TXT(NO_SE_HA_ESCRITO_NADA);
     char t[200];
     ResUsb r = RU_FALLO;
     switch (st) {
     case ESC_HECHO:
         r = RU_HECHO;
-        snprintf(t, sizeof(t), "Escrito. El T-Deck nunca pulsa Intro: púlsalo tú en el ordenador si hace falta.");
+        snprintf(t, sizeof(t), TXT(ESCRITO_EL_T_DECK_NUNCA_PULSA));
         break;
     case ESC_CANCELADO:
         r = RU_CANCELADO;
-        snprintf(t, sizeof(t), "Cancelado.%s", resto);
+        snprintf(t, sizeof(t), TXT(CANCELADO_2), resto);
         break;
     case ESC_DESCONECTADO:
-        snprintf(t, sizeof(t), "Se quitó el cable USB (o el ordenador se durmió).%s", resto);
+        snprintf(t, sizeof(t), TXT(SE_QUITO_EL_CABLE_USB_O_EL), resto);
         break;
     case ESC_FALLO_BLOQ:
-        snprintf(t, sizeof(t), "El ordenador no quitó su Bloq Mayús: quítalo tú y vuelve a probar. No se ha escrito nada.");
+        snprintf(t, sizeof(t), TXT(EL_ORDENADOR_NO_QUITO_SU_BLOQ));
         break;
     default:
-        snprintf(t, sizeof(t), "El ordenador dejó de recoger las teclas.%s", resto);
+        snprintf(t, sizeof(t), TXT(EL_ORDENADOR_DEJO_DE_RECOGER_LAS), resto);
         break;
     }
     avisar(r, t);
@@ -252,7 +254,7 @@ static void cancelar_avisando()
 static bool empezar_cuenta()
 {
     uint32_t ahora = millis();
-    if (!tu_empezar(s_esc, s_plan, (VelUsb)ajustes_usb_vel(), ahora)) {   // (si no, lo borra)
+    if (!tu_empezar(s_esc, s_plan, (VelUsb)ajustes_usb_vel(), ajustes_usb_natural(), ahora)) {   // (si no, lo borra)
         acabar(ESC_FALLO_ENVIO);
         return false;
     }
@@ -284,37 +286,34 @@ bool ui_usb_escribir(const char *a, const char *tras_tab, const char *titulo, vo
     s_fin = fin;
     if (!a) a = "";
     bool tab = tras_tab != nullptr;
-    if (bloqueada()) return avisar(RU_NO_EMPEZO, "La bóveda está bloqueada: no se puede escribir nada."), false;
+    if (bloqueada()) return avisar(RU_NO_EMPEZO, TXT(LA_BOVEDA_ESTA_BLOQUEADA_NO_SE)), false;
     if (!ui_usb_conectado())
-        return avisar(RU_NO_EMPEZO, "No hay ningún ordenador conectado. Conecta el cable USB (con la Bóveda ya en marcha) "
-                                    "y espera a que el icono USB de arriba se ponga en color."),
+        return avisar(RU_NO_EMPEZO, TXT(NO_HAY_NINGUN_ORDENADOR)),
                false;
     size_t na = utf8_longitud(a), nb = tab ? utf8_longitud(tras_tab) : 0;
-    if (na == 0 && !tab) return avisar(RU_NO_EMPEZO, "No hay nada que escribir."), false;
-    if (tab && na == 0) return avisar(RU_NO_EMPEZO, "No hay usuario: usa «Escribir contraseña»."), false;
-    if (tab && nb == 0) return avisar(RU_NO_EMPEZO, "No hay contraseña: usa «Escribir usuario»."), false;
+    if (na == 0 && !tab) return avisar(RU_NO_EMPEZO, TXT(NO_HAY_NADA_QUE_ESCRIBIR)), false;
+    if (tab && na == 0) return avisar(RU_NO_EMPEZO, TXT(NO_HAY_USUARIO_USA_ESCRIBIR)), false;
+    if (tab && nb == 0) return avisar(RU_NO_EMPEZO, TXT(NO_HAY_CONTRASENA_USA_ESCRIBIR)), false;
     if (na + nb + (tab ? 1 : 0) > TU_MAX_CAR)
-        return avisar(RU_NO_EMPEZO, "Es demasiado largo para escribirlo (más de 300 letras)."), false;
+        return avisar(RU_NO_EMPEZO, TXT(ES_DEMASIADO_LARGO_PARA)), false;
     DistUsb d = ajustes_usb_dist() == DIST_US ? DIST_US : DIST_ES;
     if (!tu_planear(s_plan, a, tras_tab, tab, d))
-        return avisar(RU_NO_EMPEZO, "No hay memoria para preparar lo que se va a escribir."), false;
+        return avisar(RU_NO_EMPEZO, TXT(NO_HAY_MEMORIA_PARA_PREPARAR_LO)), false;
     if (s_plan.imposibles) {
         tu_soltar_plan(s_plan);
         return avisar(RU_NO_EMPEZO, d == DIST_US
-                                        ? "No se puede escribir: lleva letras que no están en el teclado inglés (EE. UU.), "
-                                          "como la ñ o las tildes. Si el ordenador tiene el teclado en español, elige "
-                                          "«Español» en Configuración → Teclado USB."
-                                        : "No se puede escribir: lleva algún carácter que no está en el teclado español."),
+                                        ? TXT(NO_SE_PUEDE_ESCRIBIR_LLEVA)
+                                        : TXT(NO_SE_PUEDE_ESCRIBIR_LLEVA_ALGUN)),
                false;
     }
     char t[80];
-    snprintf(t, sizeof(t), LV_SYMBOL_USB "  %s", titulo ? titulo : "Escribir");
+    snprintf(t, sizeof(t), LV_SYMBOL_USB "  %s", titulo ? titulo : TXT(ESCRIBIR));
     lv_label_set_text(s_cap_titulo, t);
     capa_abrir();
     if (s_plan.dudosos) {   // primero, el aviso (y se elige)
         s_modo = CAPA_PREGUNTA;
         lv_obj_add_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_cap_txt, TXT_DUDOSO);
+        lv_label_set_text(s_cap_txt, texto_dudoso());
         capa_botones(true);
         return true;
     }
@@ -405,8 +404,8 @@ static void crear_capa()
     lv_obj_set_style_pad_all(f, 4, 0);   // sitio para el marco de foco
     lv_obj_set_style_pad_column(f, 10, 0);
     lv_obj_clear_flag(f, LV_OBJ_FLAG_SCROLLABLE);
-    s_cap_si = boton_texto(f, nullptr, LV_SYMBOL_OK "  Escribir igual", si_cb);
-    s_cap_no = boton_texto(f, nullptr, LV_SYMBOL_CLOSE "  Cancelar", no_cb);
+    s_cap_si = boton_texto(f, nullptr, TXT(ESCRIBIR_IGUAL), si_cb);
+    s_cap_no = boton_texto(f, nullptr, TXT(CANCELAR), no_cb);
     lv_obj_t *bs[2] = {s_cap_si, s_cap_no};
     for (lv_obj_t *b : bs) {
         lv_obj_set_height(b, alto_fila() + 4);   // grandes, para los pulgares
@@ -423,37 +422,60 @@ static void aj_mensaje(lv_color_t color, const char *t)
     if (t[0]) lv_obj_scroll_to_view_recursive(s_aj_info, LV_ANIM_ON);
 }
 
+// El botón del ritmo natural va justo detrás del de la velocidad (cada uno, dentro de su marco). Se busca así, sin
+// guardarlo en otra variable fija: la RAM interna no crece.
+static lv_obj_t *aj_boton_ritmo()
+{
+    if (!s_aj_vel) return nullptr;
+    lv_obj_t *fv = lv_obj_get_parent(s_aj_vel);
+    lv_obj_t *fr = lv_obj_get_child(lv_obj_get_parent(fv), (int32_t)lv_obj_get_index(fv) + 1);
+    return fr ? lv_obj_get_child(fr, 0) : nullptr;
+}
+
 static void aj_pintar()
 {
     char t[64];
-    snprintf(t, sizeof(t), "Distribución: %s", ajustes_usb_dist() == DIST_US ? "inglés (EE. UU.)" : "español (España)");
+    snprintf(t, sizeof(t), TXT(DISTRIBUCION), ajustes_usb_dist() == DIST_US ? TXT(INGLES_EE_UU) : TXT(ESPANOL_ESPANA));
     lv_label_set_text(lv_obj_get_child(s_aj_dist, 0), t);
-    snprintf(t, sizeof(t), "Velocidad: %s", ajustes_usb_vel() == VEL_LENTA ? "lenta" : "normal");
+    snprintf(t, sizeof(t), TXT(VELOCIDAD), ajustes_usb_vel() == VEL_LENTA ? TXT(LENTA) : TXT(NORMAL));
     lv_label_set_text(lv_obj_get_child(s_aj_vel, 0), t);
+    lv_obj_t *br = aj_boton_ritmo();
+    if (!br) return;
+    snprintf(t, sizeof(t), TXT(RITMO_NATURAL), ajustes_usb_natural() ? TXT(SI) : TXT(NO_MINUSCULA));
+    lv_label_set_text(lv_obj_get_child(br, 0), t);
 }
 
 static void aj_dist_cb(lv_event_t *e)
 {
     (void)e;
     uint8_t d = ajustes_usb_dist() == DIST_US ? DIST_ES : DIST_US;
-    bool ok = ajustes_set_usb(d, ajustes_usb_vel());
+    bool ok = ajustes_set_usb(d, ajustes_usb_vel(), ajustes_usb_natural());
     aj_pintar();
-    if (!ok) aj_mensaje(C_ROJO, "No se pudo guardar el ajuste.");
+    if (!ok) aj_mensaje(C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_AJUSTE));
     else if (d == DIST_US)
-        aj_mensaje(C_TEXTO2, "Inglés (EE. UU.): solo letras sin tildes ni ñ, cifras y los signos de ese teclado. El "
-                             "ordenador también tiene que tener el teclado en inglés (EE. UU.).");
-    else aj_mensaje(C_TEXTO2, "Español (España): el ordenador también tiene que tener el teclado en español.");
+        aj_mensaje(C_TEXTO2, TXT(INGLES_EE_UU_SOLO_LETRAS_SIN));
+    else aj_mensaje(C_TEXTO2, TXT(ESPANOL_ESPANA_EL_ORDENADOR));
 }
 
 static void aj_vel_cb(lv_event_t *e)
 {
     (void)e;
     uint8_t v = ajustes_usb_vel() == VEL_LENTA ? VEL_NORMAL : VEL_LENTA;
-    bool ok = ajustes_set_usb(ajustes_usb_dist(), v);
+    bool ok = ajustes_set_usb(ajustes_usb_dist(), v, ajustes_usb_natural());
     aj_pintar();
-    if (!ok) aj_mensaje(C_ROJO, "No se pudo guardar el ajuste.");
-    else aj_mensaje(C_TEXTO2, v == VEL_LENTA ? "Lenta: unas 8 letras por segundo, por si el ordenador se come alguna."
-                                             : "Normal: unas 20 letras por segundo.");
+    if (!ok) aj_mensaje(C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_AJUSTE));
+    else aj_mensaje(C_TEXTO2, v == VEL_LENTA ? TXT(LENTA_UNAS_8_LETRAS_POR_SEGUNDO)
+                                             : TXT(NORMAL_UNAS_20_LETRAS_POR));
+}
+
+static void aj_ritmo_cb(lv_event_t *e)
+{
+    (void)e;
+    bool nat = !ajustes_usb_natural();
+    bool ok = ajustes_set_usb(ajustes_usb_dist(), ajustes_usb_vel(), nat);
+    aj_pintar();
+    if (!ok) aj_mensaje(C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EL_AJUSTE));
+    else aj_mensaje(C_TEXTO2, nat ? TXT(RITMO_NATURAL_EL_TIEMPO_ENTRE) : TXT(SIN_RITMO_NATURAL_LA_MISMA));
 }
 
 static void aj_fin(ResUsb r, const char *t)
@@ -465,7 +487,7 @@ static void aj_fin(ResUsb r, const char *t)
 static void aj_prueba_cb(lv_event_t *e)
 {
     (void)e;
-    ui_usb_escribir(ajustes_usb_dist() == DIST_US ? TXT_PRUEBA_US : TXT_PRUEBA_ES, nullptr, "Texto de prueba", aj_fin);
+    ui_usb_escribir(ajustes_usb_dist() == DIST_US ? TXT_PRUEBA_US : TXT_PRUEBA_ES, nullptr, TXT(TEXTO_DE_PRUEBA), aj_fin);
 }
 
 static void aj_al_mostrar()
@@ -491,32 +513,26 @@ static void crear_ajustes_usb()
 {
     Pantalla &p = nueva_pantalla(P_AJ_USB, P_AJUSTES);
     lv_obj_t *tit = nullptr;
-    lv_obj_t *atras = cabecera(p, ICO_USB, "Teclado USB", C_GRIS_AZUL, &tit);
+    lv_obj_t *atras = cabecera(p, ICO_USB, TXT(TECLADO_USB), C_GRIS_AZUL, &tit);
     ui_usb_icono_cabecera(tit);
     lv_obj_t *c = cuerpo(p, false);
     s_aj_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Por el cable USB, el T-Deck es solo un teclado: en cada contraseña guardada puede escribir en el ordenador "
-            "el usuario y la contraseña. Nunca pulsa Intro.");
+            TXT(POR_EL_CABLE_USB_EL_T_DECK_ES_2));
     s_aj_dist = aj_boton(c, p.grp, "", aj_dist_cb);
     s_aj_vel = aj_boton(c, p.grp, "", aj_vel_cb);
-    lv_obj_t *bp = aj_boton(c, p.grp, LV_SYMBOL_KEYBOARD "  Escribir un texto de prueba", aj_prueba_cb);
+    aj_boton(c, p.grp, "", aj_ritmo_cb);   // (justo detrás del de la velocidad: ver aj_boton_ritmo)
+    lv_obj_t *bp = aj_boton(c, p.grp, TXT(ESCRIBIR_UN_TEXTO_DE_PRUEBA), aj_prueba_cb);
     ui_usb_boton(bp);
     s_aj_info = parrafo(c, T_PEQ, C_TEXTO2, "");
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El ordenador tiene que tener la misma distribución de teclado que elijas aquí: si salen letras o signos "
-            "cambiados, es que no coinciden. En Android: Ajustes → Sistema → Idiomas → Teclado físico, y elige el "
-            "mismo. En Windows y en la Raspberry Pi: la distribución del teclado de sus ajustes.");
+            TXT(EL_ORDENADOR_TIENE_QUE_TENER_LA));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "Con el español, cinco signos pueden salir distintos según el ordenador: ~ ^ ` ´ ¨. Si lo que vas a "
-            "escribir lleva alguno, el T-Deck avisa antes. Las contraseñas «Fácil de recordar» no llevan ninguno.");
+            TXT(CON_EL_ESPANOL_CINCO_SIGNOS));
     parrafo(c, T_PEQ, C_TEXTO2,
-            "El Bloq Mayús del ordenador se quita antes de escribir y se vuelve a poner después. «Lenta» sirve si el "
-            "ordenador se come letras.");
+            TXT(EL_BLOQ_MAYUS_DEL_ORDENADOR_SE));
     parrafo(c, T_PEQ, C_AMBAR,
-            "Conecta el cable USB solo cuando la Bóveda ya esté en marcha, y solo a ordenadores tuyos: antes de que "
-            "arranque (y mientras está M5Launcher), el USB de fábrica del chip deja que un ordenador lo reinicie o lo "
-            "ponga en modo descarga.");
+            TXT(CONECTA_EL_CABLE_USB_SOLO_CUANDO));
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = aj_al_mostrar;
     aj_pintar();
@@ -552,6 +568,7 @@ struct Mentira {
     uint8_t ult_mod, ult_tecla;
     uint16_t n;                // pulsaciones apuntadas
     TeclaUsb puls[256];        // cada tecla nueva que se pulsa, con sus modificadores
+    uint32_t t_puls[256];      // y cuándo (su reloj), para el ritmo natural
 };
 
 bool m_conectado(void *c) { return ((Mentira *)c)->conectado; }
@@ -565,7 +582,10 @@ bool m_enviar(void *c, uint8_t mod, uint8_t tecla)
     if (tecla == HIDT_INTRO || tecla == HIDT_INTRO_N) m.intro = true;
     if (tecla && tecla != m.ult_tecla) {
         if (tecla == HIDT_BLOQ && m.bloq_cambia && m.bloq >= 0) m.bloq = m.bloq ? 0 : 1;
-        if (m.n < sizeof(m.puls) / sizeof(m.puls[0])) m.puls[m.n++] = TeclaUsb{mod, tecla};
+        if (m.n < sizeof(m.puls) / sizeof(m.puls[0])) {
+            m.t_puls[m.n] = m.reloj;
+            m.puls[m.n++] = TeclaUsb{mod, tecla};
+        }
     }
     m.ult_mod = mod;
     m.ult_tecla = tecla;
@@ -613,17 +633,19 @@ void limpiar()
 
 // Escribe 'p' con el escritor y el ordenador de mentira, con su reloj (sin esperar de verdad). 'cancelar_en' > 0:
 // se cancela tras esas teclas.
-EstadoEsc correr(Mentira &m, PlanUsb &p, VelUsb v, uint16_t cancelar_en = 0, EscritorUsb *fuera = nullptr)
+// 'natural': con el ritmo natural; entonces el reloj avanza de 1 en 1 ms (para medir cada pausa exacta).
+EstadoEsc correr(Mentira &m, PlanUsb &p, VelUsb v, uint16_t cancelar_en = 0, EscritorUsb *fuera = nullptr,
+                 bool natural = false, uint32_t paso_ms = 5)
 {
     EscritorUsb e;
-    if (!tu_empezar(e, p, v, m.reloj)) return ESC_PARADO;
-    for (int k = 0; k < 20000 && tu_activo(e); k++) {
+    if (!tu_empezar(e, p, v, natural, m.reloj)) return ESC_PARADO;
+    for (int k = 0; k < 40000 && tu_activo(e); k++) {
         if (cancelar_en && e.escritas >= cancelar_en) {
             tu_cancelar(e, s_sal_m);
             break;
         }
         tu_paso(e, s_sal_m, m.reloj);
-        m.reloj += 5;
+        m.reloj += paso_ms;
     }
     EstadoEsc st = e.estado;
     if (tu_activo(e)) tu_cancelar(e, s_sal_m);   // (si no terminó: suelta y borra)
@@ -633,10 +655,10 @@ EstadoEsc correr(Mentira &m, PlanUsb &p, VelUsb v, uint16_t cancelar_en = 0, Esc
 
 bool iguales(const Mentira &m, const TeclaUsb *esperado, uint16_t n, char *d, size_t dn, const char *que)
 {
-    if (m.n != n) return mal(d, dn, "%s: %u teclas pulsadas, se esperaban %u", que, (unsigned)m.n, (unsigned)n);
+    if (m.n != n) return mal(d, dn, TXT(TECLAS_PULSADAS_SE_ESPERABAN), que, (unsigned)m.n, (unsigned)n);
     for (uint16_t i = 0; i < n; i++)
         if (m.puls[i].mod != esperado[i].mod || m.puls[i].tecla != esperado[i].tecla)
-            return mal(d, dn, "%s: la tecla %u es %02X+%02X y debía ser %02X+%02X", que, (unsigned)i + 1,
+            return mal(d, dn, TXT(LA_TECLA_ES_Y_DEBIA_SER), que, (unsigned)i + 1,
                        m.puls[i].mod, m.puls[i].tecla, esperado[i].mod, esperado[i].tecla);
     return true;
 }
@@ -645,17 +667,16 @@ bool iguales(const Mentira &m, const TeclaUsb *esperado, uint16_t n, char *d, si
 bool t_descriptor(char *d, size_t n)
 {
     InfoUsb i;
-    if (!usb_hid_info(&i)) return mal(d, n, "el USB no se encendió al arrancar");
-    if (i.vid != 0x303A || i.pid != 0x4004) return mal(d, n, "se presenta como %04X:%04X (debe ser 303A:4004)", i.vid, i.pid);
-    if (i.clase != 0) return mal(d, n, "clase del dispositivo %02X (debe ser 00: la dice la interfaz)", i.clase);
+    if (!usb_hid_info(&i)) return mal(d, n, TXT(EL_USB_NO_SE_ENCENDIO_AL));
+    if (i.vid != 0x303A || i.pid != 0x4004) return mal(d, n, TXT(SE_PRESENTA_COMO_DEBE_SER_303A), i.vid, i.pid);
+    if (i.clase != 0) return mal(d, n, TXT(CLASE_DEL_DISPOSITIVO_DEBE_SER), i.clase);
     if (i.interfaces != 1 || i.hid != 1)
-        return mal(d, n, "%u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado)", i.interfaces, i.hid);
-    if (i.iad) return mal(d, n, "lleva un descriptor de varias funciones juntas (IAD): no debe");
-    if (i.serie_es_mac) return mal(d, n, "el número de serie es la MAC del T-Deck: no debe");
-    if (strcmp(i.serie, "0001") != 0) return mal(d, n, "número de serie «%s» (debe ser «0001», fijo)", i.serie);
-    snprintf(d, n, "303A:4004, versión %X.%02X, 1 interfaz (teclado), sin puerto serie ni pendrive; n.º de serie fijo "
-                   "(no la MAC). Ordenador: %s",
-             i.bcd >> 8, i.bcd & 0xFF, usb_hid_conectado() ? "conectado" : "ninguno ahora");
+        return mal(d, n, TXT(INTERFACES_DE_TECLADO_DEBE_SER_1), i.interfaces, i.hid);
+    if (i.iad) return mal(d, n, TXT(LLEVA_UN_DESCRIPTOR_DE_VARIAS));
+    if (i.serie_es_mac) return mal(d, n, TXT(EL_NUMERO_DE_SERIE_ES_LA_MAC_DEL));
+    if (strcmp(i.serie, "0001") != 0) return mal(d, n, TXT(NUMERO_DE_SERIE_DEBE_SER_0001), i.serie);
+    snprintf(d, n, TXT(N_303A_4004_VERSION_1_INTERFAZ),
+             i.bcd >> 8, i.bcd & 0xFF, usb_hid_conectado() ? TXT(CONECTADO) : TXT(NINGUNO_AHORA));
     return true;
 }
 
@@ -663,17 +684,16 @@ bool t_descriptor(char *d, size_t n)
 bool t_sin_serie(char *d, size_t n)
 {
 #if ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT || ARDUINO_USB_MODE
-    return mal(d, n, "compilado con puerto serie, pendrive o DFU por USB");
+    return mal(d, n, TXT(COMPILADO_CON_PUERTO_SERIE));
 #else
     InfoUsb i;
     usb_hid_info(&i);
     if (!i.phy_teclado)
-        return mal(d, n, "los cables USB del chip siguen en el USB de fábrica (el que deja reiniciar y poner el modo descarga)");
-    if (i.descarga_forzada) return mal(d, n, "está puesto el aviso de «arrancar en modo descarga»");
-    snprintf(d, n, "compilado sin puerto serie, pendrive ni DFU; los cables USB van al teclado, no al USB de fábrica. "
-                   "Último reinicio: %s",
-             diag_reinicio_por_usb() ? "LO PIDIÓ UN ORDENADOR POR USB (antes de que arrancara la Bóveda)"
-                                     : "no lo pidió un ordenador por USB");
+        return mal(d, n, TXT(LOS_CABLES_USB_DEL_CHIP_SIGUEN));
+    if (i.descarga_forzada) return mal(d, n, TXT(ESTA_PUESTO_EL_AVISO_DE_ARRANCAR));
+    snprintf(d, n, TXT(COMPILADO_SIN_PUERTO_SERIE),
+             diag_reinicio_por_usb() ? TXT(LO_PIDIO_UN_ORDENADOR_POR_USB)
+                                     : TXT(NO_LO_PIDIO_UN_ORDENADOR_POR_USB));
     return true;
 #endif
 }
@@ -682,29 +702,28 @@ bool t_sin_serie(char *d, size_t n)
 bool t_escribir(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     PlanUsb p;
     const uint8_t S = HIDM_MAYUS, AG = HIDM_ALTGR;
     // Español: A b 1 ñ @ á (la á: tilde muerta + a)
     static const TeclaUsb ES[] = {{S, 0x04}, {0, 0x05}, {0, 0x1E}, {0, 0x33}, {AG, 0x1F}, {0, 0x34}, {0, 0x04}};
-    if (!tu_planear(p, "Ab1ñ@á", nullptr, false, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar (español)");
-    if (correr(*m, p, VEL_NORMAL) != ESC_HECHO) return limpiar(), mal(d, n, "no terminó de escribir (español)");
-    if (!iguales(*m, ES, sizeof(ES) / sizeof(ES[0]), d, n, "español")) return limpiar(), false;
-    if (m->ult_mod || m->ult_tecla || m->intro) return limpiar(), mal(d, n, "se quedó una tecla pulsada o pulsó Intro");
+    if (!tu_planear(p, NO_T("Ab1ñ@á"), nullptr, false, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_ESPANOL));
+    if (correr(*m, p, VEL_NORMAL) != ESC_HECHO) return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR_ESPANOL));
+    if (!iguales(*m, ES, sizeof(ES) / sizeof(ES[0]), d, n, TXT(ESPANOL))) return limpiar(), false;
+    if (m->ult_mod || m->ult_tecla || m->intro) return limpiar(), mal(d, n, TXT(SE_QUEDO_UNA_TECLA_PULSADA_O));
     // Inglés (EE. UU.): A @ z ;
     static const TeclaUsb US[] = {{S, 0x04}, {S, 0x1F}, {0, 0x1D}, {0, 0x33}};
     m = mentira_nueva();
-    if (!tu_planear(p, "A@z;", nullptr, false, DIST_US)) return limpiar(), mal(d, n, "no se pudo preparar (inglés)");
-    if (correr(*m, p, VEL_LENTA) != ESC_HECHO) return limpiar(), mal(d, n, "no terminó de escribir (inglés)");
-    if (!iguales(*m, US, sizeof(US) / sizeof(US[0]), d, n, "inglés")) return limpiar(), false;
+    if (!tu_planear(p, NO_T("A@z;"), nullptr, false, DIST_US)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR_INGLES));
+    if (correr(*m, p, VEL_LENTA) != ESC_HECHO) return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR_INGLES));
+    if (!iguales(*m, US, sizeof(US) / sizeof(US[0]), d, n, TXT(INGLES))) return limpiar(), false;
     uint32_t lenta = m->reloj;
     m = mentira_nueva();
-    if (!tu_planear(p, "A@z;", nullptr, false, DIST_US) || correr(*m, p, VEL_NORMAL) != ESC_HECHO)
-        return limpiar(), mal(d, n, "no terminó de escribir (inglés, normal)");
-    if (m->reloj >= lenta) return limpiar(), mal(d, n, "«Lenta» no es más lenta que «Normal»");
+    if (!tu_planear(p, NO_T("A@z;"), nullptr, false, DIST_US) || correr(*m, p, VEL_NORMAL) != ESC_HECHO)
+        return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR_INGLES_2));
+    if (m->reloj >= lenta) return limpiar(), mal(d, n, TXT(LENTA_NO_ES_MAS_LENTA_QUE_NORMAL));
     limpiar();
-    snprintf(d, n, "«Ab1ñ@á» en español y «A@z;» en inglés: cada tecla con sus modificadores, todas sueltas al acabar; "
-                   "«Lenta» tarda más");
+    snprintf(d, n, TXT(AB1N_A_EN_ESPANOL_Y_A_Z_EN));
     return true;
 }
 
@@ -712,32 +731,31 @@ bool t_escribir(char *d, size_t n)
 bool t_intro_tab(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     PlanUsb p;
-    if (!tu_planear(p, "usuario", "Falsa.Clave", true, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar");
-    if (correr(*m, p, VEL_NORMAL) != ESC_HECHO) return limpiar(), mal(d, n, "no terminó de escribir");
+    if (!tu_planear(p, "usuario", NO_T("Falsa.Clave"), true, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR));
+    if (correr(*m, p, VEL_NORMAL) != ESC_HECHO) return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR));
     unsigned tabs = 0, pos = 0;
     for (uint16_t i = 0; i < m->n; i++)
         if (m->puls[i].tecla == HIDT_TAB) {
             tabs++;
             pos = i;
         }
-    if (tabs != 1 || pos != 7) return limpiar(), mal(d, n, "%u Tab (en la tecla %u): debe haber 1, tras «usuario»", tabs, pos + 1);
-    if (m->intro) return limpiar(), mal(d, n, "pulsó Intro");
+    if (tabs != 1 || pos != 7) return limpiar(), mal(d, n, TXT(TAB_EN_LA_TECLA_DEBE_HABER_1), tabs, pos + 1);
+    if (m->intro) return limpiar(), mal(d, n, TXT(PULSO_INTRO));
     const char *malos[] = {"a\nb", "a\rb", "a\tb"};
     for (const char *t : malos) {
         if (tu_planear(p, t, nullptr, false, DIST_ES) && !p.imposibles)
-            return limpiar(), mal(d, n, "un salto de línea o un Tab dentro del texto no se rechaza");
+            return limpiar(), mal(d, n, TXT(UN_SALTO_DE_LINEA_O_UN_TAB));
         EscritorUsb e;
-        if (tu_empezar(e, p, VEL_NORMAL, 0)) return limpiar(), mal(d, n, "empieza a escribir un texto con salto de línea");
+        if (tu_empezar(e, p, VEL_NORMAL, false, 0)) return limpiar(), mal(d, n, TXT(EMPIEZA_A_ESCRIBIR_UN_TEXTO_CON));
     }
     // Y el teclado de verdad tampoco deja pasar un Intro aunque se lo pidan (lo rechaza antes de mandar nada).
     const SalidaUsb &real = usb_hid_salida();
     if (real.enviar(real.ctx, 0, HIDT_INTRO) || real.enviar(real.ctx, 0, HIDT_INTRO_N))
-        return limpiar(), mal(d, n, "el teclado USB de verdad acepta un Intro");
+        return limpiar(), mal(d, n, TXT(EL_TECLADO_USB_DE_VERDAD_ACEPTA));
     limpiar();
-    snprintf(d, n, "un solo Tab, entre usuario y contraseña; un texto con salto de línea o Tab no se escribe; el teclado "
-                   "de verdad rechaza Intro");
+    snprintf(d, n, TXT(UN_SOLO_TAB_ENTRE_USUARIO_Y));
     return true;
 }
 
@@ -745,23 +763,22 @@ bool t_intro_tab(char *d, size_t n)
 bool t_imposibles(char *d, size_t n)
 {
     PlanUsb p;
-    if (!tu_planear(p, "año", nullptr, false, DIST_US) || p.imposibles != 1) return tu_soltar_plan(p), mal(d, n, "la ñ en inglés no se rechaza");
+    if (!tu_planear(p, NO_T("año"), nullptr, false, DIST_US) || p.imposibles != 1) return tu_soltar_plan(p), mal(d, n, TXT(LA_N_EN_INGLES_NO_SE_RECHAZA));
     EscritorUsb e;
-    if (tu_empezar(e, p, VEL_NORMAL, 0)) return mal(d, n, "empieza a escribir una ñ en inglés");
-    if (!tu_planear(p, "Falsa~1", nullptr, false, DIST_ES) || p.dudosos != 1 || p.imposibles)
-        return tu_soltar_plan(p), mal(d, n, "la «~» en español no sale como dudosa");
+    if (tu_empezar(e, p, VEL_NORMAL, false, 0)) return mal(d, n, TXT(EMPIEZA_A_ESCRIBIR_UNA_N_EN));
+    if (!tu_planear(p, NO_T("Falsa~1"), nullptr, false, DIST_ES) || p.dudosos != 1 || p.imposibles)
+        return tu_soltar_plan(p), mal(d, n, TXT(LA_EN_ESPANOL_NO_SALE_COMO));
     tu_soltar_plan(p);
-    if (!tu_planear(p, "Caballo.Puerta.Nube.Lento.Mar.27", nullptr, false, DIST_US) || p.dudosos || p.imposibles)
-        return tu_soltar_plan(p), mal(d, n, "una «Fácil de recordar» no sale igual en inglés");
+    if (!tu_planear(p, NO_T("Caballo.Puerta.Nube.Lento.Mar.27"), nullptr, false, DIST_US) || p.dudosos || p.imposibles)
+        return tu_soltar_plan(p), mal(d, n, TXT(UNA_FACIL_DE_RECORDAR_NO_SALE));
     tu_soltar_plan(p);
     if (!tu_planear(p, TXT_PRUEBA_ES, nullptr, false, DIST_ES) || p.dudosos || p.imposibles)
-        return tu_soltar_plan(p), mal(d, n, "el texto de prueba en español no se puede escribir entero");
+        return tu_soltar_plan(p), mal(d, n, TXT(EL_TEXTO_DE_PRUEBA_EN_ESPANOL_NO));
     tu_soltar_plan(p);
     if (!tu_planear(p, TXT_PRUEBA_US, nullptr, false, DIST_US) || p.dudosos || p.imposibles)
-        return tu_soltar_plan(p), mal(d, n, "el texto de prueba en inglés no se puede escribir entero");
+        return tu_soltar_plan(p), mal(d, n, TXT(EL_TEXTO_DE_PRUEBA_EN_INGLES_NO));
     tu_soltar_plan(p);
-    snprintf(d, n, "la ñ en inglés no se escribe; la «~» en español avisa antes; «Fácil de recordar» y los textos de "
-                   "prueba se escriben enteros");
+    snprintf(d, n, TXT(LA_N_EN_INGLES_NO_SE_ESCRIBE_LA));
     return true;
 }
 
@@ -769,24 +786,24 @@ bool t_imposibles(char *d, size_t n)
 bool t_bloq(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     m->bloq = 1;
     PlanUsb p;
-    if (!tu_planear(p, "Ab", nullptr, false, DIST_ES) || correr(*m, p, VEL_NORMAL) != ESC_HECHO)
-        return limpiar(), mal(d, n, "no terminó de escribir");
+    if (!tu_planear(p, NO_T("Ab"), nullptr, false, DIST_ES) || correr(*m, p, VEL_NORMAL) != ESC_HECHO)
+        return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR));
     static const TeclaUsb ESP[] = {{0, HIDT_BLOQ}, {HIDM_MAYUS, 0x04}, {0, 0x05}, {0, HIDT_BLOQ}};
-    if (!iguales(*m, ESP, 4, d, n, "con Bloq Mayús")) return limpiar(), false;
-    if (m->bloq != 1) return limpiar(), mal(d, n, "el Bloq Mayús del ordenador no quedó como estaba");
+    if (!iguales(*m, ESP, 4, d, n, TXT(CON_BLOQ_MAYUS))) return limpiar(), false;
+    if (m->bloq != 1) return limpiar(), mal(d, n, TXT(EL_BLOQ_MAYUS_DEL_ORDENADOR_NO));
     // Si el ordenador no lo quita (su luz no cambia), no se escribe nada.
     m = mentira_nueva();
     m->bloq = 1;
     m->bloq_cambia = false;
-    if (!tu_planear(p, "Ab", nullptr, false, DIST_ES) || correr(*m, p, VEL_NORMAL) != ESC_FALLO_BLOQ)
-        return limpiar(), mal(d, n, "con un Bloq Mayús que no se quita, no avisa");
+    if (!tu_planear(p, NO_T("Ab"), nullptr, false, DIST_ES) || correr(*m, p, VEL_NORMAL) != ESC_FALLO_BLOQ)
+        return limpiar(), mal(d, n, TXT(CON_UN_BLOQ_MAYUS_QUE_NO_SE));
     for (uint16_t i = 0; i < m->n; i++)
-        if (m->puls[i].tecla != HIDT_BLOQ) return limpiar(), mal(d, n, "con un Bloq Mayús que no se quita, escribió algo");
+        if (m->puls[i].tecla != HIDT_BLOQ) return limpiar(), mal(d, n, TXT(CON_UN_BLOQ_MAYUS_QUE_NO_SE_2));
     limpiar();
-    snprintf(d, n, "Bloq Mayús → «Ab» → Bloq Mayús, y queda como estaba; si el ordenador no lo quita, no escribe nada");
+    snprintf(d, n, TXT(BLOQ_MAYUS_AB_BLOQ_MAYUS_Y_QUEDA));
     return true;
 }
 
@@ -794,27 +811,26 @@ bool t_bloq(char *d, size_t n)
 bool t_parar(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     PlanUsb p;
     EscritorUsb e;
-    if (!tu_planear(p, "Falsa123", nullptr, false, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar");
-    if (correr(*m, p, VEL_NORMAL, 3, &e) != ESC_CANCELADO) return limpiar(), mal(d, n, "cancelar no para");
+    if (!tu_planear(p, NO_T("Falsa123"), nullptr, false, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR));
+    if (correr(*m, p, VEL_NORMAL, 3, &e) != ESC_CANCELADO) return limpiar(), mal(d, n, TXT(CANCELAR_NO_PARA));
     if (m->n != 3 || m->ult_tecla || m->ult_mod || e.plan.teclas)
-        return limpiar(), mal(d, n, "al cancelar: %u teclas, %s", (unsigned)m->n, e.plan.teclas ? "el plan sigue en la RAM" : "una tecla pulsada");
+        return limpiar(), mal(d, n, TXT(AL_CANCELAR_TECLAS), (unsigned)m->n, e.plan.teclas ? TXT(EL_PLAN_SIGUE_EN_LA_RAM) : TXT(UNA_TECLA_PULSADA));
     m = mentira_nueva();
     m->quitar_cable_en = 6;
-    if (!tu_planear(p, "Falsa123", nullptr, false, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar");
+    if (!tu_planear(p, NO_T("Falsa123"), nullptr, false, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR));
     if (correr(*m, p, VEL_NORMAL, 0, &e) != ESC_DESCONECTADO || e.plan.teclas)
-        return limpiar(), mal(d, n, "al quitar el cable no para (o el plan sigue en la RAM)");
+        return limpiar(), mal(d, n, TXT(AL_QUITAR_EL_CABLE_NO_PARA_O_EL));
     uint32_t inf = m->informes;
     m = mentira_nueva();
     m->fallar_desde = 5;
-    if (!tu_planear(p, "Falsa123", nullptr, false, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar");
+    if (!tu_planear(p, NO_T("Falsa123"), nullptr, false, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR));
     if (correr(*m, p, VEL_NORMAL, 0, &e) != ESC_FALLO_ENVIO || e.plan.teclas)
-        return limpiar(), mal(d, n, "si el ordenador no recoge las teclas, no para");
+        return limpiar(), mal(d, n, TXT(SI_EL_ORDENADOR_NO_RECOGE_LAS));
     limpiar();
-    snprintf(d, n, "cancelar para tras 3 teclas y suelta todo; quitar el cable para (a los %lu informes); si el ordenador "
-                   "no las recoge, para; el plan siempre sale de la RAM", (unsigned long)inf);
+    snprintf(d, n, TXT(CANCELAR_PARA_TRAS_3_TECLAS_Y), (unsigned long)inf);
     return true;
 }
 
@@ -844,48 +860,47 @@ bool esperar_fin(uint32_t max_ms)
 bool t_capa(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     s_sal = &s_sal_m;
     lv_group_t *antes = entrada_grupo();
     s_res_llego = false;
-    if (!ui_usb_escribir("Falsa", nullptr, "Prueba", fin_prueba)) return limpiar(), mal(d, n, "no empieza: %s", s_res_txt);
+    if (!ui_usb_escribir(NO_T("Falsa"), nullptr, TXT(PRUEBA), fin_prueba)) return limpiar(), mal(d, n, TXT(NO_EMPIEZA), s_res_txt);
     if (lv_obj_has_flag(s_capa, LV_OBJ_FLAG_HIDDEN) || entrada_grupo() != s_cap_grp || tu_segundos(s_esc, millis()) != 3)
-        return limpiar(), mal(d, n, "no sale la cuenta atrás (3) encima, con el teclado para ella");
+        return limpiar(), mal(d, n, TXT(NO_SALE_LA_CUENTA_ATRAS_3_ENCIMA));
     // Una tecla (pasado el primer medio segundo) cancela.
     delay(GRACIA_MS + 60);
     ui_usb_loop();
-    if (!ui_usb_activo()) return limpiar(), mal(d, n, "se cancela sola, sin tocar nada");
+    if (!ui_usb_activo()) return limpiar(), mal(d, n, TXT(SE_CANCELA_SOLA_SIN_TOCAR_NADA));
     entrada_marcar_actividad();
     ui_usb_loop();
     if (ui_usb_activo() || !s_res_llego || s_res != RU_CANCELADO || m->n)
-        return limpiar(), mal(d, n, "una tecla no la cancela (o escribió algo)");
+        return limpiar(), mal(d, n, TXT(UNA_TECLA_NO_LA_CANCELA_O));
     if (entrada_grupo() != antes || !lv_obj_has_flag(s_capa, LV_OBJ_FLAG_HIDDEN))
-        return limpiar(), mal(d, n, "al cancelar, el teclado no vuelve a la pantalla de antes");
+        return limpiar(), mal(d, n, TXT(AL_CANCELAR_EL_TECLADO_NO_VUELVE));
     // Atrás también.
     s_res_llego = false;
-    if (!ui_usb_escribir("Falsa", nullptr, "Prueba", fin_prueba) || !ui_usb_atender(ACC_ATRAS) || ui_usb_activo() ||
+    if (!ui_usb_escribir(NO_T("Falsa"), nullptr, TXT(PRUEBA), fin_prueba) || !ui_usb_atender(ACC_ATRAS) || ui_usb_activo() ||
         s_res != RU_CANCELADO)
-        return limpiar(), mal(d, n, "Atrás no la cancela");
+        return limpiar(), mal(d, n, TXT(ATRAS_NO_LA_CANCELA));
     // Entera: sin la cuenta atrás (se salta), escribe y avisa.
     s_res_llego = false;
-    if (!ui_usb_escribir("Falsa", "Clave", "Prueba", fin_prueba)) return limpiar(), mal(d, n, "no empieza: %s", s_res_txt);
+    if (!ui_usb_escribir(NO_T("Falsa"), NO_T("Clave"), TXT(PRUEBA), fin_prueba)) return limpiar(), mal(d, n, TXT(NO_EMPIEZA), s_res_txt);
     s_esc.t0 -= TU_CUENTA_MS;   // (la prueba no espera los 3 s)
     s_t_cuenta -= TU_CUENTA_MS;
     s_act = entrada_ultima_actividad();
     if (!esperar_fin(5000) || !s_res_llego || s_res != RU_HECHO)
-        return limpiar(), mal(d, n, "no termina de escribir: %s", s_res_txt);
-    if (m->n != 11 || m->intro) return limpiar(), mal(d, n, "escribió %u teclas (debían ser 11, sin Intro)", (unsigned)m->n);
+        return limpiar(), mal(d, n, TXT(NO_TERMINA_DE_ESCRIBIR), s_res_txt);
+    if (m->n != 11 || m->intro) return limpiar(), mal(d, n, TXT(ESCRIBIO_TECLAS_DEBIAN_SER_11), (unsigned)m->n);
     // Con signos dudosos, primero el aviso; «Cancelar» (el botón con el foco) no escribe nada.
     m = mentira_nueva();
     s_res_llego = false;
-    if (!ui_usb_escribir("Falsa~", nullptr, "Prueba", fin_prueba) || s_modo != CAPA_PREGUNTA ||
+    if (!ui_usb_escribir(NO_T("Falsa~"), nullptr, TXT(PRUEBA), fin_prueba) || s_modo != CAPA_PREGUNTA ||
         lv_group_get_focused(s_cap_grp) != s_cap_no)
-        return limpiar(), mal(d, n, "con «~» no avisa antes (o el foco no está en «Cancelar»)");
+        return limpiar(), mal(d, n, TXT(CON_NO_AVISA_ANTES_O_EL_FOCO_NO));
     lv_event_send(s_cap_no, LV_EVENT_CLICKED, nullptr);
-    if (ui_usb_activo() || s_res != RU_CANCELADO || m->n) return limpiar(), mal(d, n, "«Cancelar» del aviso no cancela");
+    if (ui_usb_activo() || s_res != RU_CANCELADO || m->n) return limpiar(), mal(d, n, TXT(CANCELAR_DEL_AVISO_NO_CANCELA));
     limpiar();
-    snprintf(d, n, "cuenta atrás de 3 s encima de todo; una tecla y Atrás la cancelan sin escribir nada; entera escribe "
-                   "las 11 teclas y avisa; con «~», primero el aviso");
+    snprintf(d, n, TXT(CUENTA_ATRAS_DE_3_S_ENCIMA_DE));
     return true;
 }
 
@@ -893,25 +908,25 @@ bool t_capa(char *d, size_t n)
 bool t_bloqueada(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     s_sal = &s_sal_m;
     s_prueba_bloqueada = true;
     s_res_llego = false;
-    if (ui_usb_escribir("Falsa", nullptr, "Prueba", fin_prueba) || ui_usb_activo() || s_res != RU_NO_EMPEZO || m->n)
-        return limpiar(), mal(d, n, "con la bóveda bloqueada empieza a escribir");
+    if (ui_usb_escribir(NO_T("Falsa"), nullptr, TXT(PRUEBA), fin_prueba) || ui_usb_activo() || s_res != RU_NO_EMPEZO || m->n)
+        return limpiar(), mal(d, n, TXT(CON_LA_BOVEDA_BLOQUEADA_EMPIEZA));
     // Bloquear en mitad de la cuenta atrás la para.
     s_prueba_bloqueada = false;
-    if (!ui_usb_escribir("Falsa", nullptr, "Prueba", fin_prueba)) return limpiar(), mal(d, n, "no empieza: %s", s_res_txt);
+    if (!ui_usb_escribir(NO_T("Falsa"), nullptr, TXT(PRUEBA), fin_prueba)) return limpiar(), mal(d, n, TXT(NO_EMPIEZA), s_res_txt);
     s_prueba_bloqueada = true;
     ui_usb_loop();
-    if (ui_usb_activo() || m->n) return limpiar(), mal(d, n, "bloquear en mitad de la cuenta atrás no la para");
+    if (ui_usb_activo() || m->n) return limpiar(), mal(d, n, TXT(BLOQUEAR_EN_MITAD_DE_LA_CUENTA));
     s_prueba_bloqueada = false;
     // Sin ordenador: no empieza, y un botón de escribir se pinta en gris (y en color al conectar).
     m->conectado = false;
     s_res_llego = false;
-    if (ui_usb_escribir("Falsa", nullptr, "Prueba", fin_prueba) || s_res != RU_NO_EMPEZO)
-        return limpiar(), mal(d, n, "sin ordenador empieza a escribir");
-    lv_obj_t *b = boton_texto(pantalla(pantalla_actual()).scr, nullptr, "Prueba", nada_cb);
+    if (ui_usb_escribir(NO_T("Falsa"), nullptr, TXT(PRUEBA), fin_prueba) || s_res != RU_NO_EMPEZO)
+        return limpiar(), mal(d, n, TXT(SIN_ORDENADOR_EMPIEZA_A_ESCRIBIR));
+    lv_obj_t *b = boton_texto(pantalla(pantalla_actual()).scr, nullptr, TXT(PRUEBA), nada_cb);
     ui_usb_boton(b);
     pintar_todo(false);
     bool gris = lv_color_to32(lv_obj_get_style_text_color(lv_obj_get_child(b, 0), 0)) == lv_color_to32(C_TEXTO2);
@@ -923,10 +938,9 @@ bool t_bloqueada(char *d, size_t n)
     bool fuera = s_n_botones == antes - 1;
     s_sal = nullptr;
     pintar_todo(ui_usb_conectado());
-    if (!gris || !color || !fuera) return limpiar(), mal(d, n, "los botones no se pintan en gris sin ordenador y en color con él");
+    if (!gris || !color || !fuera) return limpiar(), mal(d, n, TXT(LOS_BOTONES_NO_SE_PINTAN_EN_GRIS));
     limpiar();
-    snprintf(d, n, "bloqueada no empieza y bloquear la para; sin ordenador no empieza; botones en gris sin ordenador y en "
-                   "color con él");
+    snprintf(d, n, TXT(BLOQUEADA_NO_EMPIEZA_Y_BLOQUEAR));
     return true;
 }
 
@@ -934,13 +948,13 @@ bool t_bloqueada(char *d, size_t n)
 bool t_memoria(char *d, size_t n)
 {
     Mentira *m = mentira_nueva();
-    if (!m) return mal(d, n, "no hay memoria (PSRAM)");
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
     size_t int0 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     PlanUsb p;
-    if (!tu_planear(p, "Falsa.Clave.De.Prueba", nullptr, false, DIST_ES)) return limpiar(), mal(d, n, "no se pudo preparar");
-    if (!esp_ptr_external_ram(p.teclas)) return tu_soltar_plan(p), limpiar(), mal(d, n, "el plan no está en la PSRAM");
+    if (!tu_planear(p, NO_T("Falsa.Clave.De.Prueba"), nullptr, false, DIST_ES)) return limpiar(), mal(d, n, TXT(NO_SE_PUDO_PREPARAR));
+    if (!esp_ptr_external_ram(p.teclas)) return tu_soltar_plan(p), limpiar(), mal(d, n, TXT(EL_PLAN_NO_ESTA_EN_LA_PSRAM));
     EscritorUsb e;
-    if (!tu_empezar(e, p, VEL_NORMAL, m->reloj)) return limpiar(), mal(d, n, "no empieza");
+    if (!tu_empezar(e, p, VEL_NORMAL, false, m->reloj)) return limpiar(), mal(d, n, TXT(NO_EMPIEZA_2));
     m->reloj += TU_CUENTA_MS;
     while (tu_activo(e) && e.escritas < 4) {
         tu_paso(e, s_sal_m, m->reloj);
@@ -950,11 +964,11 @@ bool t_memoria(char *d, size_t n)
     tu_cancelar(e, s_sal_m);
     size_t int1 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     limpiar();
-    if (!borradas) return mal(d, n, "las teclas ya escritas no se borran de la RAM");
-    if (e.plan.teclas) return mal(d, n, "al acabar, el plan sigue en la RAM");
+    if (!borradas) return mal(d, n, TXT(LAS_TECLAS_YA_ESCRITAS_NO_SE));
+    if (e.plan.teclas) return mal(d, n, TXT(AL_ACABAR_EL_PLAN_SIGUE_EN_LA));
     long dif = (long)int0 - (long)int1;
-    if (dif > 256) return mal(d, n, "la RAM interna libre bajó %ld bytes", dif);
-    snprintf(d, n, "el plan va en la PSRAM, cada tecla se borra al escribirla y al acabar sale entero; RAM interna: %+ld B",
+    if (dif > 256) return mal(d, n, TXT(LA_RAM_INTERNA_LIBRE_BAJO_BYTES), dif);
+    snprintf(d, n, TXT(EL_PLAN_VA_EN_LA_PSRAM_CADA),
              -dif);
     return true;
 }
@@ -963,30 +977,90 @@ bool t_memoria(char *d, size_t n)
 bool t_ajustes(char *d, size_t n)
 {
     uint8_t d0 = ajustes_usb_dist(), v0 = ajustes_usb_vel();
-    bool ok = ajustes_set_usb(DIST_US, VEL_LENTA) && ajustes_usb_dist() == DIST_US && ajustes_usb_vel() == VEL_LENTA &&
-              ajustes_set_usb(DIST_ES, VEL_NORMAL) && ajustes_usb_dist() == DIST_ES && ajustes_usb_vel() == VEL_NORMAL;
-    bool vuelta = ajustes_set_usb(d0, v0) && ajustes_usb_dist() == d0 && ajustes_usb_vel() == v0;
-    if (!ok) return mal(d, n, "la distribución o la velocidad no se guardan en la NVS");
-    if (!vuelta) return mal(d, n, "no se pudieron dejar como estaban");
-    snprintf(d, n, "se guardan en la NVS (clave «usb») y quedan como estaban: %s, %s", d0 == DIST_US ? "inglés" : "español",
-             v0 == VEL_LENTA ? "lenta" : "normal");
+    bool r0 = ajustes_usb_natural();
+    bool ok = ajustes_set_usb(DIST_US, VEL_LENTA, false) && ajustes_usb_dist() == DIST_US &&
+              ajustes_usb_vel() == VEL_LENTA && !ajustes_usb_natural() &&
+              ajustes_set_usb(DIST_ES, VEL_NORMAL, true) && ajustes_usb_dist() == DIST_ES &&
+              ajustes_usb_vel() == VEL_NORMAL && ajustes_usb_natural();
+    bool vuelta = ajustes_set_usb(d0, v0, r0) && ajustes_usb_dist() == d0 && ajustes_usb_vel() == v0 &&
+                  ajustes_usb_natural() == r0;
+    if (!ok) return mal(d, n, TXT(LA_DISTRIBUCION_O_LA_VELOCIDAD));
+    if (!vuelta) return mal(d, n, TXT(NO_SE_PUDIERON_DEJAR_COMO));
+    snprintf(d, n, TXT(SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y), d0 == DIST_US ? TXT(INGLES) : TXT(ESPANOL),
+             v0 == VEL_LENTA ? TXT(LENTA) : TXT(NORMAL), r0 ? TXT(SI) : TXT(NO_MINUSCULA));
+    return true;
+}
+
+// 12. Ritmo natural: la pausa entre teclas va al azar de la normal al doble; sin él, siempre la misma.
+// Pausas entre las letras (sin modificadores) de una escritura en el ordenador de mentira, con el reloj de 1 en 1.
+static bool pausas_ritmo(bool natural, uint32_t *mn, uint32_t *mx, uint32_t *suma, uint32_t *distintas,
+                         uint16_t *cuantas)
+{
+    Mentira *m = mentira_nueva();
+    if (!m) return false;
+    PlanUsb p;
+    // 104 letras sin Mayús ni AltGr: cada pausa = lo que tarda la tecla + la pausa hasta la siguiente.
+    if (!tu_planear(p, NO_T("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"),
+                    nullptr, false, DIST_US))
+        return false;
+    if (correr(*m, p, VEL_NORMAL, 0, nullptr, natural, 1) != ESC_HECHO || m->n < 100) return false;
+    uint32_t pt = tu_pausa_tecla(VEL_NORMAL);
+    bool vista[256] = {false};
+    *mn = UINT32_MAX;
+    *mx = *suma = *distintas = 0;
+    *cuantas = (uint16_t)(m->n - 1);
+    for (uint16_t i = 1; i < m->n; i++) {
+        uint32_t g = m->t_puls[i] - m->t_puls[i - 1];
+        g = g > pt ? g - pt : 0;   // (solo la pausa entre teclas)
+        *mn = g < *mn ? g : *mn;
+        *mx = g > *mx ? g : *mx;
+        *suma += g;
+        if (g < 256 && !vista[g]) {
+            vista[g] = true;
+            (*distintas)++;
+        }
+    }
+    return true;
+}
+
+bool t_ritmo(char *d, size_t n)
+{
+    uint32_t b = tu_pausa_entre(VEL_NORMAL);
+    uint32_t mn, mx, suma, dist;
+    uint16_t k;
+    if (!pausas_ritmo(false, &mn, &mx, &suma, &dist, &k)) return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR_INGLES));
+    limpiar();
+    if (mn != b || mx != b) return mal(d, n, TXT(SIN_RITMO_NATURAL_LAS_PAUSAS_NO), (unsigned)mn, (unsigned)mx);
+    if (!pausas_ritmo(true, &mn, &mx, &suma, &dist, &k)) return limpiar(), mal(d, n, TXT(NO_TERMINO_DE_ESCRIBIR_INGLES));
+    limpiar();
+    if (mn < b || mx > 2 * b)
+        return mal(d, n, TXT(CON_RITMO_NATURAL_UNA_PAUSA_SE), (unsigned)(mn < b ? mn : mx), (unsigned)b, (unsigned)(2 * b));
+    if (dist < 8) return mal(d, n, TXT(CON_RITMO_NATURAL_LAS_PAUSAS_CASI), (unsigned)dist);
+    // De media, la mitad más (1,5 veces); con 103 pausas, entre 1,3 y 1,7 veces salvo una mala suerte de 1 entre
+    // millones.
+    uint32_t media = (suma + k / 2) / k;
+    if (media * 10 < b * 13 || media * 10 > b * 17)
+        return mal(d, n, TXT(CON_RITMO_NATURAL_LA_MEDIA), (unsigned)media, (unsigned)(b * 13 / 10), (unsigned)(b * 17 / 10));
+    snprintf(d, n, TXT(PAUSAS_DE_A_MS_MEDIA_SIN_RITMO), (unsigned)mn, (unsigned)mx, (unsigned)media, (unsigned)b,
+             (unsigned)dist);
     return true;
 }
 
 }  // namespace
 
 const Prueba PRUEBAS_USB[] = {
-    {"Solo un teclado: lo que ve el ordenador", 0, t_descriptor},
-    {"Nadie puede reiniciarlo ni ponerlo en modo descarga por USB", 0, t_sin_serie},
-    {"Escribe lo que debe (español e inglés)", 0, t_escribir},
-    {"Nunca pulsa Intro; el Tab, solo entre usuario y contraseña", 0, t_intro_tab},
-    {"Letras imposibles y signos dudosos", 0, t_imposibles},
-    {"Bloq Mayús del ordenador: se quita y se vuelve a poner", 0, t_bloq},
-    {"Cancelar, quitar el cable y ordenador que no responde", 0, t_parar},
-    {"La cuenta atrás: cualquier tecla cancela", 0, t_capa},
-    {"Bloqueada o sin ordenador: no escribe", 0, t_bloqueada},
-    {"Lo que se escribe: en la PSRAM y borrado", 0, t_memoria},
-    {"Distribución y velocidad en la NVS", 0, t_ajustes},
+    {TX_SOLO_UN_TECLADO_LO_QUE_VE_EL, 0, t_descriptor},
+    {TX_NADIE_PUEDE_REINICIARLO_NI, 0, t_sin_serie},
+    {TX_ESCRIBE_LO_QUE_DEBE_ESPANOL_E, 0, t_escribir},
+    {TX_NUNCA_PULSA_INTRO_EL_TAB_SOLO, 0, t_intro_tab},
+    {TX_LETRAS_IMPOSIBLES_Y_SIGNOS, 0, t_imposibles},
+    {TX_BLOQ_MAYUS_DEL_ORDENADOR_SE, 0, t_bloq},
+    {TX_CANCELAR_QUITAR_EL_CABLE_Y, 0, t_parar},
+    {TX_LA_CUENTA_ATRAS_CUALQUIER_TECLA, 0, t_capa},
+    {TX_BLOQUEADA_O_SIN_ORDENADOR_NO, 0, t_bloqueada},
+    {TX_LO_QUE_SE_ESCRIBE_EN_LA_PSRAM_Y, 0, t_memoria},
+    {TX_DISTRIBUCION_Y_VELOCIDAD_EN_LA, 0, t_ajustes},
+    {TX_RITMO_NATURAL_PAUSAS_AL_AZAR, 0, t_ritmo},
 };
 const size_t N_PRUEBAS_USB = sizeof(PRUEBAS_USB) / sizeof(PRUEBAS_USB[0]);
 

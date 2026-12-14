@@ -7,8 +7,10 @@
 #include "autoprueba.h"
 #include "boveda.h"
 #include "crypto.h"
+#include "idioma.h"
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 
 // ---------------------------------------------------------------------------------
 // Ayudas
@@ -33,19 +35,20 @@ static size_t hex(const char *s, uint8_t *out, size_t max)
     return n;
 }
 
-// 103000 -> "103 000" (separador de miles con espacio, como recomienda la RAE)
+// 103000 -> "103 000" · "103,000" (el separador de miles del idioma: en español, un espacio, como recomienda la RAE)
 static const char *miles(uint32_t v, char *b, size_t n)
 {
+    const char m = idioma_separador_miles();
     if (v < 10000) snprintf(b, n, "%lu", (unsigned long)v);
-    else if (v < 1000000) snprintf(b, n, "%lu %03lu", (unsigned long)(v / 1000), (unsigned long)(v % 1000));
-    else snprintf(b, n, "%lu %03lu %03lu", (unsigned long)(v / 1000000), (unsigned long)(v / 1000 % 1000),
+    else if (v < 1000000) snprintf(b, n, "%lu%c%03lu", (unsigned long)(v / 1000), m, (unsigned long)(v % 1000));
+    else snprintf(b, n, "%lu%c%03lu%c%03lu", (unsigned long)(v / 1000000), m, (unsigned long)(v / 1000 % 1000), m,
                   (unsigned long)(v % 1000));
     return b;
 }
 
 static void segundos(uint32_t ms, char *b, size_t n)
 {
-    snprintf(b, n, "%lu,%02lu s", (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 10));
+    snprintf(b, n, "%lu%c%02lu s", (unsigned long)(ms / 1000), idioma_coma_decimal(), (unsigned long)(ms % 1000 / 10));
 }
 
 // ---------------------------------------------------------------------------------
@@ -79,12 +82,12 @@ static bool t_hmac_1(char *, size_t)
 {
     uint8_t k[20];
     memset(k, 0x0b, sizeof(k));
-    return probar_hmac(k, sizeof(k), "Hi There", "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+    return probar_hmac(k, sizeof(k), NO_T("Hi There"), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
 }
 
 static bool t_hmac_2(char *, size_t)
 {
-    return probar_hmac("Jefe", 4, "what do ya want for nothing?",
+    return probar_hmac(NO_T("Jefe"), 4, NO_T("what do ya want for nothing?"),
                        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
 }
 
@@ -186,7 +189,7 @@ static bool t_gcm_alterado(char *d, size_t n)
         for (size_t i = 0; i < g.nc; i++) nada = nada && vuelta[i] == 0;
         if (!abre && nada) rechazos++;
     }
-    snprintf(d, n, "%d de 5 alteraciones rechazadas", rechazos);
+    snprintf(d, n, TXT(DE_5_ALTERACIONES_RECHAZADAS), rechazos);
     return rechazos == 5;
 }
 
@@ -211,7 +214,7 @@ static bool t_gcm_psram(char *d, size_t n)
     free(a);
     free(b);
     free(c);
-    if (ok) snprintf(d, n, "%lu KB/s", (unsigned long)(200u * 1000u / (t ? t : 1)));
+    if (ok) snprintf(d, n, NO_T("%lu KB/s"), (unsigned long)(200u * 1000u / (t ? t : 1)));
     return ok;
 }
 
@@ -238,7 +241,7 @@ static bool t_pbkdf2_1(char *d, size_t n)
 
 static bool t_pbkdf2_80000(char *d, size_t n)
 {
-    return probar_pbkdf2("Password", "NaCl", 80000,
+    return probar_pbkdf2(NO_T("Password"), NO_T("NaCl"), 80000,
                          "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56"
                          "a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d", d, n);
 }
@@ -290,16 +293,16 @@ static bool t_codigo_rec(char *, size_t)
     char txt[CODIGO_REC_TXT], norm[CODIGO_REC_NORM];
     for (int i = 0; i < 16; i++) b[i] = (uint8_t)i;
     codigo_rec_formatear(b, txt);
-    bool ok = strcmp(txt, "AAAQE-AYEAU-DAOCA-JBIFQ-YDIOB") == 0;
+    bool ok = strcmp(txt, NO_T("AAAQE-AYEAU-DAOCA-JBIFQ-YDIOB")) == 0;
     memset(b, 0xFF, sizeof(b));
     codigo_rec_formatear(b, txt);
     ok = ok && strcmp(txt, "77777-77777-77777-77777-77777") == 0;
     // Tecleado a mano: minúsculas, espacios, un 0 por una O; y entradas no válidas.
-    ok = ok && codigo_rec_normalizar("aaaqe ayeau da0ca jbifq ydiob", norm) &&
-         strcmp(norm, "AAAQEAYEAUDAOCAJBIFQYDIOB") == 0;
-    ok = ok && !codigo_rec_normalizar("AAAQE-AYEAU-DAOCA-JBIFQ-YDIO", norm);    // 24
-    ok = ok && !codigo_rec_normalizar("AAAQE-AYEAU-DAOCA-JBIFQ-YDIO9", norm);   // 9 no vale
-    ok = ok && !codigo_rec_normalizar("AAAQE-AYEAU-DAOCA-JBIFQ-YDIOBB", norm);  // 26
+    ok = ok && codigo_rec_normalizar(NO_T("aaaqe ayeau da0ca jbifq ydiob"), norm) &&
+         strcmp(norm, NO_T("AAAQEAYEAUDAOCAJBIFQYDIOB")) == 0;
+    ok = ok && !codigo_rec_normalizar(NO_T("AAAQE-AYEAU-DAOCA-JBIFQ-YDIO"), norm);    // 24
+    ok = ok && !codigo_rec_normalizar(NO_T("AAAQE-AYEAU-DAOCA-JBIFQ-YDIO9"), norm);   // 9 no vale
+    ok = ok && !codigo_rec_normalizar(NO_T("AAAQE-AYEAU-DAOCA-JBIFQ-YDIOBB"), norm);  // 26
     // Uno nuevo del TRNG: formato correcto y distinto del siguiente.
     char otro[CODIGO_REC_TXT];
     ok = ok && codigo_rec_generar(txt) && codigo_rec_generar(otro) && strlen(txt) == 29 &&
@@ -323,13 +326,13 @@ static bool t_trng_monobit(char *d, size_t n)
 {
     s_muestra_ok = trng_llenar(s_muestra, sizeof(s_muestra));
     if (!s_muestra_ok) {
-        snprintf(d, n, "el TRNG no responde");
+        snprintf(d, n, TXT(EL_TRNG_NO_RESPONDE));
         return false;
     }
     uint32_t unos = 0;
     for (size_t i = 0; i < sizeof(s_muestra); i++) unos += (uint32_t)__builtin_popcount(s_muestra[i]);
     char b[16];
-    snprintf(d, n, "%s unos de 20 000", miles(unos, b, sizeof(b)));
+    snprintf(d, n, TXT(UNOS_DE_20_000), miles(unos, b, sizeof(b)));
     return unos > 9725 && unos < 10275;
 }
 
@@ -383,7 +386,7 @@ static bool t_trng_rachas(char *d, size_t n)
     for (int b = 0; b < 2; b++)
         for (int l = 1; l <= 6; l++)
             if (s_rachas[b][l] >= MIN[l] && s_rachas[b][l] <= MAX[l]) bien++;
-    snprintf(d, n, "%d de 12 intervalos", bien);
+    snprintf(d, n, TXT(DE_12_INTERVALOS), bien);
     return bien == 12;
 }
 
@@ -391,7 +394,7 @@ static bool t_trng_racha_larga(char *d, size_t n)
 {
     if (!s_muestra_ok) return false;
     contar_rachas();
-    snprintf(d, n, "la más larga: %lu bits", (unsigned long)s_racha_max);
+    snprintf(d, n, TXT(LA_MAS_LARGA_BITS), (unsigned long)s_racha_max);
     return s_racha_max < 26;
 }
 
@@ -407,31 +410,31 @@ static bool t_trng_distintas(char *, size_t)
 }
 
 const Prueba PRUEBAS_CIFRADO[] = {
-    {"SHA-256 «abc» (FIPS 180-2)", 0, t_sha_abc},
-    {"SHA-256 de 448 bits (FIPS 180-2)", 0, t_sha_448},
-    {"HMAC-SHA256 (RFC 4231, caso 1)", 0, t_hmac_1},
-    {"HMAC-SHA256 (RFC 4231, caso 2)", 0, t_hmac_2},
-    {"AES-256-GCM NIST CAVP: sin datos", 0, t_gcm_cavp_vacio},
-    {"AES-256-GCM NIST CAVP: 16 bytes", 0, t_gcm_cavp_16},
-    {"AES-256-GCM NIST CAVP: solo AAD", 0, t_gcm_cavp_aad},
-    {"AES-256-GCM NIST CAVP: 16 bytes + AAD", 0, t_gcm_cavp_16_aad},
-    {"AES-256-GCM NIST (GCM, caso 13)", 0, t_gcm_13},
-    {"AES-256-GCM NIST (GCM, caso 14)", 0, t_gcm_14},
-    {"AES-256-GCM NIST (GCM, caso 15)", 0, t_gcm_15},
-    {"AES-256-GCM NIST (GCM, caso 16, AAD)", 0, t_gcm_16},
-    {"AES-256-GCM rechaza datos alterados", 0, t_gcm_alterado},
-    {"AES-256-GCM con 200 KB en la PSRAM", PR_LENTA, t_gcm_psram},
-    {"PBKDF2-SHA256 (RFC 7914 §11, c = 1)", 0, t_pbkdf2_1},
-    {"PBKDF2-SHA256 (RFC 7914 §11, c = 80 000)", PR_LENTA, t_pbkdf2_80000},
-    {"HKDF-SHA256 (RFC 5869, caso 1)", 0, t_hkdf_1},
-    {"HKDF-SHA256 (RFC 5869, caso 2)", 0, t_hkdf_2},
-    {"HKDF-SHA256 (RFC 5869, caso 3)", 0, t_hkdf_3},
-    {"Código de recuperación (base32)", 0, t_codigo_rec},
-    {"TRNG: monobit (FIPS 140-2)", 0, t_trng_monobit},
-    {"TRNG: póker (FIPS 140-2)", 0, t_trng_poker},
-    {"TRNG: rachas (FIPS 140-2)", 0, t_trng_rachas},
-    {"TRNG: racha larga (FIPS 140-2)", 0, t_trng_racha_larga},
-    {"TRNG: muestras siempre distintas", 0, t_trng_distintas},
+    {TX_SHA_256_ABC_FIPS_180_2, 0, t_sha_abc},
+    {TX_SHA_256_DE_448_BITS_FIPS_180_2, 0, t_sha_448},
+    {TX_HMAC_SHA256_RFC_4231_CASO_1, 0, t_hmac_1},
+    {TX_HMAC_SHA256_RFC_4231_CASO_2, 0, t_hmac_2},
+    {TX_AES_256_GCM_NIST_CAVP_SIN_DATOS, 0, t_gcm_cavp_vacio},
+    {TX_AES_256_GCM_NIST_CAVP_16_BYTES, 0, t_gcm_cavp_16},
+    {TX_AES_256_GCM_NIST_CAVP_SOLO_AAD, 0, t_gcm_cavp_aad},
+    {TX_AES_256_GCM_NIST_CAVP_16_BYTES_2, 0, t_gcm_cavp_16_aad},
+    {TX_AES_256_GCM_NIST_GCM_CASO_13, 0, t_gcm_13},
+    {TX_AES_256_GCM_NIST_GCM_CASO_14, 0, t_gcm_14},
+    {TX_AES_256_GCM_NIST_GCM_CASO_15, 0, t_gcm_15},
+    {TX_AES_256_GCM_NIST_GCM_CASO_16_AAD, 0, t_gcm_16},
+    {TX_AES_256_GCM_RECHAZA_DATOS, 0, t_gcm_alterado},
+    {TX_AES_256_GCM_CON_200_KB_EN_LA, PR_LENTA, t_gcm_psram},
+    {TX_PBKDF2_SHA256_RFC_7914_11_C_1, 0, t_pbkdf2_1},
+    {TX_PBKDF2_SHA256_RFC_7914_11_C_80, PR_LENTA, t_pbkdf2_80000},
+    {TX_HKDF_SHA256_RFC_5869_CASO_1, 0, t_hkdf_1},
+    {TX_HKDF_SHA256_RFC_5869_CASO_2, 0, t_hkdf_2},
+    {TX_HKDF_SHA256_RFC_5869_CASO_3, 0, t_hkdf_3},
+    {TX_CODIGO_DE_RECUPERACION_BASE32, 0, t_codigo_rec},
+    {TX_TRNG_MONOBIT_FIPS_140_2, 0, t_trng_monobit},
+    {TX_TRNG_POKER_FIPS_140_2, 0, t_trng_poker},
+    {TX_TRNG_RACHAS_FIPS_140_2, 0, t_trng_rachas},
+    {TX_TRNG_RACHA_LARGA_FIPS_140_2, 0, t_trng_racha_larga},
+    {TX_TRNG_MUESTRAS_SIEMPRE_DISTINTAS, 0, t_trng_distintas},
 };
 const size_t N_PRUEBAS_CIFRADO = sizeof(PRUEBAS_CIFRADO) / sizeof(PRUEBAS_CIFRADO[0]);
 
@@ -447,14 +450,14 @@ static bool t_pb_medir(char *d, size_t n)
     if (!pbkdf2_calibrar(PBKDF2_OBJETIVO_MS, &vel, &N)) return false;
     s_n_calibrado = N;
     char a[16], b[16];
-    snprintf(d, n, "%s por segundo; N = %s", miles(vel, a, sizeof(a)), miles(N, b, sizeof(b)));
+    snprintf(d, n, TXT(POR_SEGUNDO_N), miles(vel, a, sizeof(a)), miles(N, b, sizeof(b)));
     return vel > 0;
 }
 
 static bool t_pb_comprobar(char *d, size_t n)
 {
     if (!s_n_calibrado) return false;
-    static const char PWD[] = "contraseña de prueba";
+    static const char PWD[] = NO_T("contraseña de prueba");
     uint8_t sal[SAL_TAM], out[CLAVE_TAM];
     memset(sal, 0x33, sizeof(sal));
     uint32_t t0 = cripto_ms();
@@ -463,13 +466,13 @@ static bool t_pb_comprobar(char *d, size_t n)
     cripto_borrar(out, sizeof(out));
     char s[16];
     segundos(t, s, sizeof(s));
-    snprintf(d, n, "tardó %s (bien entre 2 y 3 s)", s);
+    snprintf(d, n, TXT(TARDO_BIEN_ENTRE_2_Y_3_S), s);
     return ok && t >= 2000 && t <= 3000;
 }
 
 const Prueba PRUEBAS_PBKDF2[] = {
-    {"Medir la velocidad de PBKDF2", PR_LENTA | PR_CRITICA, t_pb_medir},
-    {"Comprobar el tiempo con ese N", PR_LENTA, t_pb_comprobar},
+    {TX_MEDIR_LA_VELOCIDAD_DE_PBKDF2, PR_LENTA | PR_CRITICA, t_pb_medir},
+    {TX_COMPROBAR_EL_TIEMPO_CON_ESE_N, PR_LENTA, t_pb_comprobar},
 };
 const size_t N_PRUEBAS_PBKDF2 = sizeof(PRUEBAS_PBKDF2) / sizeof(PRUEBAS_PBKDF2[0]);
 
@@ -482,11 +485,11 @@ static const char RUTA_COPIA[] = DIR_P "/" ARCHIVO_CLAVES_COPIA;
 static const char RUTA_DATOS[] = DIR_P "/" ARCHIVO_DATOS;
 static const uint32_t ITER_PRUEBA = 2000;   // reducido: la real usa el N calibrado
 
-static const char PWD1[] = "caballo grapa bateria correcta";
-static const char PWD2[] = "otra frase de prueba distinta";
-static const char COAC[] = "codigo de coaccion de prueba";
-static const char PREG[] = "¿Pregunta de prueba?";
-static const char RESP[] = "respuesta de prueba";
+static const char PWD1[] = NO_T("caballo grapa bateria correcta");
+static const char PWD2[] = NO_T("otra frase de prueba distinta");
+static const char COAC[] = NO_T("codigo de coaccion de prueba");
+static const char PREG[] = NO_T("¿Pregunta de prueba?");
+static const char RESP[] = NO_T("respuesta de prueba");
 static const uint8_t MAC_FALSA[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
 static struct {
@@ -536,7 +539,7 @@ static bool b_preparar(char *d, size_t n)
     B.habia_carpeta = ss_es_carpeta(CARPETA_SEGURA);
     ss_borrar_arbol(DIR_P);   // restos de una prueba interrumpida
     B.preparada = ss_crear_carpeta(DIR_P) && ss_es_carpeta(DIR_P);
-    snprintf(d, n, "%s", B.preparada ? DIR_P "/" : "no se puede escribir en la SD (¿hay tarjeta?)");
+    snprintf(d, n, "%s", B.preparada ? DIR_P "/" : TXT(NO_SE_PUEDE_ESCRIBIR_EN_LA_SD));
     return B.preparada;
 }
 
@@ -559,7 +562,7 @@ static bool b_crear(char *d, size_t n)
     cripto_borrar(norm, sizeof(norm));
     ok = ok && ss_tamano(RUTA_CLAVES) == CAB_TAM && ss_tamano(RUTA_COPIA) == CAB_TAM;
     char b[16];
-    snprintf(d, n, "principal y copia; N = %s (reducido)", miles(ITER_PRUEBA, b, sizeof(b)));
+    snprintf(d, n, TXT(PRINCIPAL_Y_COPIA_N_REDUCIDO), miles(ITER_PRUEBA, b, sizeof(b)));
     return ok;
 }
 
@@ -578,7 +581,7 @@ static bool b_mal(char *, size_t)
 {
     CabeceraClaves c;
     uint8_t dek[CLAVE_TAM];
-    bool ok = cab_cargar(DIR_P, &c, nullptr) && intento(c, "caballo grapa bateria correctA", dek) == CLAVE_MAL &&
+    bool ok = cab_cargar(DIR_P, &c, nullptr) && intento(c, NO_T("caballo grapa bateria correctA"), dek) == CLAVE_MAL &&
               todo_ceros(dek, CLAVE_TAM) && intento(c, "", dek) == CLAVE_MAL;
     cripto_borrar(dek, sizeof(dek));
     return ok;
@@ -589,7 +592,7 @@ static bool b_coaccion(char *d, size_t n)
     CabeceraClaves c;
     uint8_t dek[CLAVE_TAM];
     bool ok = cab_cargar(DIR_P, &c, nullptr) && intento(c, COAC, dek) == CLAVE_COACCION && todo_ceros(dek, CLAVE_TAM);
-    snprintf(d, n, "se reconoce y no da la clave");
+    snprintf(d, n, TXT(SE_RECONOCE_Y_NO_DA_LA_CLAVE));
     return ok;
 }
 
@@ -616,7 +619,7 @@ static bool b_pregunta(char *, size_t)
     CabeceraClaves c;
     uint8_t h[HASH_TAM];
     bool ok = cab_cargar(DIR_P, &c, nullptr) && derivar(c, c.pregunta[0].sal, RESP, h) &&
-              cab_comprobar_respuesta(c, 0, h) && derivar(c, c.pregunta[0].sal, "otra respuesta", h) &&
+              cab_comprobar_respuesta(c, 0, h) && derivar(c, c.pregunta[0].sal, NO_T("otra respuesta"), h) &&
               !cab_comprobar_respuesta(c, 0, h);
     cripto_borrar(h, sizeof(h));
     return ok;
@@ -636,7 +639,7 @@ static bool b_cambiar(char *d, size_t n)
     cripto_borrar(k, sizeof(k));
     cripto_borrar(dek, sizeof(dek));
     cripto_borrar(norm, sizeof(norm));
-    snprintf(d, n, "la vieja ya no abre; la DEK no cambia");
+    snprintf(d, n, TXT(LA_VIEJA_YA_NO_ABRE_LA_DEK_NO));
     return ok;
 }
 
@@ -655,13 +658,13 @@ static bool b_copia(char *d, size_t n)
     ok = ok && cab_cargar(DIR_P, &c, &origen) && origen == 1 && intento(c, PWD2, dek) == CLAVE_OK &&
          cab_cargar(DIR_P, &c, &origen2) && origen2 == 0;
     cripto_borrar(dek, sizeof(dek));
-    snprintf(d, n, "principal dañada: se usa la copia y se repara");
+    snprintf(d, n, TXT(PRINCIPAL_DANADA_SE_USA_LA_COPIA));
     return ok;
 }
 
 static void texto_nota(int i, char *b, size_t n)
 {
-    snprintf(b, n, "Nota de prueba %d: ñandú, cigüeña, ¿qué tal? ¡Hola!", i);
+    snprintf(b, n, NO_T("Nota de prueba %d: ñandú, cigüeña, ¿qué tal? ¡Hola!"), i);
 }
 
 static bool es_nota(const uint8_t *datos, size_t n, int i)
@@ -709,7 +712,7 @@ static bool b_datos(char *d, size_t n)
     char tmp[SS_RUTA_MAX];
     ok = ok && cargar_nota(5, SS_ARCHIVO) && copia_es(1, 4) && copia_es(2, 3) && copia_es(3, 2) &&
          ss_ruta_tmp(RUTA_DATOS, tmp, sizeof(tmp)) && !ss_existe(tmp);
-    snprintf(d, n, "5 guardados: última = 5; copias = 4, 3 y 2");
+    snprintf(d, n, TXT(N_5_GUARDADOS_ULTIMA_5_COPIAS_4_3));
     return ok;
 }
 
@@ -724,7 +727,7 @@ static bool b_alterado(char *d, size_t n)
     }
     free(b);
     ok = ok && cargar_nota(4, SS_COPIA_1) && cargar_nota(4, SS_ARCHIVO);
-    snprintf(d, n, "se rechaza y se recupera la copia 1");
+    snprintf(d, n, TXT(SE_RECHAZA_Y_SE_RECUPERA_LA));
     return ok;
 }
 
@@ -750,7 +753,7 @@ static bool b_corte(char *d, size_t n)
     // 2) Corte a mitad de escribir: .tmp cortado y sin archivo -> se usa la copia 1.
     ok = ok && escribir_cont_nota(tmp, 7, 40) && ss_borrar(RUTA_DATOS) && cargar_nota(4, SS_COPIA_1) &&
          !ss_existe(tmp) && cargar_nota(4, SS_ARCHIVO);
-    snprintf(d, n, "nada se pierde ni se corrompe");
+    snprintf(d, n, TXT(NADA_SE_PIERDE_NI_SE_CORROMPE));
     return ok;
 }
 
@@ -767,7 +770,7 @@ static bool b_destruir(char *d, size_t n)
     // Destrucción completa: cabecera, copia y .tmp sobrescritos y borrados; ya no se puede abrir.
     ok = ok && cab_destruir(DIR_P) && !ss_existe(RUTA_CLAVES) && !ss_existe(RUTA_COPIA) &&
          !cab_cargar(DIR_P, &c, nullptr);
-    snprintf(d, n, "sobrescrita con el TRNG y borrada");
+    snprintf(d, n, TXT(SOBRESCRITA_CON_EL_TRNG_Y));
     return ok;
 }
 
@@ -779,7 +782,7 @@ static bool b_limpiar(char *d, size_t n)
         if (!habia) ss_borrar_carpeta_vacia(CARPETA_SEGURA);   // la tarjeta queda como estaba
     }
     cripto_borrar(&B, sizeof(B));
-    if (d) snprintf(d, n, "%s", ok ? "la tarjeta queda como estaba" : "no se pudo borrar");
+    if (d) snprintf(d, n, "%s", ok ? TXT(LA_TARJETA_QUEDA_COMO_ESTABA) : TXT(NO_SE_PUDO_BORRAR));
     return ok;
 }
 
@@ -789,19 +792,19 @@ void autoprueba_boveda_limpiar()
 }
 
 const Prueba PRUEBAS_BOVEDA[] = {
-    {"Preparar la carpeta de prueba", PR_CRITICA, b_preparar},
-    {"Crear la cabecera de claves", PR_CRITICA, b_crear},
-    {"Abrir con la contraseña", 0, b_abrir},
-    {"Rechazar una contraseña incorrecta", 0, b_mal},
-    {"Código de coacción", 0, b_coaccion},
-    {"Abrir con el código de recuperación", 0, b_recuperacion},
-    {"Pregunta de seguridad", 0, b_pregunta},
-    {"Cambiar la contraseña", 0, b_cambiar},
-    {"Cabecera dañada: usar la copia", 0, b_copia},
-    {"Datos cifrados y 3 copias de seguridad", 0, b_datos},
-    {"Datos alterados: rechazo", 0, b_alterado},
-    {"Corte de luz simulado al guardar", 0, b_corte},
-    {"Destrucción de la cabecera", 0, b_destruir},
-    {"Borrar la carpeta de prueba", PR_SIEMPRE, b_limpiar},
+    {TX_PREPARAR_LA_CARPETA_DE_PRUEBA, PR_CRITICA, b_preparar},
+    {TX_CREAR_LA_CABECERA_DE_CLAVES, PR_CRITICA, b_crear},
+    {TX_ABRIR_CON_LA_CONTRASENA, 0, b_abrir},
+    {TX_RECHAZAR_UNA_CONTRASENA, 0, b_mal},
+    {TX_CODIGO_DE_COACCION, 0, b_coaccion},
+    {TX_ABRIR_CON_EL_CODIGO_DE, 0, b_recuperacion},
+    {TX_PREGUNTA_DE_SEGURIDAD, 0, b_pregunta},
+    {TX_CAMBIAR_LA_CONTRASENA, 0, b_cambiar},
+    {TX_CABECERA_DANADA_USAR_LA_COPIA, 0, b_copia},
+    {TX_DATOS_CIFRADOS_Y_3_COPIAS_DE, 0, b_datos},
+    {TX_DATOS_ALTERADOS_RECHAZO, 0, b_alterado},
+    {TX_CORTE_DE_LUZ_SIMULADO_AL_GUARDAR, 0, b_corte},
+    {TX_DESTRUCCION_DE_LA_CABECERA, 0, b_destruir},
+    {TX_BORRAR_LA_CARPETA_DE_PRUEBA, PR_SIEMPRE, b_limpiar},
 };
 const size_t N_PRUEBAS_BOVEDA = sizeof(PRUEBAS_BOVEDA) / sizeof(PRUEBAS_BOVEDA[0]);

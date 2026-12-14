@@ -16,6 +16,7 @@
 #include "grabadora.h"
 #include "memoria.h"
 #include "storage_seguro.h"
+#include "textos.h"
 #ifdef ARDUINO
 #include <Arduino.h>
 #endif
@@ -143,8 +144,8 @@ static bool leer_entero(const char *ruta, const uint8_t dek[CLAVE_TAM], uint64_t
 static bool t_ida_vuelta(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
-    if (!ss_crear_carpeta(DIR_GRAB)) return mal(d, n, "no se pudo crear %s", DIR_GRAB);
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
+    if (!ss_crear_carpeta(DIR_GRAB)) return mal(d, n, TXT(NO_SE_PUDO_CREAR), DIR_GRAB);
     uint8_t dek[CLAVE_TAM];
     dek_prueba(dek, 0);
     static const uint32_t TAMS[] = {0, 1, 2, FLUJO_BLOQUE - 1, FLUJO_BLOQUE, FLUJO_BLOQUE + 1, 3 * FLUJO_BLOQUE + 100};
@@ -152,14 +153,14 @@ static bool t_ida_vuelta(char *d, size_t n)
     ruta_de("a.bvg", ruta, sizeof(ruta));
     for (uint32_t t : TAMS) {
         uint64_t leido = 0;
-        if (!escribir_falso(ruta, dek, t, false, 0, b)) return mal(d, n, "no se pudo escribir %u bytes", (unsigned)t);
+        if (!escribir_falso(ruta, dek, t, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_BYTES), (unsigned)t);
         long tam = ss_tamano(ruta);
-        if (tam < 0 || (uint64_t)tam != flujo_tam(t)) return mal(d, n, "%u bytes ocupan %ld (deberían %llu)", (unsigned)t, tam,
+        if (tam < 0 || (uint64_t)tam != flujo_tam(t)) return mal(d, n, TXT(BYTES_OCUPAN_DEBERIAN), (unsigned)t, tam,
                                                                   (unsigned long long)flujo_tam(t));
         if (!leer_entero(ruta, dek, &leido, true, b) || leido != t)
-            return mal(d, n, "%u bytes no vuelven iguales (%llu)", (unsigned)t, (unsigned long long)leido);
+            return mal(d, n, TXT(BYTES_NO_VUELVEN_IGUALES), (unsigned)t, (unsigned long long)leido);
     }
-    snprintf(d, n, "%u tamaños (de 0 a 3 bloques y pico): cifrado por bloques de %u B y de vuelta, byte a byte",
+    snprintf(d, n, TXT(TAMANOS_DE_0_A_3_BLOQUES_Y_PICO),
              (unsigned)(sizeof(TAMS) / sizeof(TAMS[0])), (unsigned)FLUJO_BLOQUE);
     return true;
 }
@@ -168,7 +169,7 @@ static bool t_ida_vuelta(char *d, size_t n)
 static bool t_sin_claro(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM];
     dek_prueba(dek, 0);
     char r1[SS_RUTA_MAX], r2[SS_RUTA_MAX];
@@ -176,7 +177,7 @@ static bool t_sin_claro(char *d, size_t n)
     ruta_de("b2.bvg", r2, sizeof(r2));
     const uint32_t T = 2 * FLUJO_BLOQUE + 500;
     if (!escribir_falso(r1, dek, T, false, 0, b) || !escribir_falso(r2, dek, T, false, 0, b))
-        return mal(d, n, "no se pudo escribir");
+        return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
     size_t n1 = 0, n2 = 0;
     uint8_t *a1 = ss_leer(r1, &n1, 1u << 20), *a2 = ss_leer(r2, &n2, 1u << 20);
     bool ok = a1 && a2 && n1 == n2;
@@ -189,14 +190,14 @@ static bool t_sin_claro(char *d, size_t n)
     if (!ok) {
         free(a1);
         free(a2);
-        return mal(d, n, "se ve audio sin cifrar en la tarjeta");
+        return mal(d, n, TXT(SE_VE_AUDIO_SIN_CIFRAR_EN_LA));
     }
     // El mismo audio dos veces: sal, prefijo del nonce y bloques distintos.
     bool distinto = memcmp(a1 + 8, a2 + 8, 39) != 0 && memcmp(a1 + CONT_CAB, a2 + CONT_CAB, 64) != 0;
     free(a1);
     free(a2);
-    if (!distinto) return mal(d, n, "dos archivos con el mismo audio salen iguales (¿nonce repetido?)");
-    snprintf(d, n, "ni un trozo del audio en claro; el mismo audio dos veces sale distinto (sal y nonce nuevos)");
+    if (!distinto) return mal(d, n, TXT(DOS_ARCHIVOS_CON_EL_MISMO_AUDIO));
+    snprintf(d, n, TXT(NI_UN_TROZO_DEL_AUDIO_EN_CLARO));
     return true;
 }
 
@@ -204,21 +205,21 @@ static bool t_sin_claro(char *d, size_t n)
 static bool t_manipular(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM], otra[CLAVE_TAM];
     dek_prueba(dek, 0);
     dek_prueba(otra, 1);
     const uint32_t T = 3 * FLUJO_BLOQUE + 300;   // 3 llenos + el último
     char ruta[SS_RUTA_MAX];
     ruta_de("c.bvg", ruta, sizeof(ruta));
-    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, "no se pudo escribir");
+    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
     size_t m = 0;
     uint8_t *orig = ss_leer(ruta, &m, 1u << 20);
-    if (!orig) return mal(d, n, "no se pudo leer");
+    if (!orig) return mal(d, n, TXT(NO_SE_PUDO_LEER));
     uint8_t *x = (uint8_t *)mem_datos(m + FLUJO_BLOQUE_CIF);
     if (!x) {
         free(orig);
-        return mal(d, n, "sin memoria");
+        return mal(d, n, TXT(SIN_MEMORIA));
     }
     const char *fallo = nullptr;
     uint64_t leido = 0;
@@ -228,36 +229,36 @@ static bool t_manipular(char *d, size_t n)
         const char *que = "";
         const uint8_t *k = dek;
         switch (c) {
-        case 0: x[flujo_pos(1) + 100] ^= 1; que = "un bit cambiado en un bloque"; break;
-        case 1: x[5] ^= 1; que = "la cabecera cambiada (tipo)"; break;
-        case 2: x[20] ^= 1; que = "la sal cambiada"; break;
+        case 0: x[flujo_pos(1) + 100] ^= 1; que = TXT(UN_BIT_CAMBIADO_EN_UN_BLOQUE); break;
+        case 1: x[5] ^= 1; que = TXT(LA_CABECERA_CAMBIADA_TIPO); break;
+        case 2: x[20] ^= 1; que = TXT(LA_SAL_CAMBIADA); break;
         case 3:   // los bloques 0 y 1 cambiados de sitio
             memcpy(x + flujo_pos(0), orig + flujo_pos(1), FLUJO_BLOQUE_CIF);
             memcpy(x + flujo_pos(1), orig + flujo_pos(0), FLUJO_BLOQUE_CIF);
-            que = "dos bloques cambiados de sitio";
+            que = TXT(DOS_BLOQUES_CAMBIADOS_DE_SITIO);
             break;
-        case 4: tam = (size_t)flujo_pos(3); que = "sin el último bloque (cortado)"; break;
-        case 5: tam = (size_t)flujo_pos(2); que = "sin los dos últimos bloques"; break;
+        case 4: tam = (size_t)flujo_pos(3); que = TXT(SIN_EL_ULTIMO_BLOQUE_CORTADO); break;
+        case 5: tam = (size_t)flujo_pos(2); que = TXT(SIN_LOS_DOS_ULTIMOS_BLOQUES); break;
         case 6:   // un bloque de más (copia del 2) antes del último
             memcpy(x + flujo_pos(4), orig + flujo_pos(3), m - flujo_pos(3));
             memcpy(x + flujo_pos(3), orig + flujo_pos(2), FLUJO_BLOQUE_CIF);
             tam = m + FLUJO_BLOQUE_CIF;
-            que = "un bloque repetido de más";
+            que = TXT(UN_BLOQUE_REPETIDO_DE_MAS);
             break;
-        case 7: k = otra; que = "otra DEK (otra bóveda)"; break;
-        case 8: tam = (size_t)flujo_pos(3) - 100; que = "cortado a mitad de un bloque"; break;
+        case 7: k = otra; que = TXT(OTRA_DEK_OTRA_BOVEDA); break;
+        case 8: tam = (size_t)flujo_pos(3) - 100; que = TXT(CORTADO_A_MITAD_DE_UN_BLOQUE); break;
         }
         char r2[SS_RUTA_MAX];
         ruta_de("c2.bvg", r2, sizeof(r2));
         SsArchivo *a = ss_abrir(r2, SS_CREAR);
         bool esc = a && ss_escribir(a, x, tam);
-        if (!ss_cerrar(a) || !esc) fallo = "no se pudo escribir la copia";
+        if (!ss_cerrar(a) || !esc) fallo = TXT(NO_SE_PUDO_ESCRIBIR_LA_COPIA);
         else if (leer_entero(r2, k, &leido, false, b)) fallo = que;
     }
     free(x);
     free(orig);
-    if (fallo) return mal(d, n, "se aceptó: %s", fallo);
-    snprintf(d, n, "9 manipulaciones rechazadas (bit cambiado, cabecera, sal, bloques de sitio, cortado, de más, otra DEK)");
+    if (fallo) return mal(d, n, TXT(SE_ACEPTO), fallo);
+    snprintf(d, n, TXT(N_9_MANIPULACIONES_RECHAZADAS_BIT));
     return true;
 }
 
@@ -265,7 +266,7 @@ static bool t_manipular(char *d, size_t n)
 static bool t_recuperar(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM], otra[CLAVE_TAM];
     dek_prueba(dek, 0);
     dek_prueba(otra, 1);
@@ -274,49 +275,48 @@ static bool t_recuperar(char *d, size_t n)
     uint64_t q = 0, leido = 0;
     uint8_t marca = 0;
     // a) cortado con un bloque a medias detrás: quedan los 3 llenos, cerrado con la marca 2
-    if (!escribir_falso(ruta, dek, 3 * FLUJO_BLOQUE + 5000, true, 3000, b)) return mal(d, n, "no se pudo escribir (a)");
+    if (!escribir_falso(ruta, dek, 3 * FLUJO_BLOQUE + 5000, true, 3000, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_A));
     ResultadoRecuperar r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
-    if (r != FR_CERRADO || q != 3 * FLUJO_BLOQUE) return mal(d, n, "a medias: resultado %d, %llu bytes", (int)r, (unsigned long long)q);
+    if (r != FR_CERRADO || q != 3 * FLUJO_BLOQUE) return mal(d, n, TXT(A_MEDIAS_RESULTADO_BYTES), (int)r, (unsigned long long)q);
     if (!leer_entero(ruta, dek, &leido, true, b, &marca) || leido != q || marca != 2)
-        return mal(d, n, "a medias: tras cerrarlo no se lee entero (%llu, marca %u)", (unsigned long long)leido, (unsigned)marca);
+        return mal(d, n, TXT(A_MEDIAS_TRAS_CERRARLO_NO_SE_LEE), (unsigned long long)leido, (unsigned)marca);
     // b) otra vez: ya está completo, no cambia nada
     long antes = ss_tamano(ruta);
     r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
     if (r != FR_COMPLETO || q != 3 * FLUJO_BLOQUE || ss_tamano(ruta) != antes)
-        return mal(d, n, "recuperar dos veces cambia el archivo (%d)", (int)r);
+        return mal(d, n, TXT(RECUPERAR_DOS_VECES_CAMBIA_EL), (int)r);
     // c) cortado justo entre bloques
-    if (!escribir_falso(ruta, dek, 2 * FLUJO_BLOQUE, true, 0, b)) return mal(d, n, "no se pudo escribir (c)");
+    if (!escribir_falso(ruta, dek, 2 * FLUJO_BLOQUE, true, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_C));
     r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
     if (r != FR_CERRADO || q != 2 * FLUJO_BLOQUE || !leer_entero(ruta, dek, &leido, true, b) || leido != q)
-        return mal(d, n, "entre bloques: %d, %llu", (int)r, (unsigned long long)q);
+        return mal(d, n, TXT(ENTRE_BLOQUES), (int)r, (unsigned long long)q);
     // d) completo (el corte llegó tras cerrarlo): se queda entero, con su último bloque normal
-    if (!escribir_falso(ruta, dek, FLUJO_BLOQUE + 777, false, 0, b)) return mal(d, n, "no se pudo escribir (d)");
+    if (!escribir_falso(ruta, dek, FLUJO_BLOQUE + 777, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_D));
     r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
     if (r != FR_COMPLETO || q != FLUJO_BLOQUE + 777 || !leer_entero(ruta, dek, &leido, true, b, &marca) || marca != 1)
-        return mal(d, n, "completo: %d, %llu", (int)r, (unsigned long long)q);
+        return mal(d, n, TXT(COMPLETO), (int)r, (unsigned long long)q);
     // e) un bloque dañado en medio: se queda lo de antes
-    if (!escribir_falso(ruta, dek, 4 * FLUJO_BLOQUE, true, 0, b)) return mal(d, n, "no se pudo escribir (e)");
-    if (!alterar_byte(ruta, flujo_pos(2) + 9)) return mal(d, n, "no se pudo dañar (e)");
+    if (!escribir_falso(ruta, dek, 4 * FLUJO_BLOQUE, true, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_E));
+    if (!alterar_byte(ruta, flujo_pos(2) + 9)) return mal(d, n, TXT(NO_SE_PUDO_DANAR_E));
     r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
     if (r != FR_CERRADO || q != 2 * FLUJO_BLOQUE || !leer_entero(ruta, dek, &leido, true, b) || leido != q)
-        return mal(d, n, "bloque dañado: %d, %llu", (int)r, (unsigned long long)q);
+        return mal(d, n, TXT(BLOQUE_DANADO), (int)r, (unsigned long long)q);
     // f) solo media cabecera; g) no existe; h) de otra bóveda
     {
         SsArchivo *a = ss_abrir(ruta, SS_CREAR);
-        bool ok = a && ss_escribir(a, "BVDA", 4);
-        if (!ss_cerrar(a) || !ok) return mal(d, n, "no se pudo escribir (f)");
+        bool ok = a && ss_escribir(a, NO_T("BVDA"), 4);
+        if (!ss_cerrar(a) || !ok) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_F));
     }
-    if ((r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q)) != FR_SIN_CABECERA) return mal(d, n, "media cabecera: %d", (int)r);
+    if ((r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q)) != FR_SIN_CABECERA) return mal(d, n, TXT(MEDIA_CABECERA), (int)r);
     ss_borrar(ruta);
-    if ((r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q)) != FR_NO_ESTA) return mal(d, n, "sin archivo: %d", (int)r);
-    if (!escribir_falso(ruta, otra, FLUJO_BLOQUE, true, 0, b)) return mal(d, n, "no se pudo escribir (h)");
+    if ((r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q)) != FR_NO_ESTA) return mal(d, n, TXT(SIN_ARCHIVO), (int)r);
+    if (!escribir_falso(ruta, otra, FLUJO_BLOQUE, true, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_H));
     long t_otra = ss_tamano(ruta);
     r = flujo_recuperar(ruta, dek, CONT_GRABACION, &q);
     // (Con otra DEK la cabecera es válida pero ningún bloque descifra: se cierra vacío. Nunca se lee nada.)
-    if ((r != FR_CERRADO && r != FR_DANADO) || q != 0) return mal(d, n, "de otra bóveda: %d, %llu", (int)r, (unsigned long long)q);
+    if ((r != FR_CERRADO && r != FR_DANADO) || q != 0) return mal(d, n, TXT(DE_OTRA_BOVEDA), (int)r, (unsigned long long)q);
     (void)t_otra;
-    snprintf(d, n, "a medias, entre bloques, completo, bloque dañado, sin cabecera, sin archivo, de otra bóveda: queda "
-                   "lo que descifra y un bloque final nuevo");
+    snprintf(d, n, TXT(A_MEDIAS_ENTRE_BLOQUES_COMPLETO));
     return true;
 }
 
@@ -324,28 +324,28 @@ static bool t_recuperar(char *d, size_t n)
 static bool t_borrado(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM];
     dek_prueba(dek, 0);
     char ruta[SS_RUTA_MAX];
     ruta_de("s.bvg", ruta, sizeof(ruta));
     const uint32_t T = 2 * FLUJO_BLOQUE + 1234;
-    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, "no se pudo escribir");
+    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
     long tam = ss_tamano(ruta);
     volatile uint8_t prog = 0;
-    if (!ss_sobrescribir_ceros(ruta, &prog) || prog != 100) return mal(d, n, "no se pudo sobrescribir (%u %%)", (unsigned)prog);
+    if (!ss_sobrescribir_ceros(ruta, &prog) || prog != 100) return mal(d, n, TXT(NO_SE_PUDO_SOBRESCRIBIR), (unsigned)prog);
     size_t m = 0;
     uint8_t *x = ss_leer(ruta, &m, 1u << 20);
     bool ceros = x && (long)m == tam;
     for (size_t i = 0; ceros && i < m; i++) ceros = x[i] == 0;
     free(x);
-    if (!ceros) return mal(d, n, "tras sobrescribir no todo es cero (o cambió de tamaño)");
-    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, "no se pudo escribir (2)");
-    if (!ss_borrar_seguro(ruta) || ss_existe(ruta)) return mal(d, n, "el borrado seguro no lo quita");
-    if (!ss_borrar_seguro(ruta)) return mal(d, n, "borrar lo que ya no está debería valer");
+    if (!ceros) return mal(d, n, TXT(TRAS_SOBRESCRIBIR_NO_TODO_ES));
+    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_2));
+    if (!ss_borrar_seguro(ruta) || ss_existe(ruta)) return mal(d, n, TXT(EL_BORRADO_SEGURO_NO_LO_QUITA));
+    if (!ss_borrar_seguro(ruta)) return mal(d, n, TXT(BORRAR_LO_QUE_YA_NO_ESTA_DEBERIA));
     if (ss_borrar_seguro("/fuera_de_la_carpeta.bvg") || ss_sobrescribir_ceros("/x.bvg"))
-        return mal(d, n, "toca algo fuera de /carpeta_segura");
-    snprintf(d, n, "%ld bytes sobrescritos con ceros (comprobado) y borrado; fuera de /carpeta_segura no toca nada", tam);
+        return mal(d, n, TXT(TOCA_ALGO_FUERA_DE_CARPETA));
+    snprintf(d, n, TXT(BYTES_SOBRESCRITOS_CON_CEROS), tam);
     return true;
 }
 
@@ -358,12 +358,12 @@ static bool t_wav(char *d, size_t n)
     uint8_t c[GRAB_WAV_CAB];
     grab_cabecera_wav(c, 32000);
     for (size_t i = 0; i < GRAB_WAV_CAB; i++)
-        if (c[i] != E[i]) return mal(d, n, "1 s de audio: el byte %u es %02X (debería %02X)", (unsigned)i, c[i], E[i]);
+        if (c[i] != E[i]) return mal(d, n, TXT(N_1_S_DE_AUDIO_EL_BYTE_ES_DEBERIA), (unsigned)i, c[i], E[i]);
     grab_cabecera_wav(c, GRAB_MAX_BYTES);
     uint32_t riff = c[4] | (c[5] << 8) | ((uint32_t)c[6] << 16) | ((uint32_t)c[7] << 24);
     uint32_t data = c[40] | (c[41] << 8) | ((uint32_t)c[42] << 16) | ((uint32_t)c[43] << 24);
-    if (riff != GRAB_MAX_BYTES + 36 || data != GRAB_MAX_BYTES) return mal(d, n, "2 min: tamaños mal (%u, %u)", (unsigned)riff, (unsigned)data);
-    snprintf(d, n, "RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 min = %u bytes", (unsigned)GRAB_MAX_BYTES);
+    if (riff != GRAB_MAX_BYTES + 36 || data != GRAB_MAX_BYTES) return mal(d, n, TXT(N_2_MIN_TAMANOS_MAL), (unsigned)riff, (unsigned)data);
+    snprintf(d, n, TXT(RIFF_WAVE_PCM_16_BITS_MONO_16), (unsigned)GRAB_MAX_BYTES);
     return true;
 }
 
@@ -371,18 +371,18 @@ static bool t_wav(char *d, size_t n)
 static bool t_wav_trozos(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM];
     dek_prueba(dek, 0);
     char ruta[SS_RUTA_MAX];
     ruta_de("w.bvg", ruta, sizeof(ruta));
     const uint32_t T = 2 * FLUJO_BLOQUE + 4000;
-    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, "no se pudo escribir");
+    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
     uint32_t audio = 0;
     LectorWav *l = wav_abrir(ruta, dek, &audio);
     if (!l || audio != T) {
         wav_cerrar(l);
-        return mal(d, n, "no se abre (%u bytes)", (unsigned)audio);
+        return mal(d, n, TXT(NO_SE_ABRE_BYTES), (unsigned)audio);
     }
     uint8_t cab[GRAB_WAV_CAB], esperado[FLUJO_BLOQUE];
     grab_cabecera_wav(cab, T);
@@ -403,10 +403,10 @@ static bool t_wav_trozos(char *d, size_t n)
         if (!ok) break;
     }
     wav_cerrar(l);
-    if (!ok || err || total != T || trozos != 4) return mal(d, n, "el .wav no sale bien (%d trozos, %llu bytes, error %d)", trozos,
+    if (!ok || err || total != T || trozos != 4) return mal(d, n, TXT(EL_WAV_NO_SALE_BIEN_TROZOS_BYTES), trozos,
                                                             (unsigned long long)total, (int)err);
     // Con un bloque alterado: se para con error al llegar a él (y no da lo alterado).
-    if (!alterar_byte(ruta, flujo_pos(1) + 50)) return mal(d, n, "no se pudo alterar");
+    if (!alterar_byte(ruta, flujo_pos(1) + 50)) return mal(d, n, TXT(NO_SE_PUDO_ALTERAR));
     l = wav_abrir(ruta, dek, &audio);
     trozos = 0;
     err = false;
@@ -416,9 +416,9 @@ static bool t_wav_trozos(char *d, size_t n)
         trozos++;
     }
     wav_cerrar(l);
-    if (!err || trozos != 2) return mal(d, n, "con un bloque alterado no se para a tiempo (%d trozos)", trozos);
-    if (wav_abrir("/carpeta_segura/no_existe.bvg", dek, &audio)) return mal(d, n, "abre una que no existe");
-    snprintf(d, n, "cabecera y 3 bloques descifrados de uno en uno, byte a byte; con un bloque alterado se para ahí");
+    if (!err || trozos != 2) return mal(d, n, TXT(CON_UN_BLOQUE_ALTERADO_NO_SE), trozos);
+    if (wav_abrir("/carpeta_segura/no_existe.bvg", dek, &audio)) return mal(d, n, TXT(ABRE_UNA_QUE_NO_EXISTE));
+    snprintf(d, n, TXT(CABECERA_Y_3_BLOQUES_DESCIFRADOS));
     return true;
 }
 
@@ -426,7 +426,7 @@ static bool t_wav_trozos(char *d, size_t n)
 static bool t_limites(char *d, size_t n)
 {
     // 2 minutos por grabación (hasta la v0.7.9 eran 5).
-    if (GRAB_MAX_S != 120 || GRAB_MAX_BYTES != 3840000u) return mal(d, n, "el límite no es de 2 minutos");
+    if (GRAB_MAX_S != 120 || GRAB_MAX_BYTES != 3840000u) return mal(d, n, TXT(EL_LIMITE_NO_ES_DE_2_MINUTOS));
     struct C {
         uint64_t libres;
         uint32_t s;
@@ -438,20 +438,19 @@ static bool t_limites(char *d, size_t n)
     };
     for (const C &c : casos)
         if (grab_segundos_posibles(c.libres) != c.s)
-            return mal(d, n, "con %llu bytes libres: %u s (deberían %u)", (unsigned long long)c.libres,
+            return mal(d, n, TXT(CON_BYTES_LIBRES_S_DEBERIAN), (unsigned long long)c.libres,
                        (unsigned)grab_segundos_posibles(c.libres), (unsigned)c.s);
     // Lo que cabe de verdad: 120 s en el formato de la tarjeta (con sus etiquetas) no pasan de lo calculado.
-    if (flujo_tam(GRAB_MAX_BYTES) > 32064ull * 120) return mal(d, n, "las etiquetas ocupan más de lo calculado");
+    if (flujo_tam(GRAB_MAX_BYTES) > 32064ull * 120) return mal(d, n, TXT(LAS_ETIQUETAS_OCUPAN_MAS_DE_LO));
     char t[16];
     grab_tiempo(119999, t, sizeof(t));
-    if (strcmp(t, "1:59")) return mal(d, n, "1:59 sale «%s»", t);
+    if (strcmp(t, "1:59")) return mal(d, n, TXT(N_1_59_SALE), t);
     grab_tiempo(120000, t, sizeof(t));
-    if (strcmp(t, "2:00")) return mal(d, n, "2:00 sale «%s»", t);
+    if (strcmp(t, "2:00")) return mal(d, n, TXT(N_2_00_SALE), t);
     grab_tiempo(300000, t, sizeof(t));   // (las de antes, de 5 min, se siguen enseñando bien)
-    if (strcmp(t, "5:00")) return mal(d, n, "5:00 sale «%s»", t);
-    if (grab_ms(32000) != 1000 || grab_ms(GRAB_MAX_BYTES) != 120000) return mal(d, n, "duraciones mal");
-    snprintf(d, n, "2 min como mucho (%u bytes); con poco espacio, solo lo que quepa dejando %u MB libres; "
-                   "menos de %u s: no empieza", (unsigned)GRAB_MAX_BYTES, (unsigned)(GRAB_MARGEN_SD >> 20), (unsigned)GRAB_MIN_S);
+    if (strcmp(t, "5:00")) return mal(d, n, TXT(N_5_00_SALE), t);
+    if (grab_ms(32000) != 1000 || grab_ms(GRAB_MAX_BYTES) != 120000) return mal(d, n, TXT(DURACIONES_MAL));
+    snprintf(d, n, TXT(N_2_MIN_COMO_MUCHO_BYTES_CON_POCO), (unsigned)GRAB_MAX_BYTES, (unsigned)(GRAB_MARGEN_SD >> 20), (unsigned)GRAB_MIN_S);
     return true;
 }
 
@@ -467,7 +466,7 @@ static bool t_mezcla(char *d, size_t n)
         pico = 0;
         grab_mezclar(est, 256, mono, &f, &pico);
     }
-    if (pico > 60) return mal(d, n, "la continua no se quita (queda %u)", (unsigned)pico);
+    if (pico > 60) return mal(d, n, TXT(LA_CONTINUA_NO_SE_QUITA_QUEDA), (unsigned)pico);
     // Voz en un solo canal (el otro a 0): pasa entera; con tope si satura.
     FiltroDc g;
     for (int i = 0; i < 256; i++) {
@@ -476,29 +475,29 @@ static bool t_mezcla(char *d, size_t n)
     }
     pico = 0;
     grab_mezclar(est, 256, mono, &g, &pico);
-    if (pico < 7000 || pico > 17000) return mal(d, n, "un solo canal: pico %u", (unsigned)pico);
+    if (pico < 7000 || pico > 17000) return mal(d, n, TXT(UN_SOLO_CANAL_PICO), (unsigned)pico);
     for (int i = 0; i < 256; i++) est[2 * i] = est[2 * i + 1] = (int16_t)((i & 16) ? 30000 : -30000);
     FiltroDc h;
     grab_mezclar(est, 256, mono, &h, nullptr);
     // Los dos canales a tope suman más de 16 bits: se queda en el tope, sin dar la vuelta (no cambia de signo).
-    if (mono[16] != 32767) return mal(d, n, "saturado: %d (debería 32767)", (int)mono[16]);
+    if (mono[16] != 32767) return mal(d, n, TXT(SATURADO_DEBERIA_32767), (int)mono[16]);
     for (int i = 16; i < 32; i++)
-        if (mono[i] <= 0) return mal(d, n, "al saturar da la vuelta (muestra %d = %d)", i, (int)mono[i]);
+        if (mono[i] <= 0) return mal(d, n, TXT(AL_SATURAR_DA_LA_VUELTA_MUESTRA), i, (int)mono[i]);
     // Volumen: 0 = silencio; sube siempre; el máximo satura sin dar la vuelta; mono → estéreo.
     for (uint8_t v = 1; v <= GRAB_VOL_MAX; v++)
-        if (grab_factor_volumen(v) <= grab_factor_volumen(v - 1)) return mal(d, n, "el volumen %u no sube", (unsigned)v);
+        if (grab_factor_volumen(v) <= grab_factor_volumen(v - 1)) return mal(d, n, TXT(EL_VOLUMEN_NO_SUBE), (unsigned)v);
     int16_t m2[4] = {1000, -1000, 30000, -30000}, e2[8];
     grab_a_estereo(m2, 4, 0, e2);
     for (int i = 0; i < 8; i++)
-        if (e2[i]) return mal(d, n, "volumen 0 no es silencio");
+        if (e2[i]) return mal(d, n, TXT(VOLUMEN_0_NO_ES_SILENCIO));
     grab_a_estereo(m2, 4, GRAB_VOL_MAX, e2);
-    if (e2[0] != e2[1] || e2[0] != 2000 || e2[4] != 32767 || e2[6] != -32768) return mal(d, n, "volumen máximo mal");
+    if (e2[0] != e2[1] || e2[0] != 2000 || e2[4] != 32767 || e2[6] != -32768) return mal(d, n, TXT(VOLUMEN_MAXIMO_MAL));
     int16_t mismo[8] = {100, -200, 300, -400};   // el mismo búfer de entrada y salida
     grab_a_estereo(mismo, 4, 8, mismo);
-    if (mismo[0] != 100 || mismo[1] != 100 || mismo[6] != -400 || mismo[7] != -400) return mal(d, n, "en el mismo búfer, mal");
+    if (mismo[0] != 100 || mismo[1] != 100 || mismo[6] != -400 || mismo[7] != -400) return mal(d, n, TXT(EN_EL_MISMO_BUFER_MAL));
     if (grab_ganancia(0) >= grab_ganancia(1) || grab_ganancia(1) >= grab_ganancia(2) || grab_ganancia(2) > 14)
-        return mal(d, n, "sensibilidades del micrófono mal");
-    snprintf(d, n, "sin continua, un canal o los dos, sin salirse de 16 bits; volumen de 0 (silencio) a %u", (unsigned)GRAB_VOL_MAX);
+        return mal(d, n, TXT(SENSIBILIDADES_DEL_MICROFONO_MAL));
+    snprintf(d, n, TXT(SIN_CONTINUA_UN_CANAL_O_LOS_DOS), (unsigned)GRAB_VOL_MAX);
     return true;
 }
 
@@ -538,10 +537,10 @@ static bool t_filtro(char *d, size_t n)
     for (int i = 0; i < 6; i++) {
         p[i] = pico_tono(casos[i].hz);
         if (p[i] < casos[i].min || p[i] > casos[i].max)
-            return mal(d, n, "un tono de %.0f Hz (10000) sale con %d (debería estar entre %d y %d)", (double)casos[i].hz,
+            return mal(d, n, TXT(UN_TONO_DE_HZ_10000_SALE_CON), (double)casos[i].hz,
                        p[i], casos[i].min, casos[i].max);
     }
-    snprintf(d, n, "10 Hz → %d, 50 Hz → %d, 100 Hz → %d, 150 Hz → %d, 1 kHz → %d (de 10000): quita lo grave, deja la voz",
+    snprintf(d, n, TXT(N_10_HZ_50_HZ_100_HZ_150_HZ_1_KHZ),
              p[0], p[1], p[2], p[3], p[4]);
     return true;
 }
@@ -557,7 +556,7 @@ static bool t_muesca(char *d, size_t n)
         const uint16_t zum[ZUM_MAX] = {(uint16_t)f0, 0};
         int con = pico_tono(f0, zum), sin = pico_tono(f0);
         if (con * 31 > sin)   // −30 dB = 1/31,6
-            return mal(d, n, "un tono de %.0f Hz con su muesca sale con %d (sin ella, %d): no se quita", (double)f0, con, sin);
+            return mal(d, n, TXT(UN_TONO_DE_HZ_CON_SU_MUESCA_SALE), (double)f0, con, sin);
         peor_dentro = con > peor_dentro ? con : peor_dentro;
         const float otras[] = {f0 * 0.5f, f0 * 2.0f};
         for (float f1 : otras) {
@@ -565,7 +564,7 @@ static bool t_muesca(char *d, size_t n)
             int a = pico_tono(f1, zum), b = pico_tono(f1);
             float perdida = 20.0f * log10f((float)b / (float)(a > 0 ? a : 1));
             if (perdida > 1.0f)
-                return mal(d, n, "la muesca de %.0f Hz baja un tono de %.0f Hz %.1f dB (debería menos de 1)", (double)f0,
+                return mal(d, n, TXT(LA_MUESCA_DE_HZ_BAJA_UN_TONO_DE), (double)f0,
                            (double)f1, (double)perdida);
             peor_fuera = perdida > peor_fuera ? perdida : peor_fuera;
         }
@@ -573,14 +572,13 @@ static bool t_muesca(char *d, size_t n)
     // Dos a la vez; y sin frecuencia (0) o fuera de 150..7900 Hz, sin filtro: igual que sin muescas.
     const uint16_t dos[ZUM_MAX] = {1000, 3000};
     if (pico_tono(1000, dos) * 31 > pico_tono(1000) || pico_tono(3000, dos) * 31 > pico_tono(3000))
-        return mal(d, n, "con dos muescas (1000 y 3000 Hz) alguna no quita su tono");
+        return mal(d, n, TXT(CON_DOS_MUESCAS_1000_Y_3000_HZ));
     const uint16_t nada[ZUM_MAX] = {0, 0}, fuera[ZUM_MAX] = {100, 8000};
     const float prueba_sin[] = {120.0f, 1000.0f, 7000.0f};
     for (float f1 : prueba_sin)
         if (pico_tono(f1, nada) != pico_tono(f1) || pico_tono(f1, fuera) != pico_tono(f1))
-            return mal(d, n, "sin muesca (0, 100 u 8000 Hz) el tono de %.0f Hz cambia", (double)f1);
-    snprintf(d, n, "200, 1000, 2500 y 6000 Hz: su tono (10000) queda en %d o menos; a una octava pierde %.2f dB como "
-                   "mucho; dos a la vez, bien",
+            return mal(d, n, TXT(SIN_MUESCA_0_100_U_8000_HZ_EL), (double)f1);
+    snprintf(d, n, TXT(N_200_1000_2500_Y_6000_HZ_SU_TONO),
              peor_dentro, (double)peor_fuera);
     return true;
 }
@@ -643,13 +641,13 @@ static bool t_zumbido(char *d, size_t n)
     ZumTono t[3];
     size_t k = 0;
     float s_antes = 0, s_despues = 0, hz_hallado = 0;
-    if (!x || !a || !b || !trabajo) fallo = "sin memoria";
+    if (!x || !a || !b || !trabajo) fallo = TXT(SIN_MEMORIA);
     // 1) Solo ruido: ningún tono.
     if (!fallo) {
-        if (!zum_falso(x, nullptr, 0, a, b, trabajo, false, nullptr)) fallo = "no calcula el espectro";
+        if (!zum_falso(x, nullptr, 0, a, b, trabajo, false, nullptr)) fallo = TXT(NO_CALCULA_EL_ESPECTRO);
         else if ((k = zum_buscar(a, b, ZUM_UMBRAL_DB, t, 3)) != 0) {
-            fallo = "con solo ruido ve un tono";
-            snprintf(txt, sizeof(txt), " (%.0f Hz, %.1f dB)", (double)t[0].hz, (double)t[0].db);
+            fallo = TXT(CON_SOLO_RUIDO_VE_UN_TONO);
+            snprintf(txt, sizeof(txt), NO_T(" (%.0f Hz, %.1f dB)"), (double)t[0].hz, (double)t[0].db);
         }
     }
     // 2) Un tono fijo de 1234,5 Hz (30 % del ruido en amplitud): se halla a ±8 Hz y su muesca lo quita.
@@ -658,8 +656,8 @@ static bool t_zumbido(char *d, size_t n)
         zum_falso(x, uno, 1, a, b, trabajo, false, nullptr);
         k = zum_buscar(a, b, 3.0f, t, 3);
         if (k == 0 || fabsf(t[0].hz - 1234.5f) > 8.0f || t[0].db < ZUM_UMBRAL_DB) {
-            fallo = "no halla un tono fijo de 1234,5 Hz";
-            if (k) snprintf(txt, sizeof(txt), " (halla %.1f Hz, %.1f dB)", (double)t[0].hz, (double)t[0].db);
+            fallo = TXT(NO_HALLA_UN_TONO_FIJO_DE_1234_5);
+            if (k) snprintf(txt, sizeof(txt), TXT(HALLA_HZ_DB), (double)t[0].hz, (double)t[0].db);
         } else {
             hz_hallado = t[0].hz;
             s_antes = t[0].db;
@@ -668,8 +666,8 @@ static bool t_zumbido(char *d, size_t n)
             float sa = zum_sobresale_hz(a, hz_hallado), sb = zum_sobresale_hz(b, hz_hallado);
             s_despues = sa > sb ? sa : sb;
             if (s_despues >= 6.0f) {
-                fallo = "su muesca no lo quita";
-                snprintf(txt, sizeof(txt), " (sobresale %.1f dB; antes %.1f)", (double)s_despues, (double)s_antes);
+                fallo = TXT(SU_MUESCA_NO_LO_QUITA);
+                snprintf(txt, sizeof(txt), TXT(SOBRESALE_DB_ANTES), (double)s_despues, (double)s_antes);
             }
         }
     }
@@ -679,8 +677,8 @@ static bool t_zumbido(char *d, size_t n)
         zum_falso(x, dos, 2, a, b, trabajo, false, nullptr);
         k = zum_buscar(a, b, ZUM_UMBRAL_DB, t, 3);
         if (k != 2 || fabsf(t[0].hz - 4321.0f) > 8.0f || fabsf(t[1].hz - 700.0f) > 8.0f) {
-            fallo = "con dos tonos (700 y 4321 Hz) no los halla bien";
-            snprintf(txt, sizeof(txt), " (halla %u: %.0f y %.0f Hz)", (unsigned)k, (double)(k > 0 ? t[0].hz : 0.0f),
+            fallo = TXT(CON_DOS_TONOS_700_Y_4321_HZ_NO);
+            snprintf(txt, sizeof(txt), TXT(HALLA_Y_HZ), (unsigned)k, (double)(k > 0 ? t[0].hz : 0.0f),
                      (double)(k > 1 ? t[1].hz : 0.0f));
         }
     }
@@ -689,8 +687,8 @@ static bool t_zumbido(char *d, size_t n)
     if (!fallo) {
         zum_falso(x, cambia, 1, a, b, trabajo, false, nullptr);
         if ((k = zum_buscar(a, b, ZUM_UMBRAL_DB, t, 3)) != 0) {
-            fallo = "un tono que no sigue (solo 1 s) cuenta como zumbido";
-            snprintf(txt, sizeof(txt), " (%.0f Hz)", (double)t[0].hz);
+            fallo = TXT(UN_TONO_QUE_NO_SIGUE_SOLO_1_S);
+            snprintf(txt, sizeof(txt), NO_T(" (%.0f Hz)"), (double)t[0].hz);
         }
     }
     if (x) memset(x, 0, N * sizeof(int16_t));
@@ -699,8 +697,7 @@ static bool t_zumbido(char *d, size_t n)
     free(b);
     free(trabajo);
     if (fallo) return mal(d, n, "%s%s", fallo, txt);
-    snprintf(d, n, "solo ruido: nada; 1234,5 Hz: lo halla en %.1f Hz (sobresale %.0f dB y con su muesca %.1f); dos "
-                   "tonos, bien; uno que cambia, no",
+    snprintf(d, n, TXT(SOLO_RUIDO_NADA_1234_5_HZ_LO),
              (double)hz_hallado, (double)s_antes, (double)s_despues);
     return true;
 }
@@ -710,25 +707,25 @@ static bool t_nivel(char *d, size_t n)
 {
     MedidorNivel m;
     nivel_empezar(&m);
-    if (nivel_resultado(&m) != 0) return mal(d, n, "sin datos debería dar 0");
+    if (nivel_resultado(&m) != 0) return mal(d, n, TXT(SIN_DATOS_DEBERIA_DAR_0));
     for (uint32_t i = 0; i < NIVEL_SALTAR; i++) nivel_trozo(&m, 30000);   // el arranque del micrófono no cuenta
     for (int i = 0; i < 300; i++) nivel_trozo(&m, (uint16_t)(900 + (i % 7) * 20));   // voz floja (900..1020)
     for (int i = 0; i < 3; i++) nivel_trozo(&m, 25000);   // tres golpes sueltos (1 %): no cuentan
     uint16_t nv = nivel_resultado(&m);
-    if (nv < 1020 || nv > 1300) return mal(d, n, "voz floja con golpes: nivel %u (debería ~1020-1300)", (unsigned)nv);
+    if (nv < 1020 || nv > 1300) return mal(d, n, TXT(VOZ_FLOJA_CON_GOLPES_NIVEL), (unsigned)nv);
     struct G {
         uint16_t nivel, ganancia;
     };
     const G g[] = {{0, 256}, {32767, 256}, {16384, 256}, {8192, 512}, {4096, 1024}, {1000, 2048}, {10, 2048}};
     for (const G &x : g)
         if (grab_ganancia_escucha(x.nivel) != x.ganancia)
-            return mal(d, n, "nivel %u: ganancia %u (debería %u)", (unsigned)x.nivel,
+            return mal(d, n, TXT(NIVEL_GANANCIA_DEBERIA), (unsigned)x.nivel,
                        (unsigned)grab_ganancia_escucha(x.nivel), (unsigned)x.ganancia);
     // La ganancia se aplica con el volumen y sin salirse de 16 bits.
     int16_t m2[3] = {1000, -1000, 20000}, e2[6];
     grab_a_estereo(m2, 3, 8, e2, 1024);   // volumen 8 (tal cual) × 4
-    if (e2[0] != 4000 || e2[1] != 4000 || e2[2] != -4000 || e2[4] != 32767) return mal(d, n, "la ganancia no se aplica bien");
-    snprintf(d, n, "voz floja → nivel %u, ganancia ×%u (como mucho ×8, nunca baja); los golpes sueltos no cuentan",
+    if (e2[0] != 4000 || e2[1] != 4000 || e2[2] != -4000 || e2[4] != 32767) return mal(d, n, TXT(LA_GANANCIA_NO_SE_APLICA_BIEN));
+    snprintf(d, n, TXT(VOZ_FLOJA_NIVEL_GANANCIA_COMO),
              (unsigned)nv, (unsigned)(grab_ganancia_escucha(nv) / 256));
     return true;
 }
@@ -738,7 +735,7 @@ static bool t_copia(char *d, size_t n)
 {
     static_assert(COPIA_BLOQUE == FLUJO_BLOQUE, "la copia va por bloques del cifrado en flujo");
     uint8_t *datos = (uint8_t *)mem_datos(4u * COPIA_BLOQUE);
-    if (!datos) return mal(d, n, "sin memoria");
+    if (!datos) return mal(d, n, TXT(SIN_MEMORIA));
     CopiaAudio c;
     bool ok = true;
     const char *falla = "";
@@ -749,37 +746,37 @@ static bool t_copia(char *d, size_t n)
         }
     };
     const uint32_t N = 3u * COPIA_BLOQUE + 100u;   // 3 bloques llenos y el último con 100 bytes
-    mal_si(copia_preparar(&c, datos, 0), "acepta una copia vacía");
-    mal_si(copia_preparar(&c, datos, (COPIA_MAX_BLOQUES + 1u) * COPIA_BLOQUE), "acepta una de más de 2 min");
-    mal_si(!copia_preparar(&c, datos, N), "no se prepara");
-    mal_si(c.bloques != 4 || copia_tam_bloque(&c, 3) != 100 || copia_tam_bloque(&c, 0) != COPIA_BLOQUE, "bloques mal");
-    mal_si(copia_siguiente(&c) != 0 || copia_disponible(&c, 0, 1u << 20) != 0, "al empezar no está nada");
+    mal_si(copia_preparar(&c, datos, 0), TXT(ACEPTA_UNA_COPIA_VACIA));
+    mal_si(copia_preparar(&c, datos, (COPIA_MAX_BLOQUES + 1u) * COPIA_BLOQUE), TXT(ACEPTA_UNA_DE_MAS_DE_2_MIN));
+    mal_si(!copia_preparar(&c, datos, N), TXT(NO_SE_PREPARA));
+    mal_si(c.bloques != 4 || copia_tam_bloque(&c, 3) != 100 || copia_tam_bloque(&c, 0) != COPIA_BLOQUE, TXT(BLOQUES_MAL));
+    mal_si(copia_siguiente(&c) != 0 || copia_disponible(&c, 0, 1u << 20) != 0, TXT(AL_EMPEZAR_NO_ESTA_NADA));
     c.leyendo.store(2u * COPIA_BLOQUE + 10u);   // suena por el bloque 2: ese primero, luego el 3 y luego los de antes
     uint32_t orden[4];
     for (int i = 0; i < 4; i++) {
         orden[i] = copia_siguiente(&c);
         copia_marcar(&c, orden[i]);
     }
-    mal_si(orden[0] != 2 || orden[1] != 3 || orden[2] != 0 || orden[3] != 1, "no descifra primero lo que va a sonar");
-    mal_si(!copia_completa(&c) || copia_siguiente(&c) != c.bloques, "no se da por entera");
-    mal_si(copia_disponible(&c, 0, 1u << 20) != N, "entera: no se puede oír de un tirón");
-    mal_si(copia_disponible(&c, N - 50, 1u << 20) != 50 || copia_disponible(&c, N, 1u << 20) != 0, "el final, mal");
-    mal_si(copia_disponible(&c, 100, 1024) != 1024, "no respeta el máximo");
+    mal_si(orden[0] != 2 || orden[1] != 3 || orden[2] != 0 || orden[3] != 1, TXT(NO_DESCIFRA_PRIMERO_LO_QUE_VA_A));
+    mal_si(!copia_completa(&c) || copia_siguiente(&c) != c.bloques, TXT(NO_SE_DA_POR_ENTERA));
+    mal_si(copia_disponible(&c, 0, 1u << 20) != N, TXT(ENTERA_NO_SE_PUEDE_OIR_DE_UN));
+    mal_si(copia_disponible(&c, N - 50, 1u << 20) != 50 || copia_disponible(&c, N, 1u << 20) != 0, TXT(EL_FINAL_MAL));
+    mal_si(copia_disponible(&c, 100, 1024) != 1024, TXT(NO_RESPETA_EL_MAXIMO));
     // Con un hueco: se oye hasta el hueco.
     copia_preparar(&c, datos, N);
     copia_marcar(&c, 0);
     copia_marcar(&c, 2);
-    mal_si(copia_disponible(&c, 10, 1u << 20) != COPIA_BLOQUE - 10, "pasa por encima de un bloque sin descifrar");
-    mal_si(copia_disponible(&c, COPIA_BLOQUE, 1u << 20) != 0, "da sonido de un bloque sin descifrar");
+    mal_si(copia_disponible(&c, 10, 1u << 20) != COPIA_BLOQUE - 10, TXT(PASA_POR_ENCIMA_DE_UN_BLOQUE_SIN));
+    mal_si(copia_disponible(&c, COPIA_BLOQUE, 1u << 20) != 0, TXT(DA_SONIDO_DE_UN_BLOQUE_SIN));
     copia_marcar(&c, 3);
     c.leyendo.store(N);   // al final (el último ya está): da la vuelta y busca el primero que falte
-    mal_si(copia_siguiente(&c) != 1, "al final no vuelve a por lo que falta");
+    mal_si(copia_siguiente(&c) != 1, TXT(AL_FINAL_NO_VUELVE_A_POR_LO_QUE));
     // Múltiplo exacto del bloque: el último va vacío (solo la etiqueta).
     mal_si(!copia_preparar(&c, datos, 2u * COPIA_BLOQUE) || c.bloques != 3 || copia_tam_bloque(&c, 2) != 0,
-           "con un múltiplo del bloque, el último vacío no cuenta");
+           TXT(CON_UN_MULTIPLO_DEL_BLOQUE_EL));
     free(datos);
     if (!ok) return mal(d, n, "%s", falla);
-    snprintf(d, n, "primero el bloque que suena y los siguientes, luego los de antes; solo se oye lo ya descifrado");
+    snprintf(d, n, TXT(PRIMERO_EL_BLOQUE_QUE_SUENA_Y));
     return true;
 }
 
@@ -787,18 +784,18 @@ static bool t_copia(char *d, size_t n)
 static bool t_copia_llenado(char *d, size_t n)
 {
     Bufs b;
-    if (!b.ok()) return mal(d, n, "sin memoria");
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
     uint8_t dek[CLAVE_TAM];
     dek_prueba(dek, 0);
     char ruta[SS_RUTA_MAX];
     ruta_de("c.bvg", ruta, sizeof(ruta));
     const uint32_t T = 5u * FLUJO_BLOQUE + 1000u;   // 6 bloques (el último, a medias)
-    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, "no se pudo escribir");
+    if (!escribir_falso(ruta, dek, T, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
     uint32_t audio = 0;
     LlenadoCopia *l = llenado_abrir(ruta, dek, &audio);
     if (!l || audio != T) {
         llenado_cerrar(l);
-        return mal(d, n, "no se abre (%u bytes)", (unsigned)audio);
+        return mal(d, n, TXT(NO_SE_ABRE_BYTES), (unsigned)audio);
     }
     uint32_t tam = (T / COPIA_BLOQUE + 1u) * COPIA_BLOQUE;
     uint8_t *datos = (uint8_t *)mem_datos(tam);
@@ -806,7 +803,7 @@ static bool t_copia_llenado(char *d, size_t n)
     if (!datos || !copia_preparar(&c, datos, T)) {
         llenado_cerrar(l);
         free(datos);
-        return mal(d, n, "sin memoria para la copia");
+        return mal(d, n, TXT(SIN_MEMORIA_PARA_LA_COPIA));
     }
     c.leyendo.store(3u * FLUJO_BLOQUE + 7u);   // como si sonara por el bloque 3
     uint32_t orden[6], k = 0;
@@ -832,20 +829,20 @@ static bool t_copia_llenado(char *d, size_t n)
     free(esperado);
     if (r != 0 || !copia_completa(&c)) {
         free(datos);
-        return mal(d, n, "no termina de llenarse (%d, %u bloques)", r, (unsigned)k);
+        return mal(d, n, TXT(NO_TERMINA_DE_LLENARSE_BLOQUES), r, (unsigned)k);
     }
     if (!orden_ok) {
         free(datos);
-        return mal(d, n, "no descifra primero lo que va a sonar");
+        return mal(d, n, TXT(NO_DESCIFRA_PRIMERO_LO_QUE_VA_A));
     }
     if (!igual) {
         free(datos);
-        return mal(d, n, "lo descifrado en la copia no es el audio que se grabó");
+        return mal(d, n, TXT(LO_DESCIFRADO_EN_LA_COPIA_NO_ES));
     }
     // Con un bloque alterado en la tarjeta: se para ahí con error y ese bloque no se marca (ni se puede oír).
     if (!alterar_byte(ruta, flujo_pos(2) + 77)) {
         free(datos);
-        return mal(d, n, "no se pudo alterar");
+        return mal(d, n, TXT(NO_SE_PUDO_ALTERAR));
     }
     l = llenado_abrir(ruta, dek, &audio);
     copia_preparar(&c, datos, T);
@@ -861,10 +858,9 @@ static bool t_copia_llenado(char *d, size_t n)
     llenado_cerrar(l);
     memset(datos, 0, tam);
     free(datos);
-    if (!para) return mal(d, n, "con un bloque alterado no se para ahí (%d, %d pasos)", r2, pasos);
-    if (!otra) return mal(d, n, "llena una copia de otro tamaño");
-    snprintf(d, n, "6 bloques en orden 3-4-5-0-1-2 (primero lo que suena), cada byte bien; con un bloque alterado se "
-                   "para ahí y no se oye");
+    if (!para) return mal(d, n, TXT(CON_UN_BLOQUE_ALTERADO_NO_SE_2), r2, pasos);
+    if (!otra) return mal(d, n, TXT(LLENA_UNA_COPIA_DE_OTRO_TAMANO));
+    snprintf(d, n, TXT(N_6_BLOQUES_EN_ORDEN_3_4_5_0_1_2));
     return true;
 }
 
@@ -884,7 +880,7 @@ static bool t_trozos_sd(char *d, size_t n)
     ruta_de("t.bin", ruta, sizeof(ruta));
     const uint32_t BLOQUE = FLUJO_BLOQUE_CIF, NB = 32;   // 32 bloques como los de una grabación: 262 656 bytes
     uint8_t *buf = (uint8_t *)mem_datos(BLOQUE);
-    if (!buf) return mal(d, n, "sin memoria");
+    if (!buf) return mal(d, n, TXT(SIN_MEMORIA));
     auto patron = [](uint32_t pos) { return (uint8_t)((pos * 2654435761u) >> 24); };
     SsArchivo *a = ss_abrir(ruta, SS_CREAR);
     bool ok = a != nullptr;
@@ -899,9 +895,9 @@ static bool t_trozos_sd(char *d, size_t n)
     if (!ok || !cerrado) {
         free(buf);
         ss_borrar(ruta);
-        if (!ok) return mal(d, n, "el bloque %lu no se pudo escribir ni a la 2.ª vez: la tarjeta falla seguido (no fue puntual)",
+        if (!ok) return mal(d, n, TXT(EL_BLOQUE_NO_SE_PUDO_ESCRIBIR_NI),
                             (unsigned long)i_mal);
-        return mal(d, n, "no se pudo cerrar el archivo (sincronizar)");
+        return mal(d, n, TXT(NO_SE_PUDO_CERRAR_EL_ARCHIVO));
     }
     // Leer como al escuchar: bloque a bloque, cada uno en su sitio.
     a = ss_abrir(ruta, SS_LEER);
@@ -928,24 +924,24 @@ static bool t_trozos_sd(char *d, size_t n)
     ss_cerrar(a);
     free(buf);
     ss_borrar(ruta);
-    if (!ok) return mal(d, n, "no se pudo leer por trozos");
-    if (malos) return mal(d, n, "%lu bytes leídos no son los escritos", (unsigned long)malos);
-    if (!fin_ok) return mal(d, n, "al final del archivo lee de más o de menos");
-    if (!medio) return mal(d, n, "escribir en medio o recortar no sale bien");
+    if (!ok) return mal(d, n, TXT(NO_SE_PUDO_LEER_POR_TROZOS));
+    if (malos) return mal(d, n, TXT(BYTES_LEIDOS_NO_SON_LOS_ESCRITOS), (unsigned long)malos);
+    if (!fin_ok) return mal(d, n, TXT(AL_FINAL_DEL_ARCHIVO_LEE_DE_MAS));
+    if (!medio) return mal(d, n, TXT(ESCRIBIR_EN_MEDIO_O_RECORTAR_NO));
 #ifdef ARDUINO
     uint32_t kbs_lee = t_lee ? (uint32_t)((uint64_t)BLOQUE * NB * 1000u / 1024u / t_lee) : 99999;
     uint32_t kbs_esc = t_esc ? (uint32_t)((uint64_t)BLOQUE * NB * 1000u / 1024u / t_esc) : 99999;
     // Para escuchar hacen falta 32 KB/s (y descifrar va a unos 200); para grabar, lo mismo al escribir.
-    if (kbs_lee < 200) return mal(d, n, "lee a %lu KB/s (hacen falta 200 para escuchar sin tirones)", (unsigned long)kbs_lee);
-    if (kbs_esc < 40) return mal(d, n, "escribe a %lu KB/s (hacen falta 40 para grabar)", (unsigned long)kbs_esc);
-    snprintf(d, n, "256 KB por bloques de 8 KB: lee a %lu KB/s y escribe a %lu KB/s; cada byte en su sitio%s",
+    if (kbs_lee < 200) return mal(d, n, TXT(LEE_A_KB_S_HACEN_FALTA_200_PARA), (unsigned long)kbs_lee);
+    if (kbs_esc < 40) return mal(d, n, TXT(ESCRIBE_A_KB_S_HACEN_FALTA_40), (unsigned long)kbs_esc);
+    snprintf(d, n, TXT(N_256_KB_POR_BLOQUES_DE_8_KB_LEE_A),
              (unsigned long)kbs_lee, (unsigned long)kbs_esc,
-             repetidas ? " (un fallo puntual de la tarjeta: a la 2.ª, bien)" : "");
+             repetidas ? TXT(UN_FALLO_PUNTUAL_DE_LA_TARJETA_A) : "");
 #else
     (void)t_lee;
     (void)t_esc;
-    snprintf(d, n, "256 KB por bloques de 8 KB, en desorden: cada byte en su sitio; final, escribir en medio y recortar%s",
-             repetidas ? " (un fallo puntual: a la 2.ª, bien)" : "");
+    snprintf(d, n, TXT(N_256_KB_POR_BLOQUES_DE_8_KB_EN),
+             repetidas ? TXT(UN_FALLO_PUNTUAL_A_LA_2_BIEN) : "");
 #endif
     return true;
 }
@@ -958,7 +954,7 @@ static bool t_reintento(char *d, size_t n)
     ruta_de("r.bin", ruta, sizeof(ruta));
     const uint32_t B = 1000, NB = 6;
     uint8_t *buf = (uint8_t *)mem_datos(B);
-    if (!buf) return mal(d, n, "sin memoria");
+    if (!buf) return mal(d, n, TXT(SIN_MEMORIA));
     auto patron = [](uint32_t pos) { return (uint8_t)((pos * 2246822519u) >> 24); };
     // 1) El 3.er bloque falla una vez a medias: se repite y el archivo queda exacto.
     SsArchivo *a = ss_abrir(ruta, SS_CREAR);
@@ -989,13 +985,12 @@ static bool t_reintento(char *d, size_t n)
     ss_borrar(ruta);
     free(buf);
     if (!uno)
-        return mal(d, n, "con un fallo a medias %s (repetidas %lu, %lu bytes, %lu mal)",
-                   ok ? "el archivo no queda exacto" : "no se repite", (unsigned long)rep, (unsigned long)m,
+        return mal(d, n, TXT(CON_UN_FALLO_A_MEDIAS_REPETIDAS),
+                   ok ? TXT(EL_ARCHIVO_NO_QUEDA_EXACTO) : TXT(NO_SE_REPITE), (unsigned long)rep, (unsigned long)m,
                    (unsigned long)malos);
-    if (!avisa) return mal(d, n, "con dos fallos seguidos no avisa del error");
-    if (tam < (long)B) return mal(d, n, "tras dos fallos seguidos se pierde lo de antes (quedan %ld bytes)", tam);
-    snprintf(d, n, "fallos simulados: uno a medias se repite (archivo exacto); dos seguidos avisan del error sin perder "
-                   "lo de antes");
+    if (!avisa) return mal(d, n, TXT(CON_DOS_FALLOS_SEGUIDOS_NO_AVISA));
+    if (tam < (long)B) return mal(d, n, TXT(TRAS_DOS_FALLOS_SEGUIDOS_SE), tam);
+    snprintf(d, n, TXT(FALLOS_SIMULADOS_UNO_A_MEDIAS_SE));
     return true;
 }
 
@@ -1004,8 +999,8 @@ static bool t_anillo(char *d, size_t n)
 {
     uint8_t buf[64], dentro[100], fuera[100];
     Anillo a;
-    if (anillo_preparar(&a, buf, 60)) return mal(d, n, "acepta una capacidad que no es potencia de 2");
-    if (!anillo_preparar(&a, buf, 64)) return mal(d, n, "no se prepara");
+    if (anillo_preparar(&a, buf, 60)) return mal(d, n, TXT(ACEPTA_UNA_CAPACIDAD_QUE_NO_ES));
+    if (!anillo_preparar(&a, buf, 64)) return mal(d, n, TXT(NO_SE_PREPARA));
     // Que los contadores den la vuelta de los 32 bits sin perder nada.
     a.metidos.store(0xFFFFFFF0u);
     a.sacados.store(0xFFFFFFF0u);
@@ -1016,19 +1011,19 @@ static bool t_anillo(char *d, size_t n)
         for (uint32_t i = 0; i < k; i++) dentro[i] = sig++;
         uint32_t m = anillo_meter(&a, dentro, k);
         sig = (uint8_t)(sig - (k - m));   // lo que no cupo se vuelve a ofrecer
-        if (anillo_lleno(&a) > 64) return mal(d, n, "más lleno que su capacidad");
+        if (anillo_lleno(&a) > 64) return mal(d, n, TXT(MAS_LLENO_QUE_SU_CAPACIDAD));
         uint32_t s = anillo_sacar(&a, fuera, (uint32_t)(vuelta * 5 % 37) + 1);
         for (uint32_t i = 0; i < s; i++)
-            if (fuera[i] != esp++) return mal(d, n, "sale desordenado en la vuelta %d", vuelta);
+            if (fuera[i] != esp++) return mal(d, n, TXT(SALE_DESORDENADO_EN_LA_VUELTA), vuelta);
         total += s;
     }
     uint8_t lleno[100];
     memset(lleno, 1, sizeof(lleno));
     anillo_sacar(&a, fuera, 100);
     if (anillo_meter(&a, lleno, 100) != 64 || anillo_libre(&a) != 0 || anillo_meter(&a, lleno, 1) != 0)
-        return mal(d, n, "lleno: acepta de más");
-    if (anillo_sacar(&a, fuera, 100) != 64 || anillo_lleno(&a) != 0) return mal(d, n, "vacío: da de más");
-    snprintf(d, n, "%u bytes en orden, con la vuelta de los contadores; lleno y vacío", (unsigned)total);
+        return mal(d, n, TXT(LLENO_ACEPTA_DE_MAS));
+    if (anillo_sacar(&a, fuera, 100) != 64 || anillo_lleno(&a) != 0) return mal(d, n, TXT(VACIO_DA_DE_MAS));
+    snprintf(d, n, TXT(BYTES_EN_ORDEN_CON_LA_VUELTA_DE), (unsigned)total);
     return true;
 }
 
@@ -1036,10 +1031,11 @@ static bool t_anillo(char *d, size_t n)
 static bool t_nombres(char *d, size_t n)
 {
     char t[64];
+    const bool en = idioma_actual() == IDIOMA_EN;   // el nombre por defecto sale en el idioma elegido
     grab_nombre(t, sizeof(t), 7, 12, 18, 5, 3);
-    if (strcmp(t, "Grabación 7 dic 18:05")) return mal(d, n, "con hora: «%s»", t);
+    if (strcmp(t, en ? NO_T("Recording Dec 7 18:05") : NO_T("Grabación 7 dic 18:05"))) return mal(d, n, TXT(CON_HORA), t);
     grab_nombre(t, sizeof(t), 0, 0, 0, 0, 3);
-    if (strcmp(t, "Grabación 3")) return mal(d, n, "sin hora: «%s»", t);
+    if (strcmp(t, en ? NO_T("Recording 3") : NO_T("Grabación 3"))) return mal(d, n, TXT(SIN_HORA), t);
     // Índice cifrado: nombre, fecha, duración y estado de ida y vuelta por el JSON de la base de datos.
     BaseDatos a, b;
     GrabacionBd g;
@@ -1049,7 +1045,7 @@ static bool t_nombres(char *d, size_t n)
     g.estado = GRAB_GRABANDO;
     g.nivel = 1234;
     strcpy(g.fid, "0123456789abcdef");
-    if (!g.nombre.poner("Reunión «ñ» € 20 °C", BD_MAX_NOMBRE_GRAB)) return mal(d, n, "sin memoria");
+    if (!g.nombre.poner(NO_T("Reunión «ñ» € 20 °C"), BD_MAX_NOMBRE_GRAB)) return mal(d, n, TXT(SIN_MEMORIA));
     a.grabaciones.push_back(std::move(g));
     a.grab_vol = 3;
     a.grab_sens = 2;
@@ -1058,17 +1054,16 @@ static bool t_nombres(char *d, size_t n)
     bool ok = j && bd_desde_json(b, j, m) == BD_OK && b.grabaciones.size() == 1 && b.grabaciones[0].bytes == 12345 &&
               b.grabaciones[0].estado == GRAB_GRABANDO && b.grabaciones[0].fecha == 1796000000 &&
               b.grabaciones[0].nivel == 1234 &&
-              !strcmp(b.grabaciones[0].nombre.c(), "Reunión «ñ» € 20 °C") && !strcmp(b.grabaciones[0].fid, "0123456789abcdef") &&
+              !strcmp(b.grabaciones[0].nombre.c(), NO_T("Reunión «ñ» € 20 °C")) && !strcmp(b.grabaciones[0].fid, "0123456789abcdef") &&
               b.grab_vol == 3 && b.grab_sens == 2;
     mem_liberar(j);
-    if (!ok) return mal(d, n, "el índice de grabaciones no vuelve igual");
+    if (!ok) return mal(d, n, TXT(EL_INDICE_DE_GRABACIONES_NO));
     // Las de antes de la v0.7.10 no llevan nivel: suenan tal cual.
     BaseDatos c;
     static const char VIEJA[] = "{\"v\":6,\"grab\":[{\"id\":5,\"b\":64000,\"f\":\"0123456789abcdef\",\"n\":\"x\"}]}";
     if (bd_desde_json(c, VIEJA, sizeof(VIEJA) - 1) != BD_OK || c.grabaciones.size() != 1 || c.grabaciones[0].nivel != 0)
-        return mal(d, n, "una grabación de antes (sin nivel) no se lee bien");
-    snprintf(d, n, "«Grabación 7 dic 18:05» o «Grabación 3» sin hora; el índice cifrado (nombre, fecha, duración, "
-                   "estado, nivel) de ida y vuelta");
+        return mal(d, n, TXT(UNA_GRABACION_DE_ANTES_SIN_NIVEL));
+    snprintf(d, n, TXT(GRABACION_7_DIC_18_05_O));
     return true;
 }
 
@@ -1076,8 +1071,8 @@ static bool t_limpiar(char *d, size_t n)
 {
     bool ok = ss_borrar_arbol(DIR_GRAB);
     ss_borrar_carpeta_vacia(DIR_PRUEBA_BOVEDA);
-    if (!ok) return mal(d, n, "no se pudo borrar %s", DIR_GRAB);
-    snprintf(d, n, "carpeta de prueba borrada");
+    if (!ok) return mal(d, n, TXT(NO_SE_PUDO_BORRAR_2), DIR_GRAB);
+    snprintf(d, n, TXT(CARPETA_DE_PRUEBA_BORRADA));
     return true;
 }
 
@@ -1088,25 +1083,25 @@ void autoprueba_grab_limpiar()
 }
 
 const Prueba PRUEBAS_GRAB[] = {
-    {"Cifrado por bloques de ida y vuelta (audio falso)", PR_CRITICA | PR_LENTA, t_ida_vuelta},
-    {"Nada de audio en claro en la tarjeta; nonces nuevos", PR_LENTA, t_sin_claro},
-    {"Bloques alterados, movidos, cortados o de más: se rechazan", PR_LENTA, t_manipular},
-    {"Corte de luz grabando: se guarda lo grabado", PR_LENTA, t_recuperar},
-    {"Borrado seguro (ceros) de una grabación", PR_LENTA, t_borrado},
-    {"Cabecera .wav para la web", 0, t_wav},
-    {"El .wav de la web, descifrado por trozos", PR_LENTA, t_wav_trozos},
-    {"Límite de 2 minutos y espacio de la microSD", 0, t_limites},
-    {"Mezcla del micrófono y volumen", 0, t_mezcla},
-    {"Filtro de graves de 80 Hz: quita el zumbido, deja la voz", 0, t_filtro},
-    {"Filtro de muesca: quita un tono fijo y deja lo demás", 0, t_muesca},
-    {"Zumbido: halla un tono fijo en el ruido (audio falso)", PR_LENTA, t_zumbido},
-    {"Nivel de la voz: subir al escuchar las grabaciones flojas", 0, t_nivel},
-    {"Copia para escuchar: primero lo que va a sonar", 0, t_copia},
-    {"Copia para escuchar: descifrar en la PSRAM, bloque a bloque", PR_LENTA, t_copia_llenado},
-    {"La microSD por trozos: exacta y rápida", PR_LENTA, t_trozos_sd},
-    {"La microSD falla una vez: se repite sin perder nada", PR_LENTA, t_reintento},
-    {"Anillo entre tareas (micrófono → cifrado)", 0, t_anillo},
-    {"Nombres e índice cifrado de las grabaciones", 0, t_nombres},
-    {"Borrar la carpeta de prueba", PR_SIEMPRE, t_limpiar},
+    {TX_CIFRADO_POR_BLOQUES_DE_IDA_Y, PR_CRITICA | PR_LENTA, t_ida_vuelta},
+    {TX_NADA_DE_AUDIO_EN_CLARO_EN_LA, PR_LENTA, t_sin_claro},
+    {TX_BLOQUES_ALTERADOS_MOVIDOS, PR_LENTA, t_manipular},
+    {TX_CORTE_DE_LUZ_GRABANDO_SE_GUARDA, PR_LENTA, t_recuperar},
+    {TX_BORRADO_SEGURO_CEROS_DE_UNA, PR_LENTA, t_borrado},
+    {TX_CABECERA_WAV_PARA_LA_WEB, 0, t_wav},
+    {TX_EL_WAV_DE_LA_WEB_DESCIFRADO_POR, PR_LENTA, t_wav_trozos},
+    {TX_LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE, 0, t_limites},
+    {TX_MEZCLA_DEL_MICROFONO_Y_VOLUMEN, 0, t_mezcla},
+    {TX_FILTRO_DE_GRAVES_DE_80_HZ_QUITA, 0, t_filtro},
+    {TX_FILTRO_DE_MUESCA_QUITA_UN_TONO, 0, t_muesca},
+    {TX_ZUMBIDO_HALLA_UN_TONO_FIJO_EN_EL, PR_LENTA, t_zumbido},
+    {TX_NIVEL_DE_LA_VOZ_SUBIR_AL, 0, t_nivel},
+    {TX_COPIA_PARA_ESCUCHAR_PRIMERO_LO, 0, t_copia},
+    {TX_COPIA_PARA_ESCUCHAR_DESCIFRAR_EN, PR_LENTA, t_copia_llenado},
+    {TX_LA_MICROSD_POR_TROZOS_EXACTA_Y, PR_LENTA, t_trozos_sd},
+    {TX_LA_MICROSD_FALLA_UNA_VEZ_SE, PR_LENTA, t_reintento},
+    {TX_ANILLO_ENTRE_TAREAS_MICROFONO, 0, t_anillo},
+    {TX_NOMBRES_E_INDICE_CIFRADO_DE_LAS, 0, t_nombres},
+    {TX_BORRAR_LA_CARPETA_DE_PRUEBA, PR_SIEMPRE, t_limpiar},
 };
 const size_t N_PRUEBAS_GRAB = sizeof(PRUEBAS_GRAB) / sizeof(PRUEBAS_GRAB[0]);

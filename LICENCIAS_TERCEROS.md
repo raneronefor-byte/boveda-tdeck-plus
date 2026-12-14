@@ -1,5 +1,7 @@
 # Licencias de terceros
 
+[English](THIRD_PARTY_LICENSES.md) · **Español**
+
 El código propio de Bóveda (`src/`, `web/`, `pruebas/`, `tools/`, `fuentes/generar_fuentes.sh`, `compilar.sh` y la
 documentación) es de Israel Durán Domínguez y se publica con la licencia **GNU GPL versión 3** (archivo
 [`LICENSE`](LICENSE)).
@@ -49,6 +51,16 @@ Las letras de la pantalla (`src/fuentes/`) se generan con [lv_font_conv](https:/
 | Font Awesome Free 5.9.0 (`fuentes/origen/FontAwesome5-Solid+Brands+Regular.woff`, la misma que trae LVGL en `scripts/built_in_font`) | Fonticons, Inc. — [fontawesome.com](https://fontawesome.com) | fuente: SIL OFL 1.1; iconos: CC BY 4.0 ([`licencias/CC-BY-4.0.txt`](licencias/CC-BY-4.0.txt)) |
 
 Los iconos de la pantalla son de **Font Awesome Free** (https://fontawesome.com), con licencia CC BY 4.0.
+
+## Lista de palabras en inglés
+
+Cuando la Bóveda está en inglés, las contraseñas «Fácil de recordar» y las frases del generador usan, tal cual,
+la lista inglesa de [BIP-0039](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt) (2048 palabras),
+copiada en `src/palabras_en.cpp`. La lista española (`src/palabras_es.cpp`) es del propio proyecto.
+
+| Lista | Autores | Licencia | Texto de la licencia |
+|---|---|---|---|
+| BIP-0039, lista inglesa (`src/palabras_en.cpp`) | Marek Palatinus, Pavol Rusnak, Aaron Voisine y Sean Bowe | MIT («This BIP falls under the MIT License») | cabecera de `src/palabras_en.cpp` |
 
 ## Archivos que vienen de LilyGO
 
