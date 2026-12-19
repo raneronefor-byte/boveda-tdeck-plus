@@ -131,6 +131,30 @@ struct ColaTeclas {
     void vaciar() { ini = fin = 0; }
 };
 
+// Un párrafo con el foco que no se ve entero en su caja (un aviso largo en poco sitio): S/W y la bola lo recorren a
+// trozos, dejando una línea de la vista anterior, antes de pasar al siguiente. Si no, las líneas del medio no se
+// verían nunca sin el dedo. Devuelve true si ha desplazado (la tecla ya no mueve el foco).
+static bool desplazar_parrafo(lv_obj_t *f, bool abajo)
+{
+    if (!f || !lv_obj_check_type(f, &lv_label_class)) return false;
+    lv_obj_t *p = lv_obj_get_parent(f);
+    if (!p || !lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE)) return false;
+    if (abajo ? lv_obj_get_scroll_bottom(p) <= 0 : lv_obj_get_scroll_top(p) <= 0) return false;
+    lv_area_t a, c;
+    lv_obj_get_coords(f, &a);
+    lv_obj_get_coords(p, &c);
+    lv_coord_t v1 = c.y1 + lv_obj_get_style_pad_top(p, LV_PART_MAIN);
+    lv_coord_t v2 = c.y2 - lv_obj_get_style_pad_bottom(p, LV_PART_MAIN);
+    lv_coord_t falta = abajo ? a.y2 - v2 : v1 - a.y1;
+    if (falta <= 1) return false;
+    lv_coord_t linea = lv_font_get_line_height(lv_obj_get_style_text_font(f, LV_PART_MAIN));
+    lv_coord_t paso = v2 - v1 - linea;   // (con poco sitio, al menos una línea)
+    if (paso < linea) paso = linea;
+    lv_coord_t d = falta < paso ? falta : paso;
+    lv_obj_scroll_by_bounded(p, 0, abajo ? -d : d, LV_ANIM_OFF);
+    return true;
+}
+
 // Convierte una tecla lógica en la tecla que recibe LVGL según dónde está el foco.
 // Devuelve 0 si la tecla se ha convertido en una acción (Atrás, Salir) o se ignora.
 static uint32_t traducir_tecla(uint32_t k)
@@ -149,9 +173,11 @@ static uint32_t traducir_tecla(uint32_t k)
             return 0;
         }
         return LV_KEY_BACKSPACE;   // LVGL borra el carácter entero (el texto ya es válido)
-    case LV_KEY_ENTER:
     case LV_KEY_NEXT:
     case LV_KEY_PREV:
+        if (!texto && desplazar_parrafo(f, k == LV_KEY_NEXT)) return 0;
+        return k;
+    case LV_KEY_ENTER:
     case LV_KEY_LEFT:
     case LV_KEY_RIGHT:
     case LV_KEY_UP:
@@ -168,9 +194,9 @@ static uint32_t traducir_tecla(uint32_t k)
     // Fuera de un campo de texto: W/A = anterior, S/D/Espacio = siguiente.
     switch (k) {
     case 'w': case 'W': case 'a': case 'A':
-        return LV_KEY_PREV;
+        return desplazar_parrafo(f, false) ? 0 : LV_KEY_PREV;
     case 's': case 'S': case 'd': case 'D': case ' ':
-        return LV_KEY_NEXT;
+        return desplazar_parrafo(f, true) ? 0 : LV_KEY_NEXT;
     default:
         return 0;
     }
@@ -226,6 +252,8 @@ void entrada_simular_micro()
 {
     if (s_micros < 9) s_micros = s_micros + 1;
 }
+
+uint32_t entrada_prueba_tecla(uint32_t k) { return traducir_tecla(k); }
 
 static void registrar(uint8_t origen, uint8_t col, uint8_t fila, uint8_t mods, uint8_t byte, uint32_t res)
 {
@@ -539,13 +567,16 @@ static void leer_bola_navegacion(lv_indev_drv_t *drv, lv_indev_data_t *data)
     }
     data->state = LV_INDEV_STATE_RELEASED;
     data->key = ultima;
-    if (!s_cola_bola.vacia()) {
+    while (!s_cola_bola.vacia()) {
         ultima = s_cola_bola.sacar();
         lv_obj_t *f = foco_actual();
         if (es_texto(f)) entrada_texto_seguro(f);
+        else if ((ultima == LV_KEY_NEXT || ultima == LV_KEY_PREV) && desplazar_parrafo(f, ultima == LV_KEY_NEXT))
+            continue;   // (ha recorrido el párrafo largo: no mueve el foco)
         pulsada = true;
         data->state = LV_INDEV_STATE_PRESSED;
         data->key = ultima;
+        break;
     }
 }
 

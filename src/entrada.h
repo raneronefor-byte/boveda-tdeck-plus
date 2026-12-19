@@ -92,5 +92,9 @@ bool entrada_tomar_evento(EventoTecla *e);
 // La recoge la Grabadora en su pantalla (empieza y para); en las demás se descarta.
 uint8_t entrada_tomar_micro();
 void entrada_simular_micro();   // lo mismo que pulsarla (las pruebas)
+// Las pruebas: una tecla del teclado físico (ya traducida por teclado.cpp: LV_KEY_BACKSPACE, 'w'…) por el mismo
+// camino que las de verdad, con el foco de ahora. Devuelve la que recibiría LVGL (0 si se volvió una acción, como
+// Atrás o Salir: entonces está en entrada_tomar_accion()).
+uint32_t entrada_prueba_tecla(uint32_t k);
 void entrada_ultima_lectura_i2c(uint8_t bytes[5], uint8_t *n);   // última respuesta del teclado
 const char *entrada_nombre_tecla(uint8_t col, uint8_t fila);    // nombre de una tecla de la matriz

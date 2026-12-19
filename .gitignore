@@ -14,6 +14,17 @@ __pycache__/
 publicar/privado.txt
 publicar/ultima_lista.txt
 
+# Escribir un .txt por USB: en pruebas/escribir_txt/ solo van el archivo de prueba, el de inglés y el comparador.
+# Los .txt propios que se usen para probar (alias.txt, Comandos-Terminal.txt…) y lo escrito en el ordenador
+# nunca entran en git.
+pruebas/escribir_txt/*
+!pruebas/escribir_txt/prueba_es.txt
+!pruebas/escribir_txt/prueba_us.txt
+!pruebas/escribir_txt/comparar.py
+alias.txt
+Comandos-Terminal.txt
+escrito*.txt
+
 # Copias de firmware.elf para traducir direcciones de fallos (pruebas/decodificar_fallo.sh)
 elf/
 
@@ -29,6 +40,10 @@ boveda_diagnostico/
 carpeta_segura/
 *.bvd
 *.bvd.tmp
+# Excepción: las bóvedas FALSAS de la prueba de versiones anteriores (pruebas/prueba_versiones.sh). Las crea
+# pruebas/versiones/generar.sh con datos inventados (pruebas/versiones/datos_falsos.h): no son de nadie.
+!pruebas/versiones/datos/*/tarjeta/carpeta_segura/
+!pruebas/versiones/datos/**/*.bvd
 
 # Exportaciones de contraseñas (el CSV de Google) y otros CSV. El único CSV del proyecto es la
 # tabla de particiones.

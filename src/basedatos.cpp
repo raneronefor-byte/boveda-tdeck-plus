@@ -142,6 +142,7 @@ void BaseDatos::vaciar()
     web_cert.liberar();
     wifi_preguntar = 0;
     web_https = 0;
+    web_aprobar = 0;
     tiempo_lugar = 0;
     gen = OpcionesGen();
     siguiente = 1;
@@ -475,6 +476,8 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
     bd.wifi_preguntar = wp ? 1 : 0;
     int wh = aj["wh"] | 0;
     bd.web_https = wh ? 1 : 0;
+    int wa = aj["wa"] | 0;
+    bd.web_aprobar = wa ? 1 : 0;
     bd.tiempo_lugar = aj["tl"] | 0u;
     int gv = aj["gv"] | 6, gs = aj["gs"] | 1;
     bd.grab_vol = (uint8_t)(gv < 0 ? 0 : gv > 10 ? 10 : gv);
@@ -584,6 +587,7 @@ char *bd_a_json(const BaseDatos &bd, size_t *n)
     aj["wp"] = bd.wifi_preguntar ? 1 : 0;
     if (bd.tiempo_lugar) aj["tl"] = bd.tiempo_lugar;
     if (bd.web_https) aj["wh"] = 1;   // (sin él: http, lo de por defecto)
+    if (bd.web_aprobar) aj["wa"] = 1;   // (sin él: con contraseña, lo de por defecto)
     aj["gv"] = bd.grab_vol;
     aj["gs"] = bd.grab_sens;
     JsonObject ge = doc["gen"].to<JsonObject>();

@@ -3568,8 +3568,8 @@ en 0/1/8 are not accepted in place of o/l/b
 es acepta «%s»
 en accepts "%s"
 @RED_WI_FI_WPA2_100_BITS_Y
-es red, Wi-Fi WPA2 (100 bits) y contraseña web (80 bits) bien formadas
-en network, Wi-Fi WPA2 (100 bits) and web password (80 bits) well formed
+es red, clave del Wi-Fi (5 palabras, 61 bits) y contraseña web (80 bits) bien formadas
+en network, Wi-Fi key (5 words, 61 bits) and web password (80 bits) well formed
 @CODIGO_2
 es código: «%s»
 en code: "%s"
@@ -3597,6 +3597,9 @@ en Wi-Fi QR: "%s"
 @QR_DEL_WI_FI_NO_ESCAPA
 es QR del Wi-Fi: no escapa ; , : " \\
 en Wi-Fi QR: does not escape ; , : " \\
+@LA_CLAVE_MAS_LARGA_NO_CABE_QR
+es la clave del Wi-Fi más larga no cabe en el QR
+en the longest Wi-Fi key does not fit in the QR
 @NO_AVISA_SI_NO_CABE
 es no avisa si no cabe
 en does not warn when it does not fit
@@ -4891,20 +4894,104 @@ en {LV_SYMBOL_STOP}  Stop
 es Paso 1: únete a su Wi-Fi
 en Step 1: join its Wi-Fi
 @LEE_EL_CODIGO_CON_LA_CAMARA_DEL
-es Lee el código con la cámara del móvil.\nRed: %s\nClave: %s
-en Scan the code with the phone's camera.\nNetwork: %s\nKey: %s
+es Lee el código con la cámara del móvil, o escribe la red y la clave de abajo.
+en Scan the code with the phone's camera, or type the network and key below.
 @PASO_2
 es Paso 2  {LV_SYMBOL_RIGHT}
 en Step 2  {LV_SYMBOL_RIGHT}
+@USB_CLAVE_DEL_WI_FI
+es USB: clave del Wi-Fi
+en USB: Wi-Fi key
+@USB_DIRECCION
+es USB: dirección
+en USB: address
+@USB_CONTRASENA_WEB
+es USB: contraseña de la web
+en USB: web password
+@ESCRIBIR_LA_CLAVE_DEL_WI_FI
+es Escribir la clave del Wi-Fi
+en Type the Wi-Fi key
+@ESCRIBIR_LA_DIRECCION
+es Escribir la dirección
+en Type the address
+@ESCRIBIR_LA_CONTRASENA_WEB
+es Escribir la contraseña web
+en Type the web password
+@SI_DEJAR_ENTRAR
+es Sí, dejar entrar
+en Yes, let in
+@NO_DEJAR_ENTRAR
+es No
+en No
+@DEJAR_ENTRAR_AL_NAVEGADOR_N
+es ¿Dejar entrar al navegador?\nNúmero: %04u\nSolo si el navegador enseña el mismo número.
+en Let the browser in?\nNumber: %04u\nOnly if the browser shows the same number.
+@APROBANDO_LEE_ESTE_CODIGO
+es Lee este código o escribe en el navegador la dirección de abajo. Pulsa «Pedir permiso al T-Deck» y aquí di «Sí» si ves el mismo número.
+en Scan this code or type the address below in the browser. Press «Ask the T-Deck for permission» and say «Yes» here if you see the same number.
+@SE_ENTRA_APROBANDO_EN_ESTE_TDECK
+es Se entra aprobando en este T-Deck (sin contraseña web).
+en You log in by approving on this T-Deck (no web password).
+@EN_ESTE_TDECK_SE_ENTRA_APROBANDO
+es En este T-Deck se entra aprobando: pulsa «Pedir permiso al T-Deck».
+en On this T-Deck you log in by approving: press «Ask the T-Deck for permission».
+@EN_ESTE_TDECK_SE_ENTRA_CON_CONTRASENA
+es En este T-Deck se entra con la contraseña web.
+en On this T-Deck you log in with the web password.
+@ABRE_TRANSFERIR_EN_EL_TDECK_PARA
+es Abre la pantalla de Transferir en el T-Deck para poder aprobarlo.
+en Open the Transfer screen on the T-Deck so you can approve it.
+@YA_HAY_UNA_PETICION_ESPERANDO
+es Ya hay una petición esperando la respuesta del T-Deck.
+en A request is already waiting for the T-Deck's answer.
+@EN_EL_TDECK_HAN_DICHO_QUE_NO
+es En el T-Deck han dicho que no.
+en The T-Deck said no.
+@LA_PETICION_CADUCO_O_YA_SE_USO
+es La petición caducó o ya se usó: pide permiso otra vez.
+en The request expired or was already used: ask for permission again.
+@ENTRAR_CON_CONTRASENA_PULSA_PARA_APROBAR
+es Entrar: con contraseña (pulsa para aprobar en el T-Deck)
+en Log in: with password (press to approve on the T-Deck)
+@ENTRAR_APROBANDO_PULSA_PARA_CONTRASENA
+es Entrar: aprobando en el T-Deck (pulsa para contraseña)
+en Log in: approving on the T-Deck (press for password)
+@CON_CONTRASENA_EXPLICACION
+es Con contraseña: la contraseña web sale en la pantalla del T-Deck (o se entra con su código QR).
+en With password: the web password appears on the T-Deck's screen (or log in with its QR code).
+@APROBANDO_EXPLICACION
+es Aprobando: el navegador enseña un número y el T-Deck el mismo; entras si dices «Sí» en el T-Deck. Caduca en 1 min y vale una vez; tras 3 «No» seguidos, espera 5 min.
+en Approving: the browser shows a number and the T-Deck the same one; you get in if you say «Yes» on the T-Deck. It expires in 1 min and works once; after 3 «No» in a row, wait 5 min.
+@GUARDADO_LA_PROXIMA_VEZ_APROBANDO
+es Guardado. La próxima vez se entrará aprobando en el T-Deck.
+en Saved. Next time you will log in by approving on the T-Deck.
+@GUARDADO_LA_PROXIMA_VEZ_CON_CONTRASENA
+es Guardado. La próxima vez se entrará con contraseña.
+en Saved. Next time you will log in with a password.
+@PW_APROBAR_EXPLICA
+es En este T-Deck se entra aprobando: pulsa el botón y, en el T-Deck, di «Sí» si enseña el mismo número que aquí.
+en On this T-Deck you log in by approving: press the button and, on the T-Deck, say «Yes» if it shows the same number as here.
+@PW_PEDIR_PERMISO
+es Pedir permiso al T-Deck
+en Ask the T-Deck for permission
+@PW_COMPRUEBA_EL_NUMERO
+es Comprueba que el T-Deck enseña este número y pulsa «Sí» en él (caduca en 1 minuto).
+en Check that the T-Deck shows this number and press «Yes» on it (it expires in 1 minute).
+@GRANDE_RED_Y_CLAVE
+es Red: %s\nClave: %s
+en Network: %s\nKey: %s
+@GRANDE_DIRECCION
+es Dirección: %s
+en Address: %s
 @PASO_2_ABRE_LA_PAGINA
 es Paso 2: abre la página
 en Step 2: open the page
 @ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA
-es Este código ya se usó. Escribe la contraseña web en la página:\n%s
-en This code has already been used. Type the web password on the page:\n%s
+es Este código ya se usó. Abre la dirección de abajo y escribe la contraseña web.
+en This code has already been used. Open the address below and type the web password.
 @LEE_ESTE_CODIGO_ABRE_LA_PAGINA
-es Lee este código: abre la página ya identificada (sirve una sola vez).\nO escribe en el navegador:\n%s
-en Scan this code: it opens the page already logged in (it works only once).\nOr type in the browser:\n%s
+es Lee este código: abre la página ya identificada (sirve una sola vez). O escribe en el navegador la dirección de abajo.
+en Scan this code: it opens the page already logged in (it works only once). Or type the address below in the browser.
 @PASO_1
 es {LV_SYMBOL_LEFT}  Paso 1
 en {LV_SYMBOL_LEFT}  Step 1
@@ -5435,8 +5522,8 @@ en Locked after %u min without use.
 
 # --- src/ui_usb.cpp ---
 @LLEVA_UN_SIGNO_QUE_CON_EL
-es Lleva un signo que, con el teclado español, puede salir distinto según el ordenador: ~ ^ ` ´ ¨ (sobre todo en Android; ´ y ¨ también en la Raspberry Pi). Si lo escribes, comprueba en el ordenador que ha salido bien.
-en It has a sign that, with the Spanish keyboard, may come out differently depending on the computer: ~ ^ ` ´ ¨ (especially on Android; ´ and ¨ also on the Raspberry Pi). If you type it, check on the computer that it came out right.
+es Lleva ~ ^ ` ´ o ¨, que según el ordenador pueden salir distintos (sobre todo en Android). Comprueba que han salido bien.
+en It has ~ ^ ` ´ or ¨, which may come out differently depending on the computer (especially on Android). Check that they came out right.
 @ORDENADOR_CONECTADO
 es {LV_SYMBOL_USB}  Ordenador conectado
 en {LV_SYMBOL_USB}  Computer connected
@@ -5497,6 +5584,408 @@ en It is too long to type (more than 300 letters).
 @NO_HAY_MEMORIA_PARA_PREPARAR_LO
 es No hay memoria para preparar lo que se va a escribir. (E-USB-01)
 en There is no memory to prepare what is going to be typed. (E-USB-01)
+@ESCRIBIR_UN_TXT_PSRAM
+es E-USB-02 usb: copia del .txt (PSRAM)
+en E-USB-02 usb: copy of the .txt (PSRAM)
+@TXT_NO_SALE_1_CARACTER
+es No sale 1 carácter con el teclado %s: %s, en la línea %u.
+en 1 character can't be made with the %s keyboard: %s, on line %u.
+@TXT_NO_SALEN_N_CARACTERES
+es No salen %u caracteres con el teclado %s. El primero: %s, en la línea %u.
+en %u characters can't be made with the %s keyboard. The first one: %s, on line %u.
+@TXT_ESCRIBIR_EL_RESTO_1
+es «Escribir el resto» se lo salta.
+en «Type the rest» skips it.
+@TXT_ESCRIBIR_EL_RESTO_N
+es «Escribir el resto» se los salta.
+en «Type the rest» skips them.
+@ESCRIBIR_EL_RESTO
+es Escribir el resto
+en Type the rest
+@TXT_LLEVA_1_TABULADOR
+es Lleva 1 tabulador: saldrá con la tecla Tab.
+en It has 1 tab: it will be typed with the Tab key.
+@TXT_LLEVA_N_TABULADORES
+es Lleva %u tabuladores: saldrán con la tecla Tab.
+en It has %u tabs: they will be typed with the Tab key.
+@TXT_CAMBIAR_TECLADO
+es El teclado se elige en Configuración → Teclado USB.
+en The keyboard is chosen in Settings → USB keyboard.
+@CAR_ESPACIO_DURO
+es espacio que no se parte
+en non-breaking space
+@CAR_GUION_INVISIBLE
+es guion invisible
+en soft hyphen
+@CAR_ESPACIO_INVISIBLE
+es espacio invisible
+en zero-width space
+@CAR_BOM
+es marca invisible de principio de archivo (BOM)
+en invisible start-of-file mark (BOM)
+@CAR_INVISIBLE
+es un carácter invisible
+en an invisible character
+@CAR_CONTROL
+es un carácter de control
+en a control character
+@CAR_BYTE_MALO
+es un byte que no es UTF-8 válido
+en a byte that is not valid UTF-8
+@CAR_EMOJI
+es un emoji o un símbolo
+en an emoji or a symbol
+@CAR_SIN_LETRA
+es un carácter que la pantalla no puede enseñar
+en a character the screen can't show
+@CAR_SEMIRRAYA
+es semirraya (guion medio)
+en en dash
+@CAR_RAYA
+es raya (guion largo)
+en em dash
+@CAR_MENOS
+es signo menos
+en minus sign
+@CAR_COMILLA_SIMPLE_ABRE
+es comilla simple curva de apertura
+en left single curly quote
+@CAR_COMILLA_SIMPLE_CIERRA
+es comilla simple curva de cierre (apóstrofo curvo)
+en right single curly quote (curly apostrophe)
+@CAR_COMILLA_DOBLE_ABRE
+es comillas dobles curvas de apertura
+en left double curly quote
+@CAR_COMILLA_DOBLE_CIERRA
+es comillas dobles curvas de cierre
+en right double curly quote
+@CAR_COMILLA_BAJA
+es comillas bajas
+en low double quote
+@CAR_COMILLA_LATINA_ABRE
+es comillas latinas de apertura
+en left angle quote
+@CAR_COMILLA_LATINA_CIERRA
+es comillas latinas de cierre
+en right angle quote
+@CAR_PUNTOS_SUSPENSIVOS
+es puntos suspensivos (un solo carácter)
+en ellipsis (a single character)
+@CAR_VINETA
+es viñeta (punto de lista)
+en bullet
+@CAR_EURO
+es euro
+en euro
+@CAR_LIBRA
+es libra
+en pound
+@CAR_YEN
+es yen
+en yen
+@CAR_CENTAVO
+es centavo
+en cent
+@CAR_GRADOS
+es signo de grados
+en degree sign
+@CAR_ORDINAL_MASC
+es ordinal masculino
+en masculine ordinal
+@CAR_ORDINAL_FEM
+es ordinal femenino
+en feminine ordinal
+@CAR_CELSIUS
+es grados Celsius
+en degrees Celsius
+@CAR_FAHRENHEIT
+es grados Fahrenheit
+en degrees Fahrenheit
+@CAR_COPYRIGHT
+es copyright
+en copyright
+@CAR_REGISTRADA
+es marca registrada
+en registered trademark
+@CAR_MARCA
+es marca comercial (TM)
+en trademark (TM)
+@CAR_MAS_MENOS
+es más o menos
+en plus-minus
+@CAR_POR
+es signo de multiplicar
+en multiplication sign
+@CAR_ENTRE
+es signo de dividir
+en division sign
+@CAR_AL_CUADRADO
+es elevado a dos
+en superscript two
+@CAR_AL_CUBO
+es elevado a tres
+en superscript three
+@CAR_UN_MEDIO
+es un medio
+en one half
+@CAR_UN_CUARTO
+es un cuarto
+en one quarter
+@CAR_TRES_CUARTOS
+es tres cuartos
+en three quarters
+@CAR_MICRO
+es micro
+en micro sign
+@CAR_SECCION
+es signo de sección
+en section sign
+@CAR_PARRAFO
+es signo de párrafo
+en pilcrow (paragraph sign)
+@CAR_POR_MIL
+es por mil
+en per mille
+@CAR_MENOR_IGUAL
+es menor o igual
+en less than or equal
+@CAR_MAYOR_IGUAL
+es mayor o igual
+en greater than or equal
+@CAR_DISTINTO
+es distinto de
+en not equal
+@CAR_APROX
+es aproximadamente igual
+en almost equal
+@CAR_INFINITO
+es infinito
+en infinity
+@CAR_RAIZ
+es raíz cuadrada
+en square root
+@CAR_PI
+es letra griega pi
+en Greek letter pi
+@CAR_FLECHA_IZQ
+es flecha a la izquierda
+en left arrow
+@CAR_FLECHA_DER
+es flecha a la derecha
+en right arrow
+@CAR_FLECHA_ARRIBA
+es flecha hacia arriba
+en up arrow
+@CAR_FLECHA_ABAJO
+es flecha hacia abajo
+en down arrow
+@CAR_VISTO
+es marca de visto
+en check mark
+@CAR_ASPA
+es aspa
+en cross mark
+@CAR_ESTRELLA
+es estrella
+en star
+@CAR_CORAZON
+es corazón
+en heart
+@TXT_AVISO_LARGO_MAL
+es el aviso largo no se recorre entero o los botones no quedan a la vista
+en the long warning can't be gone through entirely or the buttons are not in view
+@TXT_NOMBRE_CARACTER_MAL
+es el aviso no enseña bien U+%04X (el carácter con su código, o su nombre si la pantalla no lo tiene)
+en the warning does not show U+%04X right (the character with its code, or its name if the screen does not have it)
+@USB_EL_IDIOMA_CAMBIA_EL_TECLADO
+es cambiar el idioma cambia el teclado USB
+en changing the language changes the USB keyboard
+@ESCRITO_EL_ARCHIVO_1_LINEA
+es Escrito el archivo (1 salto de línea). Guárdalo en el ordenador.
+en File typed (1 line break). Save it on the computer.
+@TXT_SE_SALTO_1_CARACTER
+es Se saltó 1 carácter que no sale con este teclado.
+en 1 character that this keyboard can't make was skipped.
+@TXT_SE_SALTARON_N_CARACTERES
+es Se saltaron %u caracteres que no salen con este teclado.
+en %u characters that this keyboard can't make were skipped.
+@ESCRIBIR_CON_PARECIDOS
+es Escribir con parecidos
+en Type with look-alikes
+@TXT_PARECIDOS_ESE
+es «Escribir con parecidos» lo cambia por «%s».
+en «Type with look-alikes» replaces it with «%s».
+@TXT_PARECIDOS_1_DE_N
+es «Escribir con parecidos» cambia 1 de ellos por uno parecido que sí sale: %s por «%s».
+en «Type with look-alikes» replaces 1 of them with a similar one that can be made: %s with «%s».
+@TXT_PARECIDOS_N
+es «Escribir con parecidos» cambia %u de ellos por otros parecidos que sí salen (por ejemplo, %s por «%s»).
+en «Type with look-alikes» replaces %u of them with similar ones that can be made (for example, %s with «%s»).
+@TXT_SE_CAMBIO_1_PARECIDO
+es Se cambió 1 carácter por uno parecido.
+en 1 character was replaced with a look-alike.
+@TXT_SE_CAMBIARON_N_PARECIDOS
+es Se cambiaron %u caracteres por otros parecidos.
+en %u characters were replaced with look-alikes.
+@TXT_ATRAS_O_RETROCESO_NO_SALE
+es el aviso no se cierra con «Atrás» o con la tecla de retroceso (foco en %s)
+en the warning does not close with «Back» or with the Backspace key (focus on %s)
+@TXT_PARECIDOS_MAL
+es con parecidos escribió %u teclas (debían ser %u) o no dice cuántos cambió
+en with look-alikes it typed %u keys (should be %u) or does not say how many it replaced
+@AVISO_EDITOR_TXT_TARDARA
+es Pon el cursor en un editor de texto vacío (Bloc de notas, Mousepad), nunca en una terminal ni en VS Code.\nTardará %s. Cualquier tecla lo para.
+en Put the cursor in an empty text editor (Notepad, Mousepad), never in a terminal or in VS Code.\nIt will take %s. Any key stops it.
+@ESCRIBIENDO_EL_ARCHIVO_PCT
+es Escribiendo el archivo: %u %%\nQuedan %s. Cualquier tecla lo para.
+en Typing the file: %u %%\n%s left. Any key stops it.
+@ESCRITO_EL_ARCHIVO_N_LINEAS
+es Escrito el archivo (%u saltos de línea). Guárdalo en el ordenador.
+en File typed (%u line breaks). Save it on the computer.
+@TIEMPO_UNOS_MIN
+es unos %u min
+en about %u min
+@TIEMPO_UNOS_S
+es unos %u s
+en about %u s
+@ESCRIBIR_POR_USB_ARCHIVO
+es {LV_SYMBOL_USB}  Escribir por USB
+en {LV_SYMBOL_USB}  Type over USB
+@ESCRIBIR_UN_TXT_INTRO_EN_CADA
+es Escribir un .txt: un Intro por línea, cuenta atrás de 5 s, por trozos y parar
+en Typing a .txt: one Enter per line, 5 s countdown, in chunks, and stopping
+@TXT_NO_SALE_LA_CUENTA_ATRAS_5
+es no sale la cuenta atrás de 5 s encima de todo
+en the 5 s countdown does not show on top of everything
+@TXT_TECLAS_E_INTRO_MAL
+es escribió %u teclas (debían ser %u) y %u Intro de salto de línea, o un Intro sin marca
+en typed %u keys (should be %u) and %u line-break Enters, or an unmarked Enter
+@TXT_LA_COPIA_SIGUE_EN_LA_PSRAM
+es al acabar, la copia del .txt sigue en la PSRAM
+en when finished, the copy of the .txt is still in the PSRAM
+@TXT_UNA_TECLA_NO_LO_PARA
+es una tecla no para la escritura del .txt a medias
+en a key does not stop typing the .txt halfway
+@TXT_BLOQUEAR_NO_LO_PARA
+es bloquear no para la escritura del .txt
+en locking does not stop typing the .txt
+@TXT_MAS_DE_5_MIN_NO_PREGUNTA
+es con más de 5 minutos no pregunta antes (o el foco no está en Cancelar)
+en with more than 5 minutes it does not ask first (or the focus is not on Cancel)
+@UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE
+es Un .txt subido por la web se escribe por USB desde el lector (teclado español e inglés)
+en A .txt uploaded through the web is typed over USB from the reader (Spanish and English keyboard)
+@TXTW_EL_BOTON_NO_ESTA
+es el lector no abre el archivo subido o no tiene el botón «Escribir por USB»
+en the reader does not open the uploaded file or has no «Type over USB» button
+@TXTW_NO_LLEGA_IGUAL
+es el archivo no llega igual: %u bytes subidos y %u al abrirlo
+en the file does not arrive unchanged: %u bytes uploaded and %u when opened
+@TXTW_ESPANOL_NO_SALE_TODO
+es con el teclado español no sale todo: %u caracteres que no salen, %u tabuladores y %u signos dudosos (tendrían que ser 0)
+en with the Spanish keyboard not everything can be made: %u characters that can't be made, %u tabs and %u doubtful signs (they should be 0)
+@TXTW_NO_EMPIEZA
+es con el teclado %s no empieza a escribir: %s
+en with the %s keyboard it does not start typing: %s
+@TXTW_TECLAS_MAL
+es con el teclado %s: %u teclas y %u Intro, en vez de %u y %u
+en with the %s keyboard: %u keys and %u Enter, instead of %u and %u
+@TXTW_EN_INGLES_NO_AVISA
+es con el teclado inglés (EE. UU.): no avisa del carácter %s de la línea %u o no ofrece «Escribir el resto»: %s
+en with the English (US) keyboard: it does not warn about the character %s on line %u or does not offer «Type the rest»: %s
+@TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO
+es no se pudo cambiar el teclado USB para la prueba o dejarlo como estaba (Configuración → Teclado USB)
+en the USB keyboard could not be changed for the test or left as it was (Settings → USB keyboard)
+@TXTW_TODO_BIEN
+es prueba_es.txt (%u bytes, %u saltos de línea) llega igual; con el teclado español, entero (%u teclas); con el inglés (EE. UU.), avisa de %u caracteres (el primero, %s) y escribe el resto
+en prueba_es.txt (%u bytes, %u line breaks) arrives unchanged; with the Spanish keyboard, complete (%u keys); with the English (US) one, it warns about %u characters (the first, %s) and types the rest
+@TXT_EL_TAB_NO_AVISA_O_NO_SALE
+es un .txt con un Tab: no avisa antes o no lo escribe con la tecla Tab (%u Tab; %u teclas de %u)
+en a .txt with a Tab: it does not warn first or does not type it with the Tab key (%u Tab; %u keys of %u)
+@TXT_EL_CARACTER_QUE_NO_SALE_MAL
+es un carácter que no sale: el aviso no dice cuál, dónde o en singular/plural, o «Escribir el resto» no se lo salta (%u teclas de %u)
+en a character that can't be made: the warning does not say which, where or singular/plural, or «Type the rest» does not skip it (%u keys of %u)
+@TXT_TODO_BIEN_RESUMEN
+es 3 líneas y %u líneas (%u teclas, por trozos) con un Intro por línea y ninguno más; una tecla y bloquear lo paran; %u min: pregunta antes; un Tab: avisa y sale con la tecla Tab; un carácter que no sale: lo enseña (o dice su nombre), dice dónde y se salta o se cambia por uno parecido; el aviso largo se recorre entero con los botones a la vista; «Atrás» y la tecla de retroceso lo cierran
+en 3 lines and %u lines (%u keys, in chunks) with one Enter per line and no other; a key and locking stop it; %u min: asks first; a Tab: warns and types it with the Tab key; a character that can't be made: shows it (or says its name), says where, and is skipped or replaced with a look-alike; the long warning can be gone through entirely with the buttons in view; «Back» and the Backspace key close it
+@ENTRAR_APROBANDO_EN_EL_TDECK
+es Entrar aprobando en el T-Deck: número, caduca, un solo uso y bloqueo
+en Logging in by approving on the T-Deck: number, expiry, single use and lockout
+@APR_NO_CREA_LA_PETICION
+es no crea la petición o el número no es el esperado (1120)
+en it does not create the request or the number is not the expected one (1120)
+@APR_DOS_PETICIONES_A_LA_VEZ
+es acepta dos peticiones a la vez
+en it accepts two requests at once
+@APR_OTRO_CODIGO_VE_LA_PETICION
+es con otro código se ve la petición
+en the request can be seen with another code
+@APR_NO_ESPERA_LA_RESPUESTA
+es la petición no espera la respuesta del T-Deck
+en the request does not wait for the T-Deck's answer
+@APR_EL_SI_VALE_MAS_DE_UNA_VEZ
+es el «Sí» no llega o vale más de una vez
+en the «Yes» does not arrive or works more than once
+@APR_NO_CADUCA
+es la petición no caduca a tiempo
+en the request does not expire in time
+@APR_UN_SI_NO_PONE_A_CERO
+es un «Sí» no pone a cero los «No» seguidos
+en a «Yes» does not reset the «No» in a row
+@APR_EL_NO_NO_LLEGA
+es el «No» no llega al navegador
+en the «No» does not reach the browser
+@APR_NO_SE_BLOQUEA
+es tras %u «No» seguidos no se bloquea 5 min
+en after %u «No» in a row it is not locked for 5 min
+@APR_EL_BLOQUEO_NO_SE_ACABA
+es el bloqueo no se acaba a los 5 min
+en the lockout does not end after 5 min
+@APR_OLVIDAR_DEJA_ALGO
+es al apagar Transferir queda algo de la petición
+en when Transferir is turned off, something of the request remains
+@APR_NO_LEE_EL_CODIGO
+es no lee el código de la petición
+en it does not read the request code
+@APR_TODO_BIEN
+es número de 4 cifras; caduca a los %u s; el «Sí» vale una sola vez; %u «No» seguidos = %u min sin peticiones; un «Sí» los pone a cero
+en 4-digit number; expires after %u s; the «Yes» works only once; %u «No» in a row = %u min without requests; a «Yes» resets them
+@BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR
+es Botones «Escribir por USB» de Transferir (ordenador de mentira)
+en Transferir's «Type over USB» buttons (pretend computer)
+@BOTON_USB_DE_TRANSFERIR_MAL
+es «%s»: le llegaron %u teclas (debían ser %u), o un Intro o un Tab
+en «%s»: %u keys arrived (should be %u), or an Enter or a Tab
+@BOTONES_USB_DE_TRANSFERIR_BIEN
+es clave del Wi-Fi, dirección y contraseña web: %u teclas, sin Intro ni Tab
+en Wi-Fi key, address and web password: %u keys, with no Enter or Tab
+@ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD
+es Entrar aprobando en el T-Deck, con el navegador de prueba
+en Logging in by approving on the T-Deck, with the test browser
+@APR_MODO_MAL
+es la página no se entera de que se entra aprobando: %s
+en the page does not learn that login is by approving: %s
+@APR_ENTRA_CON_LA_CONTRASENA
+es aprobando, entra con la contraseña web (o cuenta como fallo): %s
+en when approving, it logs in with the web password (or counts as a failure): %s
+@APR_PEDIR_MAL
+es pedir permiso: %s
+en asking for permission: %s
+@APR_EL_PANEL_NO_ENSENA_EL_NUMERO
+es el T-Deck no enseña «¿Dejar entrar?» con el número %s (o el foco no está en «No»)
+en the T-Deck does not show «Let in?» with the number %s (or the focus is not on «No»)
+@APR_NO_ESPERA
+es mientras el T-Deck no responde, no dice que espere: %s
+en while the T-Deck does not answer, it does not say to wait: %s
+@APR_EL_NO_NO_LLEGA_2
+es el «No» no llega al navegador (o el panel sigue a la vista): %s
+en the «No» does not reach the browser (or the panel is still shown): %s
+@APR_EL_SI_NO_ABRE_LA_SESION
+es el «Sí» no abre la sesión: %s
+en the «Yes» does not open the session: %s
+@APR_TDECK_TODO_BIEN
+es el número (%s) sale en el T-Deck; «No» no deja entrar; «Sí» abre la sesión una sola vez; aprobando, la contraseña no vale
+en the number (%s) shows on the T-Deck; «No» does not let in; «Yes» opens the session only once; when approving, the password does not work
 @NO_SE_PUEDE_ESCRIBIR_LLEVA
 es No se puede escribir: lleva letras que no están en el teclado inglés (EE. UU.), como la ñ o las tildes. Si el ordenador tiene el teclado en español, elige «Español» en Configuración → Teclado USB.
 en It cannot be typed: it has letters that are not on the English (US) keyboard, like ñ or accents. If the computer has the Spanish keyboard, choose "Spanish" in Settings → USB keyboard.
@@ -5813,8 +6302,8 @@ en the layout, the speed or the rhythm are not saved in the NVS
 es no se pudieron dejar como estaban
 en they could not be left as they were
 @SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y
-es se guardan en la NVS (clave «usb») y quedan como estaban: %s, %s, ritmo natural: %s
-en saved in the NVS (key "usb") and left as they were: %s, %s, natural rhythm: %s
+es se guardan en la NVS (clave «usb») y quedan como estaban: %s, %s, ritmo natural: %s; cambiar el idioma no los toca
+en saved in the NVS (key "usb") and left as they were: %s, %s, natural rhythm: %s; changing the language does not touch them
 
 # --- src/ui_grabadora.cpp ---
 @SIN_RITMO_NATURAL_LAS_PAUSAS_NO

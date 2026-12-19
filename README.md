@@ -58,7 +58,8 @@ keyboard.
 - On each saved password, three buttons: "Type username", "Type password" and "Username + Tab + password". They
   are grey if no computer is connected; at the top, a USB icon tells you whether there is one.
 - When you press one, a 3-second countdown lets you put the cursor in the computer's field. It never presses
-  Enter, and Tab only goes between the username and the password.
+  Enter (the only exception: when typing a text file, see "Transfer over the web"), and Tab only goes between
+  the username and the password.
 - Any key on the T-Deck, the trackball, touching the screen, locking it or unplugging the cable stops it. With the
   vault locked it types nothing.
 - **Changing a website's password**, step by step: "Type old" → "Generate new" → "Type new" (it types it twice,
@@ -130,11 +131,21 @@ over USB, like saved passwords; if you leave the Generator without saving it, it
 
 ### Transfer over the web
 - The T-Deck creates its own Wi-Fi network (with a new name and key every time, and a QR code to connect the
-  phone).
+  phone). The key is 5 words and a number (like Horse.Door.Cloud.Slow.Sea.27), easy to type.
+- The network, the key and the address are shown in large type. With the USB cable plugged in, some buttons type
+  them for you on the computer (and the web password too), like a keyboard.
+- To log in to the page, as chosen in Settings → Transfer: with the web password (or its QR code) or by approving
+  on the T-Deck (the browser shows a number and the T-Deck the same one: you get in if you say «Yes» on the
+  T-Deck).
 - From the phone's browser you can view and edit notes and passwords, upload and download text files, play and
   download the voice recordings (`.wav`) and import Google's password CSV.
 - With http or https (with a certificate created on the T-Deck itself), as you prefer.
 - It turns itself off: the session expires after 5 minutes without use and the network after 10 (30 at most).
+- Transfer → "Saved files": text files can be read on the T-Deck and typed over USB on the computer. First put the
+  cursor in an empty text editor (Notepad, Mousepad), never in a terminal or VS Code: each line break is typed with
+  Enter and each tab with Tab. It says beforehand how long it will take, and any key stops it. If a character
+  can't be made with the keyboard layout chosen in Settings → USB keyboard, it says which one and where, and you
+  can type the rest without it, or replace it with a similar one that can be made ("Type with look-alikes").
 
 ### Diagnostics
 - Settings → Diagnostics → "Test everything" runs more than 200 automatic tests with fake data (encryption,

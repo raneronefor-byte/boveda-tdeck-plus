@@ -1,0 +1,12 @@
+Line 01: Boveda test: typing a .txt over USB.
+Line 02: lower case: abcdefghijklmnopqrstuvwxyz
+Line 03: UPPER CASE: ABCDEFGHIJKLMNOPQRSTUVWXYZ
+Line 04: signs: ? ! "double" 'single' . , ; : - _
+Line 05: more signs: ( ) [ ] { } / \ | @ # $ % & * + = < >
+Line 06: numbers: 0 1 2 3 4 5 6 7 8 9 3.14 1,000 50 %
+
+Line 08: (line 07 is empty on purpose)
+Line 09:     four spaces in front and two behind  
+Line 10: MiXeD CaSe: TrEe TrUcK
+Line 11: long words: electroencephalographer, otorhinolaryngologist
+Line 12: end of the test file.

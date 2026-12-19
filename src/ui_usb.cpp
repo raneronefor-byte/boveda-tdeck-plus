@@ -21,6 +21,7 @@
 #include "crypto.h"
 #include "diag.h"
 #include "entrada.h"
+#include "errores.h"
 #include "iconos.h"
 #include "memoria.h"
 #include "soc/soc_memory_types.h"
@@ -76,6 +77,38 @@ static const char *texto_dudoso()
 #define TXT_PRUEBA_US tu_texto_prueba(DIST_US)
 
 static const SalidaUsb &salida() { return s_sal ? *s_sal : usb_hid_salida(); }
+
+// Escribir un .txt (6.5): el texto y por dónde va, en la PSRAM (sin RAM interna nueva). El puntero va en el dato
+// de usuario de la capa (no se usaba); nullptr = se está escribiendo una contraseña (o nada).
+struct TxtUsb {
+    char *txt;            // copia del texto (PSRAM; se borra al soltarla)
+    size_t n, pos;        // bytes, y el siguiente que se pasa al plan
+    uint32_t teclas;      // las que hay que pulsar en total
+    uint32_t planeadas;   // las que ya se han pasado al plan
+    uint32_t lineas;
+    uint32_t saltados;    // caracteres que no salen con la distribución: se saltan («Escribir el resto»)
+    uint32_t cambiados;   // «Escribir con parecidos»: los que se cambian por uno parecido que sí sale
+    bool parecidos;       // escribir con parecidos (si no, se saltan)
+    uint32_t t_marca;     // la última vez que escribir contó como uso para el bloqueo automático
+    DistUsb dist;
+    uint8_t pct;          // el progreso pintado (255 = aún no)
+};
+static TxtUsb *txt_usb() { return s_capa ? (TxtUsb *)lv_obj_get_user_data(s_capa) : nullptr; }
+static void txt_soltar()
+{
+    TxtUsb *x = txt_usb();
+    if (!x) return;
+    lv_obj_set_user_data(s_capa, nullptr);
+    mem_liberar(x->txt);   // (se borra al soltarlo)
+    mem_liberar(x);
+}
+// "12 min" o "40 s" (lo que tardará o lo que queda).
+static void txt_duracion(uint32_t ms, char *b, size_t n)
+{
+    uint32_t s = (ms + 999u) / 1000u;
+    if (s >= 90) snprintf(b, n, TXT(TIEMPO_UNOS_MIN), (unsigned)((s + 59u) / 60u));
+    else snprintf(b, n, TXT(TIEMPO_UNOS_S), (unsigned)(s ? s : 1));
+}
 
 bool ui_usb_conectado()
 {
@@ -146,6 +179,117 @@ void ui_usb_icono_cabecera(lv_obj_t *titulo)
 }
 
 // --- La capa: aviso, cuenta atrás y «Escribiendo…» ------------------------------------------------------
+// El texto va en una caja que se desplaza: s_cap_txt es su primer párrafo y la caja, su padre (sin otra variable
+// fija: la RAM interna no crece). Los demás párrafos del aviso se crean al preguntar (en la memoria de LVGL, en la
+// PSRAM) y se quitan al acabar.
+static lv_obj_t *caja_aviso() { return lv_obj_get_parent(s_cap_txt); }
+// «Atrás», arriba a la izquierda (primer hijo de la barra del título).
+static lv_obj_t *boton_atras_capa() { return lv_obj_get_child(lv_obj_get_parent(s_cap_titulo), 0); }
+// «Escribir con parecidos»: dentro de su marco, primer hijo del pie (el pie es el padre de la fila de botones).
+static lv_obj_t *boton_parecidos()
+{
+    lv_obj_t *pie = lv_obj_get_parent(lv_obj_get_parent(s_cap_si));
+    return lv_obj_get_child(lv_obj_get_child(pie, 0), 0);
+}
+static void mostrar_parecidos(bool si)
+{
+    lv_obj_t *fp = lv_obj_get_parent(boton_parecidos());
+    if (si) lv_obj_clear_flag(fp, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(fp, LV_OBJ_FLAG_HIDDEN);
+}
+
+// Al llegar el foco a un párrafo, la caja lo lleva a la vista. Si no cabe entero, se ve desde su principio al bajar
+// y desde su final al subir (LVGL haría lo contrario y se saltaría lo que aún no se ha leído); luego S/W y la bola
+// lo recorren a trozos (entrada.cpp, desplazar_parrafo).
+static void parrafo_a_la_vista(lv_obj_t *l)
+{
+    lv_obj_t *c = lv_obj_get_parent(l);
+    lv_obj_update_layout(c);
+    lv_area_t a, v;
+    lv_obj_get_coords(l, &a);
+    lv_obj_get_coords(c, &v);
+    v.y1 += lv_obj_get_style_pad_top(c, LV_PART_MAIN);
+    v.y2 -= lv_obj_get_style_pad_bottom(c, LV_PART_MAIN);
+    if (lv_area_get_height(&a) <= lv_area_get_height(&v)) {
+        lv_obj_scroll_to_view(l, LV_ANIM_OFF);
+        return;
+    }
+    if (a.y1 > v.y1) lv_obj_scroll_by_bounded(c, 0, v.y1 - a.y1, LV_ANIM_OFF);        // viene de arriba
+    else if (a.y2 < v.y2) lv_obj_scroll_by_bounded(c, 0, v.y2 - a.y2, LV_ANIM_OFF);   // viene de abajo
+}
+
+static void parrafo_foco_cb(lv_event_t *e) { parrafo_a_la_vista(lv_event_get_target(e)); }
+
+// Cada párrafo del aviso: con su marco de foco y llevándose él solo a la vista (parrafo_a_la_vista).
+static void preparar_parrafo(lv_obj_t *l)
+{
+    lv_obj_add_style(l, &st_fila_foco, LV_STATE_FOCUS_KEY);
+    lv_obj_clear_flag(l, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    lv_obj_add_event_cb(l, parrafo_foco_cb, LV_EVENT_FOCUSED, nullptr);
+}
+
+static void aviso_quitar_parrafos()
+{
+    lv_obj_t *c = caja_aviso();
+    while (lv_obj_get_child_cnt(c) > 1) lv_obj_del(lv_obj_get_child(c, -1));
+    mostrar_parecidos(false);
+    lv_obj_set_style_text_align(s_cap_txt, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_scroll_to_y(c, 0, LV_ANIM_OFF);
+}
+
+// Con algún párrafo del aviso que lleve «s».
+static bool aviso_tiene(const char *s)
+{
+    lv_obj_t *c = caja_aviso();
+    for (uint32_t i = 0; i < lv_obj_get_child_cnt(c); i++)
+        if (strstr(lv_label_get_text(lv_obj_get_child(c, (int32_t)i)), s)) return true;
+    return false;
+}
+
+// La pregunta: un párrafo por cada línea de t (se cambia: cada «\n» pasa a 0). Los párrafos entran en el grupo
+// antes que los botones: la bola y W/S los recorren y la caja se desplaza sola hasta el que tiene el foco. Los
+// botones quedan siempre abajo, a la vista. El foco empieza en «Cancelar» y el texto, arriba del todo.
+// En el grupo, por orden: «Atrás», los párrafos, «Escribir con parecidos» (si 'parecidos') y los dos de abajo.
+static void capa_pregunta(char *t, bool parecidos = false)
+{
+    aviso_quitar_parrafos();
+    s_modo = CAPA_PREGUNTA;
+    lv_obj_add_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
+    lv_group_remove_all_objs(s_cap_grp);
+    lv_group_add_obj(s_cap_grp, boton_atras_capa());
+    lv_obj_t *c = caja_aviso();
+    bool primero = true;
+    for (char *p = t; p && *p;) {
+        char *fin = strchr(p, '\n');
+        if (fin) *fin = 0;
+        if (*p) {
+            lv_obj_t *l = s_cap_txt;
+            if (primero) {
+                lv_label_set_text(l, p);
+                primero = false;
+            } else {
+                l = parrafo(c, T_NORMAL, C_TEXTO, p);
+                preparar_parrafo(l);
+            }
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_LEFT, 0);   // (párrafos largos: se leen mejor)
+            lv_obj_set_style_pad_hor(l, 4, 0);
+            lv_group_add_obj(s_cap_grp, l);
+        }
+        p = fin ? fin + 1 : nullptr;
+    }
+    if (primero) lv_label_set_text(s_cap_txt, "");
+    if (parecidos) {
+        mostrar_parecidos(true);
+        lv_group_add_obj(s_cap_grp, boton_parecidos());
+    }
+    lv_obj_clear_flag(s_cap_si, LV_OBJ_FLAG_HIDDEN);
+    lv_group_add_obj(s_cap_grp, s_cap_si);
+    lv_group_add_obj(s_cap_grp, s_cap_no);
+    lv_group_focus_obj(s_cap_no);   // («Escribir…» hay que elegirlo)
+    lv_obj_update_layout(s_capa);
+    lv_obj_scroll_to_y(c, 0, LV_ANIM_OFF);
+}
+
 static void capa_abrir()
 {
     if (s_modo == CAPA_CERRADA) {
@@ -155,7 +299,7 @@ static void capa_abrir()
     }
     lv_obj_clear_flag(s_capa, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_capa);   // encima de todo (también de los avisos Mayús/Alt/Sym)
-    lv_obj_scroll_to_y(s_capa, 0, LV_ANIM_OFF);
+    aviso_quitar_parrafos();
     entrada_set_grupo(s_cap_grp);     // las teclas van a la capa: nada se escribe en los campos de debajo
 }
 
@@ -165,6 +309,7 @@ static void capa_cerrar()
     s_modo = CAPA_CERRADA;
     lv_obj_add_flag(s_capa, LV_OBJ_FLAG_HIDDEN);
     lv_group_remove_all_objs(s_cap_grp);
+    aviso_quitar_parrafos();
     // El teclado vuelve a donde estaba (o a la pantalla de ahora, si cambió mientras tanto).
     if (entrada_grupo() == s_cap_grp)
         entrada_set_grupo(pantalla_actual() == s_pant_antes && s_grp_antes ? s_grp_antes : pantalla(pantalla_actual()).grp);
@@ -184,8 +329,48 @@ static void capa_botones(bool pregunta)
     lv_group_focus_obj(s_cap_no);   // (en el aviso, «Cancelar» primero: «Escribir igual» hay que elegirlo)
 }
 
+static void pintar_capa_txt(TxtUsb *x, uint32_t ahora)
+{
+    if (s_esc.estado == ESC_CUENTA) {
+        int32_t falta = (int32_t)(s_esc.t0 + TU_CUENTA_MS - ahora);   // (t0 se adelantó: la cuenta es de 5 s)
+        uint8_t seg = falta <= 0 ? 1 : (uint8_t)((falta + 999) / 1000);
+        if (seg == s_pintado_seg && s_esc.estado == s_pintado_est) return;
+        s_pintado_seg = seg;
+        s_pintado_est = s_esc.estado;
+        char t[4], d[24], a[300];
+        snprintf(t, sizeof(t), "%u", (unsigned)seg);
+        lv_label_set_text(s_cap_num, t);
+        lv_obj_clear_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
+        txt_duracion(tu_txt_ms(x->teclas, (VelUsb)ajustes_usb_vel(), ajustes_usb_natural()), d, sizeof(d));
+        snprintf(a, sizeof(a), TXT(AVISO_EDITOR_TXT_TARDARA), d);
+        lv_label_set_text(s_cap_txt, a);
+        return;
+    }
+    uint32_t hechas = x->planeadas - (s_esc.plan.n > s_esc.i ? s_esc.plan.n - s_esc.i : 0);
+    uint8_t pct = x->teclas ? (uint8_t)((uint64_t)hechas * 100 / x->teclas) : 100;
+    if (pct > 100) pct = 100;
+    if (pct == x->pct && s_esc.estado == s_pintado_est) return;
+    x->pct = pct;
+    s_pintado_est = s_esc.estado;
+    lv_obj_add_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
+    if (s_esc.estado != ESC_ESCRIBIENDO) {
+        lv_label_set_text(s_cap_txt, s_esc.estado == ESC_BLOQ_QUITAR ? TXT(QUITANDO_EL_BLOQ_MAYUS_DEL)
+                                                                      : TXT(VOLVIENDO_A_PONER_EL_BLOQ_MAYUS));
+        return;
+    }
+    char d[24], a[200];
+    uint32_t quedan = x->teclas > hechas ? x->teclas - hechas : 0;
+    txt_duracion(tu_txt_ms(quedan, (VelUsb)ajustes_usb_vel(), ajustes_usb_natural()), d, sizeof(d));
+    snprintf(a, sizeof(a), TXT(ESCRIBIENDO_EL_ARCHIVO_PCT), (unsigned)pct, d);
+    lv_label_set_text(s_cap_txt, a);
+}
+
 static void pintar_capa(uint32_t ahora)
 {
+    if (TxtUsb *x = txt_usb()) {
+        pintar_capa_txt(x, ahora);
+        return;
+    }
     uint8_t seg = tu_segundos(s_esc, ahora);
     if (seg == s_pintado_seg && s_esc.estado == s_pintado_est) return;
     s_pintado_seg = seg;
@@ -215,17 +400,38 @@ static void avisar(ResUsb r, const char *t)
 static void acabar(EstadoEsc st)
 {
     bool parte = s_esc.escritas > 0;
+    TxtUsb *x = txt_usb();
+    uint32_t lineas = x ? x->lineas : 0, saltados = x ? x->saltados : 0, cambiados = x ? x->cambiados : 0;
+    bool es_txt = x != nullptr;
+    if (es_txt) entrada_marcar_actividad();   // al terminar, la cuenta del bloqueo automático empieza de nuevo
+    txt_soltar();
     tu_soltar_plan(s_esc.plan);
     s_esc = EscritorUsb();
     tu_soltar_plan(s_plan);
     capa_cerrar();
     const char *resto = parte ? TXT(PUEDE_QUE_SE_HAYA_ESCRITO_UNA) : TXT(NO_SE_HA_ESCRITO_NADA);
-    char t[200];
+    char t[320];
     ResUsb r = RU_FALLO;
     switch (st) {
     case ESC_HECHO:
         r = RU_HECHO;
-        snprintf(t, sizeof(t), TXT(ESCRITO_EL_T_DECK_NUNCA_PULSA));
+        if (es_txt) {
+            int k = lineas == 1 ? snprintf(t, sizeof(t), TXT(ESCRITO_EL_ARCHIVO_1_LINEA))
+                                : snprintf(t, sizeof(t), TXT(ESCRITO_EL_ARCHIVO_N_LINEAS), (unsigned)lineas);
+            if (saltados && k > 0 && (size_t)k + 1 < sizeof(t)) {
+                t[k++] = ' ';
+                if (saltados == 1) snprintf(t + k, sizeof(t) - k, TXT(TXT_SE_SALTO_1_CARACTER));
+                else snprintf(t + k, sizeof(t) - k, TXT(TXT_SE_SALTARON_N_CARACTERES), (unsigned)saltados);
+            }
+            size_t u = strlen(t);
+            if (cambiados && u + 2 < sizeof(t)) {
+                t[u++] = ' ';
+                if (cambiados == 1) snprintf(t + u, sizeof(t) - u, TXT(TXT_SE_CAMBIO_1_PARECIDO));
+                else snprintf(t + u, sizeof(t) - u, TXT(TXT_SE_CAMBIARON_N_PARECIDOS), (unsigned)cambiados);
+            }
+        } else {
+            snprintf(t, sizeof(t), TXT(ESCRITO_EL_T_DECK_NUNCA_PULSA));
+        }
         break;
     case ESC_CANCELADO:
         r = RU_CANCELADO;
@@ -258,12 +464,14 @@ static bool empezar_cuenta()
         acabar(ESC_FALLO_ENVIO);
         return false;
     }
+    if (txt_usb()) s_esc.t0 = ahora + (TU_TXT_CUENTA_MS - TU_CUENTA_MS);   // un .txt: 5 s de cuenta atrás
     s_modo = CAPA_ESCRIBIENDO;
     s_t_cuenta = ahora;
     s_act = entrada_ultima_actividad();
     s_pintado_seg = 0xFF;
     s_pintado_est = ESC_PARADO;
     capa_botones(false);
+    aviso_quitar_parrafos();   // (los del aviso: ahora, la cuenta atrás)
     pintar_capa(ahora);
     return true;
 }
@@ -278,6 +486,30 @@ static void no_cb(lv_event_t *e)
 {
     (void)e;
     cancelar_avisando();
+}
+
+// «Escribir con parecidos» (un .txt): se vuelve a medir y a planear desde el principio, cambiando lo que no sale
+// por un parecido que sí sale (lo que no tenga parecido, se salta igual).
+static void parecidos_cb(lv_event_t *e)
+{
+    (void)e;
+    TxtUsb *x = txt_usb();
+    if (s_modo != CAPA_PREGUNTA || !x) return;
+    InfoTxt inf;
+    tu_txt_medir(x->txt, x->n, x->dist, inf, true);
+    x->parecidos = true;
+    x->pos = 0;
+    x->teclas = inf.teclas;
+    x->saltados = inf.imposibles;
+    x->cambiados = inf.cambiados;
+    if (!tu_planear_txt(s_plan, x->txt, x->n, &x->pos, x->dist, true)) {
+        txt_soltar();
+        capa_cerrar();
+        avisar(RU_NO_EMPEZO, TXT(NO_HAY_MEMORIA_PARA_PREPARAR_LO));
+        return;
+    }
+    x->planeadas = s_plan.n;
+    empezar_cuenta();
 }
 
 bool ui_usb_escribir(const char *a, const char *tras_tab, const char *titulo, void (*fin)(ResUsb r, const char *txt))
@@ -309,15 +541,181 @@ bool ui_usb_escribir(const char *a, const char *tras_tab, const char *titulo, vo
     char t[80];
     snprintf(t, sizeof(t), LV_SYMBOL_USB "  %s", titulo ? titulo : TXT(ESCRIBIR));
     lv_label_set_text(s_cap_titulo, t);
+    lv_label_set_text(lv_obj_get_child(s_cap_si, 0), TXT(ESCRIBIR_IGUAL));
     capa_abrir();
     if (s_plan.dudosos) {   // primero, el aviso (y se elige)
-        s_modo = CAPA_PREGUNTA;
-        lv_obj_add_flag(s_cap_num, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_cap_txt, texto_dudoso());
-        capa_botones(true);
+        char a[400];
+        snprintf(a, sizeof(a), "%s", texto_dudoso());
+        capa_pregunta(a);
         return true;
     }
     s_modo = CAPA_ESCRIBIENDO;   // (para que capa_cerrar sepa que está abierta si no puede empezar)
+    return empezar_cuenta();
+}
+
+// El carácter que no sale, para el aviso. Con nombre, los que la letra de la pantalla no tiene y los que se
+// confunden con otros (comillas curvas, rayas, espacios raros…). En la flash: la tabla guarda el IdTexto, nunca el
+// texto (así sale en el idioma de ahora).
+struct NombreCar {
+    uint32_t cp;
+    IdTexto id;
+};
+static const NombreCar NOMBRES_CAR[] = {
+    {0x00A0, TX_CAR_ESPACIO_DURO},       {0x00AD, TX_CAR_GUION_INVISIBLE},    {0x200B, TX_CAR_ESPACIO_INVISIBLE},
+    {0xFEFF, TX_CAR_BOM},                {0x2013, TX_CAR_SEMIRRAYA},          {0x2014, TX_CAR_RAYA},
+    {0x2212, TX_CAR_MENOS},              {0x2018, TX_CAR_COMILLA_SIMPLE_ABRE}, {0x2019, TX_CAR_COMILLA_SIMPLE_CIERRA},
+    {0x201C, TX_CAR_COMILLA_DOBLE_ABRE}, {0x201D, TX_CAR_COMILLA_DOBLE_CIERRA}, {0x201E, TX_CAR_COMILLA_BAJA},
+    {0x00AB, TX_CAR_COMILLA_LATINA_ABRE}, {0x00BB, TX_CAR_COMILLA_LATINA_CIERRA}, {0x2026, TX_CAR_PUNTOS_SUSPENSIVOS},
+    {0x2022, TX_CAR_VINETA},             {0x20AC, TX_CAR_EURO},               {0x00A3, TX_CAR_LIBRA},
+    {0x00A5, TX_CAR_YEN},                {0x00A2, TX_CAR_CENTAVO},            {0x00B0, TX_CAR_GRADOS},
+    {0x00BA, TX_CAR_ORDINAL_MASC},       {0x00AA, TX_CAR_ORDINAL_FEM},        {0x2103, TX_CAR_CELSIUS},
+    {0x2109, TX_CAR_FAHRENHEIT},         {0x00A9, TX_CAR_COPYRIGHT},          {0x00AE, TX_CAR_REGISTRADA},
+    {0x2122, TX_CAR_MARCA},              {0x00B1, TX_CAR_MAS_MENOS},          {0x00D7, TX_CAR_POR},
+    {0x00F7, TX_CAR_ENTRE},              {0x00B2, TX_CAR_AL_CUADRADO},        {0x00B3, TX_CAR_AL_CUBO},
+    {0x00BD, TX_CAR_UN_MEDIO},           {0x00BC, TX_CAR_UN_CUARTO},          {0x00BE, TX_CAR_TRES_CUARTOS},
+    {0x00B5, TX_CAR_MICRO},              {0x00A7, TX_CAR_SECCION},            {0x00B6, TX_CAR_PARRAFO},
+    {0x2030, TX_CAR_POR_MIL},            {0x2264, TX_CAR_MENOR_IGUAL},        {0x2265, TX_CAR_MAYOR_IGUAL},
+    {0x2260, TX_CAR_DISTINTO},           {0x2248, TX_CAR_APROX},              {0x221E, TX_CAR_INFINITO},
+    {0x221A, TX_CAR_RAIZ},               {0x03C0, TX_CAR_PI},                 {0x2190, TX_CAR_FLECHA_IZQ},
+    {0x2192, TX_CAR_FLECHA_DER},         {0x2191, TX_CAR_FLECHA_ARRIBA},      {0x2193, TX_CAR_FLECHA_ABAJO},
+    {0x2713, TX_CAR_VISTO},              {0x2714, TX_CAR_VISTO},              {0x2717, TX_CAR_ASPA},
+    {0x2718, TX_CAR_ASPA},               {0x2605, TX_CAR_ESTRELLA},           {0x2606, TX_CAR_ESTRELLA},
+    {0x2665, TX_CAR_CORAZON},            {0x2764, TX_CAR_CORAZON},
+};
+
+static const char *nombre_de(uint32_t cp)
+{
+    for (const NombreCar &nc : NOMBRES_CAR)
+        if (nc.cp == cp) return texto_de(nc.id);
+    return nullptr;
+}
+
+// «℃» (U+2103) si la letra de la pantalla lo tiene; si no, su nombre: grados Celsius (U+2103). Con los que se
+// confunden, las dos cosas: «’», comilla simple curva de cierre (U+2019). Sin nombre conocido y sin letra, qué
+// clase de carácter es (invisible, de control, un emoji…). Con 'corto' (el ejemplo de los parecidos), sin el código
+// y, si se ve, sin el nombre: «°».
+static void nombre_caracter(uint32_t cp, char *b, size_t n, bool corto = false)
+{
+    bool malo = cp == 0xFFFD || cp > 0x10FFFF;   // (un byte que no es UTF-8 llega como U+FFFD)
+    bool control = cp < 0x20 || (cp >= 0x7F && cp < 0xA0);
+    bool invisible = cp == 0x20 || cp == 0xA0 || cp == 0xAD || (cp >= 0x2000 && cp <= 0x200F) ||
+                     (cp >= 0x2028 && cp <= 0x202F) || (cp >= 0x205F && cp <= 0x206F) || cp == 0xFEFF;
+    const lv_font_t *f = s_cap_txt ? lv_obj_get_style_text_font(s_cap_txt, LV_PART_MAIN) : nullptr;
+    lv_font_glyph_dsc_t g;
+    char u[5] = {0};
+    bool se_ve = !malo && !control && !invisible && f && lv_font_get_glyph_dsc(f, &g, cp, 0) && !g.is_placeholder &&
+                 utf8_codificar(cp, u);
+    const char *nom = malo ? TXT(CAR_BYTE_MALO) : nombre_de(cp);
+    if (malo) {
+        snprintf(b, n, "%s", nom);
+    } else if (corto && se_ve) {
+        snprintf(b, n, NO_T("«%s»"), u);
+    } else if (corto && nom) {
+        snprintf(b, n, "%s", nom);
+    } else if (se_ve && nom) {
+        snprintf(b, n, NO_T("«%s», %s (U+%04X)"), u, nom, (unsigned)cp);
+    } else if (se_ve) {
+        snprintf(b, n, NO_T("«%s» (U+%04X)"), u, (unsigned)cp);
+    } else {
+        if (!nom)
+            nom = control     ? TXT(CAR_CONTROL)
+                  : invisible ? TXT(CAR_INVISIBLE)
+                  : ((cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF)) ? TXT(CAR_EMOJI)
+                                                                                         : TXT(CAR_SIN_LETRA);
+        snprintf(b, n, NO_T("%s (U+%04X)"), nom, (unsigned)cp);
+    }
+}
+
+bool ui_usb_escribir_txt(const char *txt, size_t n, const char *titulo, void (*fin)(ResUsb r, const char *txt))
+{
+    if (s_modo != CAPA_CERRADA || !s_capa) return false;   // (ya está escribiendo)
+    s_fin = fin;
+    if (bloqueada()) return avisar(RU_NO_EMPEZO, TXT(LA_BOVEDA_ESTA_BLOQUEADA_NO_SE)), false;
+    if (!ui_usb_conectado()) return avisar(RU_NO_EMPEZO, TXT(NO_HAY_NINGUN_ORDENADOR)), false;
+    DistUsb d = ajustes_usb_dist() == DIST_US ? DIST_US : DIST_ES;
+    InfoTxt inf;
+    tu_txt_medir(txt, txt ? n : 0, d, inf);
+    if (!txt || !n || inf.teclas == 0) return avisar(RU_NO_EMPEZO, TXT(NO_HAY_NADA_QUE_ESCRIBIR)), false;
+    char t[700];
+    txt_soltar();
+    TxtUsb *x = (TxtUsb *)mem_reservar(sizeof(TxtUsb));
+    char *b = (char *)mem_reservar(n + 1);
+    if (!x || !b) {
+        mem_liberar(x);
+        mem_liberar(b);
+        err_apuntar(ERR_MEMORIA, TX_ESCRIBIR_UN_TXT_PSRAM, (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
+        return avisar(RU_NO_EMPEZO, TXT(NO_HAY_MEMORIA_PARA_PREPARAR_LO)), false;
+    }
+    memset(x, 0, sizeof(*x));
+    memcpy(b, txt, n);
+    b[n] = 0;
+    x->txt = b;
+    x->n = n;
+    x->teclas = inf.teclas;
+    x->lineas = inf.lineas;
+    x->saltados = inf.imposibles;
+    x->t_marca = millis();
+    x->dist = d;
+    x->pct = 255;
+    lv_obj_set_user_data(s_capa, x);
+    if (!tu_planear_txt(s_plan, x->txt, x->n, &x->pos, d)) {
+        txt_soltar();
+        return avisar(RU_NO_EMPEZO, TXT(NO_HAY_MEMORIA_PARA_PREPARAR_LO)), false;
+    }
+    x->planeadas = s_plan.n;
+    snprintf(t, sizeof(t), LV_SYMBOL_USB "  %s", titulo ? titulo : TXT(ESCRIBIR));
+    lv_label_set_text(s_cap_titulo, t);
+    capa_abrir();
+    uint32_t ms = tu_txt_ms(inf.teclas, (VelUsb)ajustes_usb_vel(), ajustes_usb_natural());
+    // Se pregunta antes si tardará más de 5 minutos, si lleva signos dudosos o tabuladores, o si algún carácter no
+    // sale con esta distribución (cuál y dónde; «Escribir el resto» se lo salta).
+    if (ms > 5u * 60u * 1000u || inf.dudosos || inf.tabs || inf.imposibles) {
+        size_t k = 0;
+        auto poner = [&](int r) {
+            if (r > 0) k = k + (size_t)r < sizeof(t) ? k + (size_t)r : sizeof(t) - 1;
+        };
+        if (inf.imposibles) {
+            char car[96];
+            nombre_caracter(inf.primer_imposible, car, sizeof(car));
+            const char *dn = d == DIST_US ? TXT(INGLES_EE_UU) : TXT(ESPANOL_ESPANA);
+            if (inf.imposibles == 1)
+                poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_NO_SALE_1_CARACTER), dn, car,
+                               (unsigned)inf.linea_imposible));
+            else
+                poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_NO_SALEN_N_CARACTERES), (unsigned)inf.imposibles, dn,
+                               car, (unsigned)inf.linea_imposible));
+            poner(snprintf(t + k, sizeof(t) - k, " %s\n",
+                           inf.imposibles == 1 ? TXT(TXT_ESCRIBIR_EL_RESTO_1) : TXT(TXT_ESCRIBIR_EL_RESTO_N)));
+            // «Escribir con parecidos», si alguno tiene un parecido que sí sale (con un ejemplo).
+            if (inf.con_parecido) {
+                const char *alt = tu_parecido(inf.primer_parecido, d);
+                if (inf.imposibles == 1) {
+                    poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_PARECIDOS_ESE), alt));
+                } else {
+                    char ej[64];
+                    nombre_caracter(inf.primer_parecido, ej, sizeof(ej), true);
+                    if (inf.con_parecido == 1) poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_PARECIDOS_1_DE_N), ej, alt));
+                    else poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_PARECIDOS_N), (unsigned)inf.con_parecido, ej, alt));
+                }
+                poner(snprintf(t + k, sizeof(t) - k, "\n"));
+            }
+            poner(snprintf(t + k, sizeof(t) - k, "%s\n", TXT(TXT_CAMBIAR_TECLADO)));
+        }
+        if (inf.tabs == 1) {
+            poner(snprintf(t + k, sizeof(t) - k, "%s\n", TXT(TXT_LLEVA_1_TABULADOR)));
+        } else if (inf.tabs) {
+            poner(snprintf(t + k, sizeof(t) - k, TXT(TXT_LLEVA_N_TABULADORES), (unsigned)inf.tabs));
+            poner(snprintf(t + k, sizeof(t) - k, "\n"));
+        }
+        char dur[24];
+        txt_duracion(ms, dur, sizeof(dur));
+        poner(snprintf(t + k, sizeof(t) - k, TXT(AVISO_EDITOR_TXT_TARDARA), dur));
+        if (inf.dudosos) poner(snprintf(t + k, sizeof(t) - k, "\n%s", texto_dudoso()));
+        lv_label_set_text(lv_obj_get_child(s_cap_si, 0), inf.imposibles ? TXT(ESCRIBIR_EL_RESTO) : TXT(ESCRIBIR));
+        capa_pregunta(t, inf.con_parecido > 0);   // (un párrafo por línea)
+        return true;
+    }
+    s_modo = CAPA_ESCRIBIENDO;   // (aviso y tiempo, durante la cuenta atrás de 5 s)
     return empezar_cuenta();
 }
 
@@ -334,6 +732,7 @@ void ui_usb_cancelar()
     tu_soltar_plan(s_esc.plan);
     s_esc = EscritorUsb();
     tu_soltar_plan(s_plan);
+    txt_soltar();
     s_fin = nullptr;
     capa_cerrar();
 }
@@ -364,6 +763,16 @@ void ui_usb_loop()
         cancelar_avisando();
         return;
     }
+    if (TxtUsb *x = txt_usb()) {
+        x->planeadas += tu_rellenar_txt(s_esc, x->txt, x->n, &x->pos, x->dist, x->parecidos);
+        // Escribir un .txt cuenta como uso (no se bloquea a medias por el bloqueo automático, 5.7). Cada segundo, y
+        // justo después de mirar si se ha pulsado algo: s_act se pone al día para que no cuente como una tecla.
+        if (ahora - x->t_marca >= 1000) {
+            x->t_marca = ahora;
+            entrada_marcar_actividad();
+            s_act = entrada_ultima_actividad();
+        }
+    }
     EstadoEsc st = tu_paso(s_esc, salida(), ahora);
     if (tu_activo(s_esc)) {
         pintar_capa(millis());
@@ -383,20 +792,67 @@ static void crear_capa()
     lv_obj_set_style_bg_color(s_capa, C_FONDO, 0);
     lv_obj_set_style_bg_opa(s_capa, LV_OPA_COVER, 0);
     lv_obj_add_flag(s_capa, LV_OBJ_FLAG_CLICKABLE);   // los toques no pasan a lo de debajo
+    // Arriba el título (y el número de la cuenta atrás), en medio el texto en su propia caja, que se desplaza, y
+    // abajo los botones, siempre a la vista. (Antes se desplazaba toda la capa, centrada: con un aviso largo, lo de
+    // arriba quedaba fuera sin poder llegar y los botones se iban con el texto.)
     lv_obj_set_flex_flow(s_capa, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(s_capa, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(s_capa, 10, 0);
-    lv_obj_set_style_pad_row(s_capa, 8, 0);
-    lv_obj_set_scroll_dir(s_capa, LV_DIR_VER);   // (con la letra grande, el aviso puede no caber)
-    s_cap_titulo = parrafo(s_capa, T_NORMAL, C_TURQUESA, "");
-    lv_obj_set_style_text_align(s_cap_titulo, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_flex_align(s_capa, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(s_capa, 8, 0);
+    lv_obj_set_style_pad_row(s_capa, 6, 0);
+    lv_obj_clear_flag(s_capa, LV_OBJ_FLAG_SCROLLABLE);
+    // Arriba, como en las demás pantallas: «Atrás» (= Cancelar: vuelve a donde se estaba) y el título.
+    lv_obj_t *barra = lv_obj_create(s_capa);   // (barra_capa(): es el padre de s_cap_titulo)
+    lv_obj_remove_style_all(barra);
+    lv_obj_set_size(barra, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(barra, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(barra, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(barra, 3, 0);   // sitio para el marco de foco
+    lv_obj_set_style_pad_column(barra, 8, 0);
+    lv_obj_clear_flag(barra, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *atras = boton_texto(barra, nullptr, TXT(ATRAS_2), no_cb);
+    lv_obj_set_size(atras, LV_SIZE_CONTENT, alto_fila());
+    lv_obj_set_style_pad_hor(atras, 10, 0);
+    s_cap_titulo = parrafo(barra, T_NORMAL, C_TURQUESA, "");
+    lv_obj_set_width(s_cap_titulo, 0);
+    lv_obj_set_flex_grow(s_cap_titulo, 1);
+    lv_label_set_long_mode(s_cap_titulo, LV_LABEL_LONG_DOT);
     s_cap_num = lv_label_create(s_capa);
     lv_obj_set_style_text_font(s_cap_num, &font_reloj_56, 0);
     lv_obj_set_style_text_color(s_cap_num, C_AMBAR, 0);
     lv_label_set_text(s_cap_num, "3");
-    s_cap_txt = parrafo(s_capa, T_NORMAL, C_TEXTO, "");
+    lv_obj_t *caja = lv_obj_create(s_capa);   // (se encuentra con caja_aviso(): es el padre de s_cap_txt)
+    lv_obj_remove_style_all(caja);
+    lv_obj_set_width(caja, LV_PCT(100));
+    lv_obj_set_flex_grow(caja, 1);
+    lv_obj_set_flex_flow(caja, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(caja, 4, 0);    // sitio para el marco de foco de cada párrafo
+    lv_obj_set_style_pad_right(caja, 10, 0);   // y para la barra
+    lv_obj_set_style_pad_row(caja, 8, 0);
+    lv_obj_set_scroll_dir(caja, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(caja, LV_SCROLLBAR_MODE_AUTO);   // la barra dice que hay más texto
+    lv_obj_set_style_bg_color(caja, C_TEXTO2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(caja, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(caja, 5, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(caja, 2, LV_PART_SCROLLBAR);
+    s_cap_txt = parrafo(caja, T_NORMAL, C_TEXTO, "");
     lv_obj_set_style_text_align(s_cap_txt, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_t *f = lv_obj_create(s_capa);
+    preparar_parrafo(s_cap_txt);
+    // Abajo: «Escribir con parecidos» (a lo ancho, solo si sirve) y debajo «Escribir…» y «Cancelar».
+    lv_obj_t *pie = lv_obj_create(s_capa);   // (boton_parecidos(): primer hijo del pie)
+    lv_obj_remove_style_all(pie);
+    lv_obj_set_size(pie, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(pie, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(pie, 2, 0);
+    lv_obj_clear_flag(pie, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *fp = lv_obj_create(pie);
+    lv_obj_remove_style_all(fp);
+    lv_obj_set_size(fp, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_all(fp, 4, 0);   // sitio para el marco de foco
+    lv_obj_clear_flag(fp, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *bp = boton_texto(fp, nullptr, TXT(ESCRIBIR_CON_PARECIDOS), parecidos_cb);
+    lv_obj_set_size(bp, LV_PCT(100), alto_fila() + 4);
+    lv_obj_add_flag(fp, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *f = lv_obj_create(pie);
     lv_obj_remove_style_all(f);
     lv_obj_set_size(f, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(f, LV_FLEX_FLOW_ROW);
@@ -560,7 +1016,10 @@ struct Mentira {
     bool conectado;
     int8_t bloq;               // la luz de su Bloq Mayús (-1 = no la dice)
     bool bloq_cambia;          // al pulsar Bloq Mayús, la luz cambia (como un ordenador de verdad)
-    bool intro;                // alguien pulsó Intro (no debe pasar nunca)
+    bool intro;                // alguien pulsó Intro sin la marca del .txt (no debe pasar nunca)
+    uint32_t intros_txt;       // los Intro de los saltos de línea de un .txt (6.5)
+    uint32_t tabs;             // las veces que se pulsó Tab
+    uint32_t teclas;           // todas las teclas pulsadas (puls solo apunta las 256 primeras)
     uint32_t reloj;            // ms de mentira: esperar() lo adelanta
     uint32_t informes;         // informes recibidos
     uint32_t fallar_desde;     // desde este informe, no los recoge (0 = siempre los recoge)
@@ -579,7 +1038,16 @@ bool m_enviar(void *c, uint8_t mod, uint8_t tecla)
     if (!m.conectado) return false;
     m.informes++;
     if (m.fallar_desde && m.informes >= m.fallar_desde) return false;
-    if (tecla == HIDT_INTRO || tecla == HIDT_INTRO_N) m.intro = true;
+    // Como el de verdad (usb_hid_esp.cpp): Intro solo con la marca del .txt, y se recibe sin ella.
+    if (tecla == HIDT_INTRO && mod == TU_INTRO_TXT) {
+        mod = 0;
+        if (tecla != m.ult_tecla) m.intros_txt++;
+    } else if (tecla == HIDT_INTRO || tecla == HIDT_INTRO_N || mod == TU_INTRO_TXT) {
+        m.intro = true;
+        return false;
+    }
+    if (tecla && tecla != m.ult_tecla) m.teclas++;
+    if (tecla == HIDT_TAB && tecla != m.ult_tecla) m.tabs++;
     if (tecla && tecla != m.ult_tecla) {
         if (tecla == HIDT_BLOQ && m.bloq_cambia && m.bloq >= 0) m.bloq = m.bloq ? 0 : 1;
         if (m.n < sizeof(m.puls) / sizeof(m.puls[0])) {
@@ -982,9 +1450,19 @@ bool t_ajustes(char *d, size_t n)
               ajustes_usb_vel() == VEL_LENTA && !ajustes_usb_natural() &&
               ajustes_set_usb(DIST_ES, VEL_NORMAL, true) && ajustes_usb_dist() == DIST_ES &&
               ajustes_usb_vel() == VEL_NORMAL && ajustes_usb_natural();
+    // Cambiar el idioma (Configuración → Idioma) no toca el teclado USB: solo lo elige el asistente inicial y
+    // Configuración → Teclado USB. Se cambia al otro idioma y se vuelve (solo en la NVS: las pantallas no cambian).
+    const AjusteIdioma i0 = ajustes_idioma();
+    bool idioma_ok = true;
+    if (ok && (i0 == AJ_IDIOMA_ES || i0 == AJ_IDIOMA_EN)) {
+        bool cambio = ajustes_set_idioma(i0 == AJ_IDIOMA_EN ? AJ_IDIOMA_ES : AJ_IDIOMA_EN);
+        bool igual = ajustes_usb_dist() == DIST_ES && ajustes_usb_vel() == VEL_NORMAL && ajustes_usb_natural();
+        idioma_ok = ajustes_set_idioma(i0) && ajustes_idioma() == i0 && cambio && igual && ajustes_usb_dist() == DIST_ES;
+    }
     bool vuelta = ajustes_set_usb(d0, v0, r0) && ajustes_usb_dist() == d0 && ajustes_usb_vel() == v0 &&
                   ajustes_usb_natural() == r0;
     if (!ok) return mal(d, n, TXT(LA_DISTRIBUCION_O_LA_VELOCIDAD));
+    if (!idioma_ok) return mal(d, n, TXT(USB_EL_IDIOMA_CAMBIA_EL_TECLADO));
     if (!vuelta) return mal(d, n, TXT(NO_SE_PUDIERON_DEJAR_COMO));
     snprintf(d, n, TXT(SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y), d0 == DIST_US ? TXT(INGLES) : TXT(ESPANOL),
              v0 == VEL_LENTA ? TXT(LENTA) : TXT(NORMAL), r0 ? TXT(SI) : TXT(NO_MINUSCULA));
@@ -1046,6 +1524,317 @@ bool t_ritmo(char *d, size_t n)
     return true;
 }
 
+// 13. Escribir un .txt (6.5): cada salto de línea, un Intro (solo aquí); aviso del editor y cuenta atrás de 5 s;
+// el plan se rellena por trozos; cualquier tecla y bloquear lo paran; más de 5 minutos, se pregunta antes; un Tab
+// no se escribe. Textos FALSOS.
+bool t_txt(char *d, size_t n)
+{
+    Mentira *m = mentira_nueva();
+    if (!m) return mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
+    s_sal = &s_sal_m;
+    DistUsb dist = ajustes_usb_dist() == DIST_US ? DIST_US : DIST_ES;
+    // Corto: tres líneas (una con CRLF). Antes, la cuenta atrás de 5 s con el aviso del editor.
+    const char *corto = NO_T("Linea 1 falsa\nLinea 2\r\nFin.");
+    InfoTxt inf;
+    tu_txt_medir(corto, strlen(corto), dist, inf);
+    s_res_llego = false;
+    if (!ui_usb_escribir_txt(corto, strlen(corto), TXT(PRUEBA), fin_prueba) || s_modo != CAPA_ESCRIBIENDO)
+        return limpiar(), mal(d, n, TXT(NO_EMPIEZA), s_res_txt);
+    if (lv_obj_has_flag(s_capa, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(s_cap_num), "5") != 0)
+        return limpiar(), mal(d, n, TXT(TXT_NO_SALE_LA_CUENTA_ATRAS_5));
+    s_esc.t0 -= TU_TXT_CUENTA_MS;   // (la prueba no espera los 5 s)
+    s_t_cuenta -= TU_TXT_CUENTA_MS;
+    s_act = entrada_ultima_actividad();
+    if (!esperar_fin(5000) || !s_res_llego || s_res != RU_HECHO)
+        return limpiar(), mal(d, n, TXT(NO_TERMINA_DE_ESCRIBIR), s_res_txt);
+    if (m->intro || m->intros_txt != 2 || m->teclas != inf.teclas)
+        return limpiar(), mal(d, n, TXT(TXT_TECLAS_E_INTRO_MAL), (unsigned)m->teclas, (unsigned)inf.teclas,
+                              (unsigned)m->intros_txt);
+    if (txt_usb()) return limpiar(), mal(d, n, TXT(TXT_LA_COPIA_SIGUE_EN_LA_PSRAM));
+    // Largo (más que un trozo del plan): se rellena mientras escribe y llega entero.
+    const unsigned LINEAS = 110;
+    char *largo = (char *)mem_reservar(LINEAS * 16 + 1);
+    if (!largo) return limpiar(), mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
+    size_t k = 0;
+    for (unsigned i = 1; i <= LINEAS; i++) k += snprintf(largo + k, 17, NO_T("Linea %03u falsa\n"), i);
+    tu_txt_medir(largo, k, dist, inf);
+    m = mentira_nueva();
+    s_res_llego = false;
+    bool ok = inf.teclas > TU_TXT_TROZO && ui_usb_escribir_txt(largo, k, TXT(PRUEBA), fin_prueba);
+    if (ok) {
+        s_esc.t0 -= TU_TXT_CUENTA_MS;
+        s_t_cuenta -= TU_TXT_CUENTA_MS;
+        s_act = entrada_ultima_actividad();
+        ok = esperar_fin(20000) && s_res_llego && s_res == RU_HECHO;
+    }
+    if (!ok) return mem_liberar(largo), limpiar(), mal(d, n, TXT(NO_TERMINA_DE_ESCRIBIR), s_res_txt);
+    if (m->intro || m->intros_txt != LINEAS || m->teclas != inf.teclas)
+        return mem_liberar(largo), limpiar(), mal(d, n, TXT(TXT_TECLAS_E_INTRO_MAL), (unsigned)m->teclas,
+                                                   (unsigned)inf.teclas, (unsigned)m->intros_txt);
+    uint32_t teclas_largo = inf.teclas;
+    // Una tecla lo para a medias.
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = ui_usb_escribir_txt(largo, k, TXT(PRUEBA), fin_prueba);
+    if (ok) {
+        s_esc.t0 -= TU_TXT_CUENTA_MS;
+        s_t_cuenta -= TU_TXT_CUENTA_MS;
+        s_act = entrada_ultima_actividad();
+        for (int i = 0; i < 400 && ui_usb_activo() && m->teclas < 30; i++) {
+            ui_usb_loop();
+            delay(2);
+        }
+        entrada_marcar_actividad();
+        ui_usb_loop();
+    }
+    uint32_t hasta = m->teclas;
+    if (!ok || ui_usb_activo() || s_res != RU_CANCELADO || hasta < 30 || hasta >= teclas_largo || txt_usb())
+        return mem_liberar(largo), limpiar(), mal(d, n, TXT(TXT_UNA_TECLA_NO_LO_PARA));
+    // Bloquear lo para.
+    m = mentira_nueva();
+    ok = ui_usb_escribir_txt(largo, k, TXT(PRUEBA), fin_prueba);
+    mem_liberar(largo);
+    if (ok) {
+        s_esc.t0 -= TU_TXT_CUENTA_MS;
+        s_t_cuenta -= TU_TXT_CUENTA_MS;
+        s_act = entrada_ultima_actividad();
+        for (int i = 0; i < 400 && ui_usb_activo() && m->teclas < 10; i++) {
+            ui_usb_loop();
+            delay(2);
+        }
+        s_prueba_bloqueada = true;
+        ui_usb_loop();
+    }
+    hasta = m->teclas;
+    for (int i = 0; i < 20; i++) ui_usb_loop();
+    s_prueba_bloqueada = false;
+    if (!ok || ui_usb_activo() || m->teclas != hasta || hasta >= teclas_largo || txt_usb())
+        return limpiar(), mal(d, n, TXT(TXT_BLOQUEAR_NO_LO_PARA));
+    // Más de 5 minutos: primero pregunta (el foco en «Cancelar») y «Cancelar» no escribe nada.
+    const size_t GRANDE = 24000;
+    char *g = (char *)mem_reservar(GRANDE + 1);
+    if (!g) return limpiar(), mal(d, n, TXT(NO_HAY_MEMORIA_PSRAM));
+    for (size_t i = 0; i < GRANDE; i++) g[i] = (i % 61 == 60) ? '\n' : 'a';
+    g[GRANDE] = 0;
+    tu_txt_medir(g, GRANDE, dist, inf);
+    uint32_t ms = tu_txt_ms(inf.teclas, (VelUsb)ajustes_usb_vel(), ajustes_usb_natural());
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = ms > 5u * 60u * 1000u && ui_usb_escribir_txt(g, GRANDE, TXT(PRUEBA), fin_prueba) &&
+         s_modo == CAPA_PREGUNTA && lv_group_get_focused(s_cap_grp) == s_cap_no;
+    mem_liberar(g);
+    if (!ok) return limpiar(), mal(d, n, TXT(TXT_MAS_DE_5_MIN_NO_PREGUNTA));
+    lv_event_send(s_cap_no, LV_EVENT_CLICKED, nullptr);
+    if (ui_usb_activo() || s_res != RU_CANCELADO || m->teclas || txt_usb())
+        return limpiar(), mal(d, n, TXT(CANCELAR_DEL_AVISO_NO_CANCELA));
+    // Un Tab: avisa antes (el foco en «Cancelar») y, con «Escribir», sale con la tecla Tab.
+    const char *tab = NO_T("Linea 1\nLinea\t2\n");
+    tu_txt_medir(tab, strlen(tab), dist, inf);
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = ui_usb_escribir_txt(tab, strlen(tab), TXT(PRUEBA), fin_prueba) && s_modo == CAPA_PREGUNTA &&
+         lv_group_get_focused(s_cap_grp) == s_cap_no && aviso_tiene(TXT(TXT_LLEVA_1_TABULADOR));
+    if (ok) {
+        lv_event_send(s_cap_si, LV_EVENT_CLICKED, nullptr);
+        s_esc.t0 -= TU_TXT_CUENTA_MS;
+        s_t_cuenta -= TU_TXT_CUENTA_MS;
+        s_act = entrada_ultima_actividad();
+        ok = esperar_fin(5000) && s_res_llego && s_res == RU_HECHO;
+    }
+    if (!ok || m->intro || m->tabs != 1 || m->teclas != inf.teclas || m->intros_txt != 2)
+        return limpiar(), mal(d, n, TXT(TXT_EL_TAB_NO_AVISA_O_NO_SALE), (unsigned)m->tabs, (unsigned)m->teclas,
+                              (unsigned)inf.teclas);
+    // Un carácter que no sale con ninguna de las dos distribuciones («→»): dice cuál, en qué línea y en singular; el
+    // foco en «Cancelar»; «Escribir el resto» escribe todo menos él y lo dice al acabar.
+    const char *raro = NO_T("Linea 1\nA\xE2\x86\x92" "B\n");
+    tu_txt_medir(raro, strlen(raro), dist, inf);
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = inf.imposibles == 1 && ui_usb_escribir_txt(raro, strlen(raro), TXT(PRUEBA), fin_prueba) &&
+         s_modo == CAPA_PREGUNTA && lv_group_get_focused(s_cap_grp) == s_cap_no;
+    if (ok) {
+        const char *a = lv_label_get_text(s_cap_txt);
+        ok = strstr(a, NO_T("U+2192")) && strstr(a, TXT(CAR_FLECHA_DER)) && aviso_tiene(TXT(TXT_ESCRIBIR_EL_RESTO_1)) &&
+             aviso_tiene(TXT(TXT_CAMBIAR_TECLADO)) &&
+             !strcmp(lv_label_get_text(lv_obj_get_child(s_cap_si, 0)), TXT(ESCRIBIR_EL_RESTO));
+        char esp[200];
+        snprintf(esp, sizeof(esp), TXT(TXT_NO_SALE_1_CARACTER), dist == DIST_US ? TXT(INGLES_EE_UU) : TXT(ESPANOL_ESPANA),
+                 NO_T(""), 2u);
+        // (lo de después del carácter: «, en la línea 2.»)
+        const char *cola = strrchr(esp, ',');
+        ok = ok && cola && strstr(a, cola);
+    }
+    if (ok) {
+        lv_event_send(s_cap_si, LV_EVENT_CLICKED, nullptr);
+        s_esc.t0 -= TU_TXT_CUENTA_MS;
+        s_t_cuenta -= TU_TXT_CUENTA_MS;
+        s_act = entrada_ultima_actividad();
+        ok = esperar_fin(5000) && s_res_llego && s_res == RU_HECHO && strstr(s_res_txt, TXT(TXT_SE_SALTO_1_CARACTER));
+    }
+    if (!ok || m->intro || m->teclas != inf.teclas || m->intros_txt != 2)
+        return limpiar(), mal(d, n, TXT(TXT_EL_CARACTER_QUE_NO_SALE_MAL), (unsigned)m->teclas, (unsigned)inf.teclas);
+    // Dos que no salen: en plural; «Cancelar» no escribe nada.
+    const char *raros = NO_T("A\xE2\x86\x92" "B\xE2\x86\x92");
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = ui_usb_escribir_txt(raros, strlen(raros), TXT(PRUEBA), fin_prueba) && s_modo == CAPA_PREGUNTA &&
+         aviso_tiene(TXT(TXT_ESCRIBIR_EL_RESTO_N));
+    if (ok) lv_event_send(s_cap_no, LV_EVENT_CLICKED, nullptr);
+    if (!ok || ui_usb_activo() || s_res != RU_CANCELADO || m->teclas)
+        return limpiar(), mal(d, n, TXT(TXT_EL_CARACTER_QUE_NO_SALE_MAL), (unsigned)m->teclas, 0u);
+    // El nombre del carácter: «ñ» con su código (la pantalla la tiene); uno con nombre, siempre con él; sin letra ni
+    // nombre, qué clase de carácter es; un byte que no es UTF-8, dicho así.
+    {
+        struct {
+            uint32_t cp;
+            const char *debe;
+        } const CASOS[] = {
+            {0x00F1, NO_T("«\xC3\xB1» (U+00F1)")}, {0x2103, TXT(CAR_CELSIUS)}, {0x2019, TXT(CAR_COMILLA_SIMPLE_CIERRA)},
+            {0x00A0, TXT(CAR_ESPACIO_DURO)},       {0x4E2D, TXT(CAR_SIN_LETRA)}, {0x1F600, TXT(CAR_EMOJI)},
+            {0x0007, TXT(CAR_CONTROL)},            {0xFFFD, TXT(CAR_BYTE_MALO)},
+        };
+        for (const auto &c : CASOS) {
+            char b[96], cod[12];
+            nombre_caracter(c.cp, b, sizeof(b));
+            snprintf(cod, sizeof(cod), NO_T("U+%04X"), (unsigned)c.cp);
+            if (!strstr(b, c.debe) || (c.cp != 0xFFFD && !strstr(b, cod)))
+                return limpiar(), mal(d, n, TXT(TXT_NOMBRE_CARACTER_MAL), (unsigned)c.cp);
+        }
+    }
+    // Un aviso largo (un carácter que no sale, un Tab y, con el teclado español, un signo dudoso): un párrafo por
+    // idea, todos en el grupo antes de los botones (la bola y W/S los recorren); el primero, arriba del todo; cada
+    // uno se puede llevar a la vista dentro de su caja, y los botones quedan siempre abajo, en la pantalla y sin
+    // taparlos.
+    // («℃» se hace aquí con su número: la letra de la pantalla no lo tiene a propósito, para probar su nombre.)
+    char av_largo[48], cel[5] = {0};
+    utf8_codificar(0x2103, cel);
+    snprintf(av_largo, sizeof(av_largo), NO_T("Hoy 20%s\tbien ~ ^\nLinea 2\n"), cel);
+    m = mentira_nueva();
+    s_res_llego = false;
+    ok = ui_usb_escribir_txt(av_largo, strlen(av_largo), TXT(PRUEBA), fin_prueba) && s_modo == CAPA_PREGUNTA &&
+         lv_group_get_focused(s_cap_grp) == s_cap_no && aviso_tiene(TXT(CAR_CELSIUS)) && aviso_tiene(NO_T("U+2103")) &&
+         aviso_tiene(TXT(TXT_LLEVA_1_TABULADOR));
+    if (ok) {
+        lv_obj_t *c = caja_aviso();
+        lv_obj_update_layout(s_capa);
+        uint32_t np = lv_obj_get_child_cnt(c);
+        lv_obj_t *bp = boton_parecidos(), *ba = boton_atras_capa();
+        bool con_p = !lv_obj_has_flag(lv_obj_get_parent(bp), LV_OBJ_FLAG_HIDDEN);   // («℃» tiene parecido: «ºC»)
+        // En el grupo: «Atrás», los párrafos, «Escribir con parecidos», «Escribir el resto» y «Cancelar».
+        ok = np >= 4 && con_p && lv_group_get_obj_count(s_cap_grp) == np + 4;
+        lv_area_t ac, asi, ano, ap, abp, aba;
+        lv_obj_get_coords(c, &ac);
+        lv_obj_get_coords(s_cap_si, &asi);
+        lv_obj_get_coords(s_cap_no, &ano);
+        lv_obj_get_coords(s_cap_txt, &ap);
+        lv_obj_get_coords(bp, &abp);
+        lv_obj_get_coords(ba, &aba);
+        // «Atrás» arriba, encima del texto; abajo, «Escribir con parecidos» y debajo los otros dos, en la pantalla.
+        ok = ok && aba.y1 >= 0 && aba.y2 <= ac.y1 && ap.y1 >= ac.y1 && abp.y1 >= ac.y2 && asi.y1 >= abp.y2 &&
+             ano.y1 >= abp.y2 && asi.y2 < 240 && ano.y2 < 240 && !lv_obj_has_flag(s_cap_si, LV_OBJ_FLAG_HIDDEN);
+        // De párrafo en párrafo, bajando: cada uno se ve desde su principio y, si no cabe en la caja, S (por el
+        // mismo camino que una tecla de verdad) lo recorre hasta su final antes de pasar al siguiente. Al acabar, W
+        // sube por el último hasta su principio. Los botones, siempre abajo y en la pantalla.
+        lv_group_focus_obj(ba);
+        lv_obj_t *l = nullptr;
+        lv_coord_t alto_vista = lv_area_get_height(&ac) - lv_obj_get_style_pad_top(c, LV_PART_MAIN) -
+                                lv_obj_get_style_pad_bottom(c, LV_PART_MAIN);   // (lo que se ve: sin el margen)
+        for (uint32_t i = 0; ok && i < np; i++) {
+            l = lv_obj_get_child(c, (int32_t)i);
+            lv_group_focus_next(s_cap_grp);
+            lv_obj_update_layout(s_capa);
+            lv_obj_get_coords(l, &ap);
+            bool cabe = lv_area_get_height(&ap) <= alto_vista;
+            ok = lv_group_get_focused(s_cap_grp) == l && ap.y1 >= ac.y1 - 1 && ap.y1 < ac.y2 &&
+                 (!cabe || ap.y2 <= ac.y2 + 1);
+            int pasos = 0;
+            while (ok && pasos < 40 && entrada_prueba_tecla('s') == 0) {
+                lv_obj_update_layout(s_capa);
+                pasos++;
+            }
+            lv_obj_get_coords(l, &ap);
+            lv_obj_get_coords(s_cap_si, &asi);
+            ok = ok && pasos < 40 && (cabe ? pasos == 0 : pasos > 0) && ap.y2 <= ac.y2 + 1 && ap.y2 > ac.y1 &&
+                 asi.y1 >= ac.y2 && asi.y2 < 240;
+        }
+        if (ok) {
+            int pasos = 0;
+            while (pasos < 40 && entrada_prueba_tecla('w') == 0) {
+                lv_obj_update_layout(s_capa);
+                pasos++;
+            }
+            lv_obj_get_coords(l, &ap);
+            ok = pasos < 40 && ap.y1 >= ac.y1 - 1 && ap.y1 < ac.y2;
+        }
+        // Desde «Cancelar», la siguiente es «Atrás» y luego el primer párrafo (vuelta a empezar).
+        lv_group_focus_obj(s_cap_no);
+        lv_group_focus_next(s_cap_grp);
+        ok = ok && lv_group_get_focused(s_cap_grp) == ba;
+        lv_group_focus_next(s_cap_grp);
+        ok = ok && lv_group_get_focused(s_cap_grp) == s_cap_txt;
+        lv_group_focus_obj(s_cap_no);
+        lv_event_send(s_cap_no, LV_EVENT_CLICKED, nullptr);
+        ok = ok && !ui_usb_activo() && s_res == RU_CANCELADO && !m->teclas && lv_obj_get_child_cnt(c) == 1;
+    }
+    if (!ok) return limpiar(), mal(d, n, TXT(TXT_AVISO_LARGO_MAL));
+    // Salir del aviso: el botón «Atrás» y la tecla de retroceso (por el mismo camino que una tecla de verdad, con el
+    // foco en un párrafo, en «Cancelar» y en «Atrás») lo cierran sin escribir nada y vuelven a donde se estaba.
+    {
+        const char *aviso = NO_T("Linea 1\nA\xE2\x86\x92" "B\n");
+        lv_obj_t *const FOCOS[] = {nullptr, s_cap_txt, s_cap_no, nullptr};   // 0: el botón; 3: «Atrás» con el foco
+        const char *const NOMBRE[] = {NO_T("Atras (clic)"), NO_T("parrafo"), NO_T("Cancelar"), NO_T("Atras")};
+        for (int i = 0; i < 4; i++) {
+            m = mentira_nueva();
+            s_res_llego = false;
+            ok = ui_usb_escribir_txt(aviso, strlen(aviso), TXT(PRUEBA), fin_prueba) && s_modo == CAPA_PREGUNTA &&
+                 entrada_grupo() == s_cap_grp;
+            if (ok && i == 0) {
+                lv_event_send(boton_atras_capa(), LV_EVENT_CLICKED, nullptr);
+            } else if (ok) {
+                lv_group_focus_obj(i == 3 ? boton_atras_capa() : FOCOS[i]);
+                entrada_tomar_accion();   // (nada pendiente de antes)
+                uint32_t k = entrada_prueba_tecla(LV_KEY_BACKSPACE);
+                Accion a = entrada_tomar_accion();
+                ok = k == 0 && a == ACC_ATRAS && ui_usb_atender(a);
+            }
+            ok = ok && !ui_usb_activo() && s_modo == CAPA_CERRADA && s_res_llego && s_res == RU_CANCELADO &&
+                 !m->teclas && entrada_grupo() != s_cap_grp;
+            if (!ok) return limpiar(), mal(d, n, TXT(TXT_ATRAS_O_RETROCESO_NO_SALE), NOMBRE[i]);
+        }
+    }
+    // «Escribir con parecidos»: «°» → «º» (español) u «o» (inglés), las comillas curvas → rectas. Escribe lo que
+    // mide tu_txt_medir con parecidos y al acabar dice cuántos cambió. (Lo que no tiene parecido se salta igual: lo
+    // prueba la Raspberry; aquí no, para que el resultado quepa en s_res_txt.)
+    {
+        // (Las comillas curvas, con su número: la letra de la pantalla no las tiene.)
+        char raro2[32], ca[5] = {0}, cc[5] = {0};
+        utf8_codificar(0x201C, ca);
+        utf8_codificar(0x201D, cc);
+        snprintf(raro2, sizeof(raro2), NO_T("N\xC2\xB0" "2 %shola%s\n"), ca, cc);
+        InfoTxt ip;
+        tu_txt_medir(raro2, strlen(raro2), dist, ip, true);
+        m = mentira_nueva();
+        s_res_llego = false;
+        ok = ui_usb_escribir_txt(raro2, strlen(raro2), TXT(PRUEBA), fin_prueba) && s_modo == CAPA_PREGUNTA &&
+             !lv_obj_has_flag(lv_obj_get_parent(boton_parecidos()), LV_OBJ_FLAG_HIDDEN) &&
+             lv_group_get_focused(s_cap_grp) == s_cap_no && ip.cambiados == 3 && ip.imposibles == 0;
+        if (ok) {
+            lv_event_send(boton_parecidos(), LV_EVENT_CLICKED, nullptr);
+            s_esc.t0 -= TU_TXT_CUENTA_MS;
+            s_t_cuenta -= TU_TXT_CUENTA_MS;
+            s_act = entrada_ultima_actividad();
+            char esp[120];
+            snprintf(esp, sizeof(esp), TXT(TXT_SE_CAMBIARON_N_PARECIDOS), 3u);
+            ok = esperar_fin(5000) && s_res_llego && s_res == RU_HECHO && strstr(s_res_txt, esp);
+        }
+        if (!ok || m->intro || m->teclas != ip.teclas || m->intros_txt != 1)
+            return limpiar(), mal(d, n, TXT(TXT_PARECIDOS_MAL), (unsigned)m->teclas, (unsigned)ip.teclas);
+    }
+    limpiar();
+    snprintf(d, n, TXT(TXT_TODO_BIEN_RESUMEN), (unsigned)LINEAS, (unsigned)teclas_largo, (unsigned)(ms / 60000u));
+    return true;
+}
+
 }  // namespace
 
 const Prueba PRUEBAS_USB[] = {
@@ -1061,6 +1850,7 @@ const Prueba PRUEBAS_USB[] = {
     {TX_LO_QUE_SE_ESCRIBE_EN_LA_PSRAM_Y, 0, t_memoria},
     {TX_DISTRIBUCION_Y_VELOCIDAD_EN_LA, 0, t_ajustes},
     {TX_RITMO_NATURAL_PAUSAS_AL_AZAR, 0, t_ritmo},
+    {TX_ESCRIBIR_UN_TXT_INTRO_EN_CADA, 0, t_txt},
 };
 const size_t N_PRUEBAS_USB = sizeof(PRUEBAS_USB) / sizeof(PRUEBAS_USB[0]);
 
@@ -1083,10 +1873,33 @@ bool ui_usb_prueba_mentira(bool poner)
 bool ui_usb_prueba_terminar(uint32_t max_ms)
 {
     if (s_modo != CAPA_ESCRIBIENDO || !s_sal) return false;
-    s_esc.t0 -= TU_CUENTA_MS;   // (la prueba no espera los 3 s de la cuenta atrás)
-    s_t_cuenta -= TU_CUENTA_MS;
+    s_esc.t0 -= TU_TXT_CUENTA_MS;   // (la prueba no espera la cuenta atrás: 3 s, o 5 s con un .txt)
+    s_t_cuenta -= TU_TXT_CUENTA_MS;
     s_act = entrada_ultima_actividad();
     return esperar_fin(max_ms);
+}
+
+// Lo que le llegó al ordenador de mentira al escribir un .txt: teclas, Intro de los saltos de línea y Tab.
+void ui_usb_prueba_txt_recibido(uint32_t *teclas, uint32_t *intros, uint32_t *tabs, bool *intro_malo)
+{
+    *teclas = s_m ? s_m->teclas : 0;
+    *intros = s_m ? s_m->intros_txt : 0;
+    *tabs = s_m ? s_m->tabs : 0;
+    *intro_malo = s_m && s_m->intro;
+}
+
+const char *ui_usb_prueba_aviso() { return s_modo == CAPA_PREGUNTA ? lv_label_get_text(s_cap_txt) : nullptr; }
+
+const char *ui_usb_prueba_boton_si()
+{
+    return s_modo == CAPA_PREGUNTA ? lv_label_get_text(lv_obj_get_child(s_cap_si, 0)) : nullptr;
+}
+
+bool ui_usb_prueba_si()
+{
+    if (s_modo != CAPA_PREGUNTA) return false;
+    lv_event_send(s_cap_si, LV_EVENT_CLICKED, nullptr);
+    return s_modo == CAPA_ESCRIBIENDO;
 }
 
 uint16_t ui_usb_prueba_recibido(int *pos_tab, uint8_t *tabs, bool *intro)

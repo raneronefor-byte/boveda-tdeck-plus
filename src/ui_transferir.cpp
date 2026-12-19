@@ -36,6 +36,10 @@
 #include "storage_seguro.h"
 #include "grabadora.h"
 #include "textos.h"
+#include "ajustes.h"
+#include "archivo_prueba.h"
+#include "autoprueba.h"
+#include "teclado_usb.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
@@ -69,6 +73,9 @@ struct DatosTr {
     // Comprobar una contraseña escrita en el navegador (tarea de fondo)
     char intento[WEB_CLAVE_NORM];
     bool intento_ok;
+    // Entrar aprobando en el T-Deck: el modo de esta vez y la petición del navegador.
+    bool aprobar;
+    Aprobacion apr;
 };
 
 static EstadoTr s_tr = TR_PARADO;
@@ -103,6 +110,44 @@ static lv_obj_t *s_ini_estado = nullptr;
 static lv_obj_t *s_w_estado = nullptr, *s_w_rueda = nullptr, *s_w_caja_qr = nullptr, *s_w_qr = nullptr;
 static lv_obj_t *s_w_paso = nullptr, *s_w_qr_txt = nullptr, *s_w_cambiar = nullptr, *s_w_detener = nullptr;
 static lv_obj_t *s_w_clave = nullptr, *s_w_huella = nullptr, *s_w_modo = nullptr, *s_w_consejo = nullptr;
+// En letra grande: la red y la clave del Wi-Fi (paso 1) o la dirección (paso 2).
+LV_FONT_DECLARE(font_es_22);
+
+// Lo que añade la V5 a las pantallas de Transferir va en la PSRAM (sin RAM interna nueva): el
+// puntero va en el dato de usuario de la propia pantalla (no se usaba) y se suelta al borrarla.
+struct TrV5 {
+    lv_obj_t *grande;                                    // la red y la clave (paso 1) o la dirección (paso 2)
+    lv_obj_t *usb_fila, *usb_wifi, *usb_dir, *usb_clave;  // escribir por USB (6.5, como 6.3)
+    lv_obj_t *usb_info;                                  // cómo fue
+    lv_obj_t *apr, *apr_txt, *apr_si, *apr_no;           // «¿Dejar entrar?»
+    bool apr_visto;                                      // el panel ya está a la vista (y el foco en «No»)
+    lv_obj_t *c_entrar_btn, *c_entrar_txt;               // Configuración → Transferir: cómo se entra
+    uint8_t c_cual;                                      // lo que se está guardando: 0 http/https, 1 cómo se entra
+    lv_obj_t *v_usb, *v_usb_info;                        // Leer un archivo: escribirlo por USB (6.5) y cómo fue
+    uint32_t v_id;                                       // el archivo que se está leyendo
+};
+static void extra_soltar_cb(lv_event_t *e)
+{
+    lv_obj_t *o = lv_event_get_target(e);
+    void *x = lv_obj_get_user_data(o);
+    lv_obj_set_user_data(o, nullptr);
+    mem_liberar(x);
+}
+static TrV5 *v5_crear(Pantalla &p)
+{
+    TrV5 *x = (TrV5 *)mem_reservar(sizeof(TrV5));
+    if (!x) return nullptr;
+    memset(x, 0, sizeof(*x));
+    lv_obj_set_user_data(p.scr, x);
+    lv_obj_add_event_cb(p.scr, extra_soltar_cb, LV_EVENT_DELETE, nullptr);
+    return x;
+}
+static TrV5 *v5(PantallaId id)
+{
+    Pantalla &p = pantalla(id);
+    return p.scr ? (TrV5 *)lv_obj_get_user_data(p.scr) : nullptr;
+}
+static TrV5 *v5w() { return v5(P_TR_WEB); }
 static bool s_w_paso2 = false, s_w_auto = false;   // QR de la página / ya se cambió solo al conectarse el móvil
 static int s_w_clientes = -1;
 static uint32_t s_w_t = 0;
@@ -320,6 +365,64 @@ static void entrar(PeticionWeb &p)
     s_fase = FP_LANZAR_COMPROBAR;   // PBKDF2 en la tarea de fondo (procesar_peticion)
 }
 
+// --- Entrar aprobando en el T-Deck -----------------------------------------------------------
+// El navegador pide permiso; el T-Deck enseña el número («¿Dejar entrar?») solo si está en la pantalla de
+// Transferir (quien lo tiene en la mano lo está mirando). No cuenta como intento: quien decide es el T-Deck.
+static void pedir_permiso()
+{
+    if (!s_d->aprobar) {
+        enviar_error(403, TXT(EN_ESTE_TDECK_SE_ENTRA_CON_CONTRASENA));
+        return;
+    }
+    if (pantalla_actual() != P_TR_WEB && !s_prueba) {
+        enviar_error(409, TXT(ABRE_TRANSFERIR_EN_EL_TDECK_PARA));
+        return;
+    }
+    uint8_t az[WEB_APR_AZAR];
+    if (!trng_llenar(az, sizeof(az))) {
+        enviar_error(503, TXT(EL_GENERADOR_ALEATORIO_DEL_T));
+        return;
+    }
+    uint32_t espera = 0;
+    ResPedir rp = web_apr_pedir(s_d->apr, az, millis(), &espera);
+    cripto_borrar(az, sizeof(az));
+    RespuestaWeb r;
+    if (rp == PEDIR_BLOQUEADO) web_espera(r, espera);
+    else if (rp == PEDIR_OCUPADO) web_error(r, 409, TXT(YA_HAY_UNA_PETICION_ESPERANDO));
+    else web_apr_respuesta_pedir(r, s_d->apr);
+    enviar(r);
+    pintar_web();
+}
+
+static void consultar_permiso(PeticionWeb &p)
+{
+    uint8_t id[WEB_SESION_TAM];
+    if (!web_apr_leer(p.cuerpo, p.n, id)) {
+        enviar_error(400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A));
+        return;
+    }
+    EstadoApr e = web_apr_consultar(s_d->apr, id, millis());
+    cripto_borrar(id, sizeof(id));
+    RespuestaWeb r;
+    switch (e) {
+    case APR_ESPERA:
+        web_apr_respuesta_espera(r);
+        enviar(r);
+        return;
+    case APR_APROBADA:
+        resultado_entrar(true, false);   // abre la sesión (de un solo uso: la petición ya se olvidó)
+        return;
+    case APR_RECHAZADA:
+        enviar_error(403, TXT(EN_EL_TDECK_HAN_DICHO_QUE_NO));
+        pintar_web();
+        return;
+    default:
+        enviar_error(409, TXT(LA_PETICION_CADUCO_O_YA_SE_USO));
+        pintar_web();
+        return;
+    }
+}
+
 // --- Archivos (su contenido va cifrado en la tarjeta; el índice con los nombres, en la base de datos) ---------
 static void bajar(BaseDatos &bd, PeticionWeb &p)
 {
@@ -522,7 +625,26 @@ static void procesar_peticion()
         return;
     }
     if (p.post && !strcmp(p.ruta, "/api/entrar")) {
+        if (s_d->aprobar) {   // (no cuenta como intento: no se ha comprobado nada)
+            enviar_error(403, TXT(EN_ESTE_TDECK_SE_ENTRA_APROBANDO));
+            return;
+        }
         entrar(p);
+        return;
+    }
+    // Entrar aprobando en el T-Deck: sin sesión, como entrar.
+    if (!p.post && !strcmp(p.ruta, "/api/modo")) {
+        RespuestaWeb r;
+        web_respuesta_modo(r, s_d->aprobar);
+        enviar(r);
+        return;
+    }
+    if (p.post && !strcmp(p.ruta, "/api/pedir")) {
+        pedir_permiso();
+        return;
+    }
+    if (p.post && !strcmp(p.ruta, "/api/pedido")) {
+        consultar_permiso(p);
         return;
     }
     if (ui_bd_ocupada()) return;   // se espera a que termine de guardar (o de abrir)
@@ -583,14 +705,14 @@ static void trabajo_preparar(void *arg)
         }
         d.cert_nuevo = true;
     }
-    uint8_t a[WEB_SSID_AZAR + WEB_WPA_AZAR + WEB_CLAVE_AZAR];
+    uint8_t a[WEB_SSID_AZAR + WEB_CLAVE_AZAR];
     char norm[WEB_CLAVE_NORM];
     bool ok = trng_llenar(a, sizeof(a)) && trng_llenar(d.sal, sizeof(d.sal)) && trng_llenar(d.qr, sizeof(d.qr));
     if (ok) {
         web_ssid(a, d.ssid);
-        web_clave_wpa(a + WEB_SSID_AZAR, d.wpa);
-        web_clave_web(a + WEB_SSID_AZAR + WEB_WPA_AZAR, d.clave);
-        ok = web_clave_normalizar(d.clave, norm) &&
+        web_clave_web(a + WEB_SSID_AZAR, d.clave);
+        // La clave del Wi-Fi: 5 palabras y un número, como «Fácil de recordar» (61,6 bits), nueva cada vez.
+        ok = gen_facil(d.wpa, sizeof(d.wpa)) && web_clave_normalizar(d.clave, norm) &&
              pbkdf2_sha256(norm, strlen(norm), d.sal, sizeof(d.sal), WEB_PBKDF2_N, d.hash, sizeof(d.hash));
     }
     cripto_borrar(a, sizeof(a));
@@ -660,7 +782,8 @@ static void cert_guardado(bool ok)
 
 // Empieza (en ui_loop o en la prueba). false si no se puede (y 's_motivo' dice por qué). El modo (http o
 // https) es el de Configuración → Transferir; las pruebas lo eligen ellas (modo_prueba: 0 = http, 1 = https).
-static bool empezar(bool prueba, int modo_prueba = -1)
+// Igual cómo se entra (aprobar_prueba: 0 = con contraseña, 1 = aprobando en el T-Deck).
+static bool empezar(bool prueba, int modo_prueba = -1, int aprobar_prueba = -1)
 {
     if (s_tr != TR_PARADO) return true;
     s_motivo[0] = 0;
@@ -678,6 +801,7 @@ static bool empezar(bool prueba, int modo_prueba = -1)
     memset(s_d, 0, sizeof(*s_d));
     s_https = modo_prueba >= 0 ? modo_prueba == 1 : bd->web_https != 0;
     s_d->https = s_https;
+    s_d->aprobar = aprobar_prueba >= 0 ? aprobar_prueba == 1 : bd->web_aprobar != 0;
     memset(s_huella, 0, sizeof(s_huella));
     // Con https, el certificado guardado en la bóveda (se comprueba en la tarea de fondo; si no vale, se crea
     // otro). Con http no hace falta.
@@ -884,11 +1008,67 @@ static void al_mostrar_web()
     pintar_web();
 }
 
+// --- Escribir por USB la clave del Wi-Fi, la dirección o la contraseña web -----------------------------------
+static void w_usb_fin(ResUsb r, const char *t)
+{
+    TrV5 *x = v5w();
+    if (x) pintar(x->usb_info, r == RU_HECHO ? C_VERDE : r == RU_CANCELADO ? C_AMBAR : C_ROJO, t);
+}
+
+// 'dato': 0 la clave del Wi-Fi, 1 la dirección, 2 la contraseña web. ui_usb_escribir copia el texto al empezar
+// (en la PSRAM) y lo borra al acabar: si Transferir se apaga mientras, no queda nada a medias.
+static void w_usb_cb(lv_event_t *e)
+{
+    if (!s_d || s_tr != TR_ACTIVO || ui_usb_activo()) return;
+    switch ((uintptr_t)lv_event_get_user_data(e)) {
+    case 0: ui_usb_escribir(s_d->wpa, nullptr, TXT(ESCRIBIR_LA_CLAVE_DEL_WI_FI), w_usb_fin); break;
+    case 1: ui_usb_escribir(web_direccion(s_https), nullptr, TXT(ESCRIBIR_LA_DIRECCION), w_usb_fin); break;
+    default: ui_usb_escribir(s_d->clave, nullptr, TXT(ESCRIBIR_LA_CONTRASENA_WEB), w_usb_fin); break;
+    }
+}
+
+// Fila de botones grandes que se reparten el ancho (y bajan a otra línea si no caben).
+static lv_obj_t *fila_botones(lv_obj_t *c)
+{
+    lv_obj_t *f = lv_obj_create(c);
+    lv_obj_remove_style_all(f);
+    lv_obj_set_size(f, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(f, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_all(f, 4, 0);
+    lv_obj_set_style_pad_column(f, 8, 0);
+    lv_obj_set_style_pad_row(f, 6, 0);
+    lv_obj_clear_flag(f, LV_OBJ_FLAG_SCROLLABLE);
+    return f;
+}
+
+static void apr_cb(lv_event_t *e);
+
 static void crear_web()
 {
     Pantalla &p = nueva_pantalla(P_TR_WEB, P_USB);
     lv_obj_t *atras = cabecera(p, LV_SYMBOL_WIFI, TXT(TRANSFERIR_POR_LA_WEB), C_VIOLETA);
     lv_obj_t *c = cuerpo(p, false);
+    TrV5 *xa = v5_crear(p);
+    if (xa) {
+        // «¿Dejar entrar?»: arriba del todo, solo mientras el navegador espera la respuesta.
+        xa->apr = lv_obj_create(c);
+        lv_obj_add_style(xa->apr, &st_tarjeta, 0);
+        lv_obj_set_size(xa->apr, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_style_border_color(xa->apr, C_AMBAR, 0);
+        lv_obj_set_style_border_width(xa->apr, 2, 0);
+        lv_obj_set_flex_flow(xa->apr, LV_FLEX_FLOW_COLUMN);
+        lv_obj_clear_flag(xa->apr, LV_OBJ_FLAG_SCROLLABLE);
+        xa->apr_txt = parrafo(xa->apr, T_NORMAL, C_AMBAR, "");
+        lv_obj_set_style_text_font(xa->apr_txt, &font_es_22, 0);
+        lv_obj_t *f = fila_botones(xa->apr);
+        xa->apr_si = boton_texto(f, p.grp, TXT(SI_DEJAR_ENTRAR), apr_cb, (void *)1);
+        xa->apr_no = boton_texto(f, p.grp, TXT(NO_DEJAR_ENTRAR), apr_cb, (void *)0);
+        for (lv_obj_t *b : {xa->apr_si, xa->apr_no}) {
+            lv_obj_set_height(b, alto_fila() + 10);
+            lv_obj_set_flex_grow(b, 1);
+        }
+        lv_obj_add_flag(xa->apr, LV_OBJ_FLAG_HIDDEN);
+    }
 
     lv_obj_t *fe = lv_obj_create(c);   // estado + ruedecita
     lv_obj_remove_style_all(fe);
@@ -934,6 +1114,31 @@ static void crear_web()
     lv_obj_clear_flag(col, LV_OBJ_FLAG_SCROLLABLE);
     s_w_paso = parrafo(col, T_NORMAL, C_AMBAR, "");
     s_w_qr_txt = parrafo(col, T_PEQ, C_TEXTO, "");
+    TrV5 *x = xa;
+    if (x) {
+        x->grande = parrafo(c, T_NORMAL, C_TEXTO, "");
+        lv_obj_set_style_text_font(x->grande, &font_es_22, 0);
+
+        // Escribir por USB: grises sin ordenador y en color con él (ui_usb_boton).
+        x->usb_fila = fila_botones(c);
+        lv_obj_t **bs[3] = {&x->usb_wifi, &x->usb_dir, &x->usb_clave};
+        const IdTexto ts[3] = {TX_USB_CLAVE_DEL_WI_FI, TX_USB_DIRECCION, TX_USB_CONTRASENA_WEB};
+        // Uno debajo de otro y a lo ancho: en una fila de tres no cabían («SB: clave Wi-»). Si aun así no cabe (letra
+        // grande), el texto sigue en otra línea y el botón crece: siempre se lee entero.
+        for (uintptr_t i = 0; i < 3; i++) {
+            *bs[i] = boton_texto(x->usb_fila, p.grp, texto_de(ts[i]), w_usb_cb, (void *)i);
+            lv_obj_set_width(*bs[i], LV_PCT(100));
+            lv_obj_set_height(*bs[i], LV_SIZE_CONTENT);
+            lv_obj_set_style_min_height(*bs[i], alto_fila(), 0);
+            lv_obj_set_style_pad_ver(*bs[i], 6, 0);
+            lv_obj_t *l = lv_obj_get_child(*bs[i], 0);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+            lv_obj_set_width(l, LV_PCT(100));
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            ui_usb_boton(*bs[i]);
+        }
+        x->usb_info = parrafo(c, T_PEQ, C_TEXTO2, "");
+    }
 
     lv_obj_t *fb = lv_obj_create(c);   // botones grandes
     lv_obj_remove_style_all(fb);
@@ -955,6 +1160,7 @@ static void crear_web()
     lv_obj_set_style_text_color(lv_obj_get_child(s_w_detener, 0), C_ROJO, 0);
 
     s_w_clave = parrafo(c, T_NORMAL, C_TEXTO, "");
+    lv_obj_set_style_text_font(s_w_clave, &font_es_22, 0);
     s_w_huella = parrafo(c, T_PEQ, C_TEXTO2, "");
     s_w_modo = parrafo(c, T_PEQ, C_TEXTO2, "");
     s_w_consejo = parrafo(c, T_PEQ, C_TEXTO2, "");
@@ -987,6 +1193,34 @@ static void pintar_modo(bool https)
     pintar(s_w_consejo, C_TEXTO2,
            https ? TXT(SI_EL_MOVIL_NO_ABRE_LA_PAGINA)
                  : TXT(SI_EL_MOVIL_NO_ABRE_LA_PAGINA_2));
+}
+
+// «¿Dejar entrar?»: a la vista mientras el navegador espera la respuesta; el foco, en «No» (un Intro sin querer no
+// deja entrar a nadie).
+static void pintar_aprobar(TrV5 *x, bool activo)
+{
+    bool hay = activo && s_d && s_d->aprobar && web_apr_pendiente(s_d->apr, millis());
+    ver(x->apr, hay);
+    if (!hay) {
+        x->apr_visto = false;
+        return;
+    }
+    char t[120];
+    snprintf(t, sizeof(t), TXT(DEJAR_ENTRAR_AL_NAVEGADOR_N), (unsigned)s_d->apr.numero);
+    pintar(x->apr_txt, C_AMBAR, t);
+    if (!x->apr_visto) {
+        x->apr_visto = true;
+        lv_group_focus_obj(x->apr_no);
+        lv_obj_scroll_to_view_recursive(x->apr, LV_ANIM_OFF);
+    }
+}
+
+static void apr_cb(lv_event_t *e)
+{
+    if (!s_d || s_tr != TR_ACTIVO) return;
+    bool si = (uintptr_t)lv_event_get_user_data(e) != 0;
+    web_apr_responder(s_d->apr, si, millis());
+    pintar_web();
 }
 
 // Pone en la pantalla lo que toca (si cambió). La contraseña y las claves solo con Transferir encendido.
@@ -1038,11 +1272,23 @@ static void pintar_web()
     // El QR, la contraseña y la huella: solo encendido.
     ver(s_w_caja_qr, activo);
     ver(s_w_cambiar, activo);
+    TrV5 *x = v5w();
+    bool aprobar = s_d && s_d->aprobar;
+    if (x) {
+        ver(x->usb_fila, activo);
+        ver(x->usb_info, activo);
+        ver(x->usb_clave, !aprobar);   // aprobando no hay contraseña web
+        pintar_aprobar(x, activo);
+    }
     texto_boton(s_w_detener, s_tr == TR_PARADO ? TXT(ENCENDER) : TXT(DETENER));
     if (!activo || !s_d) {
         pintar(s_w_paso, C_AMBAR, "");
         pintar(s_w_qr_txt, C_TEXTO, "");
         pintar(s_w_clave, C_TEXTO, "");
+        if (x) {
+            pintar(x->grande, C_TEXTO, "");
+            pintar(x->usb_info, C_TEXTO2, "");
+        }
         pintar(s_w_huella, C_TEXTO2, "");
         poner_qr("");   // (el código del Wi-Fi o de la página, fuera de la pantalla)
         return;
@@ -1052,9 +1298,18 @@ static void pintar_web()
     if (!s_w_paso2) {
         web_qr_wifi(s_d->ssid, s_d->wpa, q, sizeof(q));
         pintar(s_w_paso, C_AMBAR, TXT(PASO_1_UNETE_A_SU_WI_FI));
-        snprintf(txt, sizeof(txt), TXT(LEE_EL_CODIGO_CON_LA_CAMARA_DEL), s_d->ssid, s_d->wpa);
-        pintar(s_w_qr_txt, C_TEXTO, txt);
+        pintar(s_w_qr_txt, C_TEXTO, TXT(LEE_EL_CODIGO_CON_LA_CAMARA_DEL));
+        snprintf(txt, sizeof(txt), TXT(GRANDE_RED_Y_CLAVE), s_d->ssid, s_d->wpa);
+        if (x) pintar(x->grande, C_TURQUESA, txt);
         texto_boton(s_w_cambiar, TXT(PASO_2));
+    } else if (aprobar) {
+        // Aprobando: el QR solo abre la página (sin código de entrada); se entra con «Sí» en el T-Deck.
+        snprintf(q, sizeof(q), "%s", web_direccion(s_https));
+        pintar(s_w_paso, C_AMBAR, TXT(PASO_2_ABRE_LA_PAGINA));
+        pintar(s_w_qr_txt, C_TEXTO, TXT(APROBANDO_LEE_ESTE_CODIGO));
+        snprintf(txt, sizeof(txt), TXT(GRANDE_DIRECCION), web_direccion(s_https));
+        if (x) pintar(x->grande, C_TURQUESA, txt);
+        texto_boton(s_w_cambiar, TXT(PASO_1));
     } else {
         if (!s_d->qr_usado) {
             web_token_txt(s_d->qr, tq);
@@ -1062,20 +1317,17 @@ static void pintar_web()
             cripto_borrar(tq, sizeof(tq));
         }
         pintar(s_w_paso, C_AMBAR, TXT(PASO_2_ABRE_LA_PAGINA));
-        if (s_d->qr_usado) {
-            snprintf(txt, sizeof(txt), TXT(ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA),
-                     web_direccion(s_https));
-        } else {
-            snprintf(txt, sizeof(txt), TXT(LEE_ESTE_CODIGO_ABRE_LA_PAGINA),
-                     web_direccion(s_https));
-        }
-        pintar(s_w_qr_txt, C_TEXTO, txt);
+        pintar(s_w_qr_txt, C_TEXTO, s_d->qr_usado ? TXT(ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA)
+                                                  : TXT(LEE_ESTE_CODIGO_ABRE_LA_PAGINA));
+        snprintf(txt, sizeof(txt), TXT(GRANDE_DIRECCION), web_direccion(s_https));
+        if (x) pintar(x->grande, C_TURQUESA, txt);
         texto_boton(s_w_cambiar, TXT(PASO_1));
     }
     poner_qr(q);
     cripto_borrar(q, sizeof(q));
-    snprintf(txt, sizeof(txt), TXT(CONTRASENA_WEB_SI_NO_USAS_EL), s_d->clave);
-    pintar(s_w_clave, C_TEXTO, txt);
+    if (aprobar) snprintf(txt, sizeof(txt), "%s", TXT(SE_ENTRA_APROBANDO_EN_ESTE_TDECK));
+    else snprintf(txt, sizeof(txt), TXT(CONTRASENA_WEB_SI_NO_USAS_EL), s_d->clave);
+    pintar(s_w_clave, aprobar ? C_TEXTO2 : C_TEXTO, txt);
     cripto_borrar(txt, sizeof(txt));
     if (!s_https) {   // con http no hay certificado
         pintar(s_w_huella, C_TEXTO2, "");
@@ -1116,9 +1368,20 @@ static lv_obj_t *s_c_modo_btn = nullptr, *s_c_modo_txt = nullptr;
 static bool s_c_modo_guardando = false, s_c_modo_ok = false;
 static uint8_t s_c_modo_ant = 0;
 
+// 0: http o https; 1: cómo se entra (con contraseña o aprobando en el T-Deck).
+static uint8_t *campo_modo(BaseDatos *bd, uint8_t cual) { return cual ? &bd->web_aprobar : &bd->web_https; }
+static TrV5 *v5c() { return v5(P_AJ_CERT); }
+
 static void c_pintar_modo()
 {
     BaseDatos *bd = ui_bd_datos();
+    TrV5 *x = v5c();
+    if (x) {
+        bool ap = bd && bd->web_aprobar;
+        texto_boton(x->c_entrar_btn, ap ? TXT(ENTRAR_APROBANDO_PULSA_PARA_CONTRASENA)
+                                        : TXT(ENTRAR_CON_CONTRASENA_PULSA_PARA_APROBAR));
+        pintar(x->c_entrar_txt, C_TEXTO2, ap ? TXT(APROBANDO_EXPLICACION) : TXT(CON_CONTRASENA_EXPLICACION));
+    }
     bool https = bd && bd->web_https;
     texto_boton(s_c_modo_btn, https ? TXT(PAGINA_HTTPS_PULSA_PARA_HTTP)
                                     : TXT(PAGINA_HTTP_PULSA_PARA_HTTPS));
@@ -1130,7 +1393,8 @@ static void c_pintar_modo()
 static void c_modo_deshacer()
 {
     BaseDatos *bd = ui_bd_datos();
-    if (bd) bd->web_https = s_c_modo_ant;
+    TrV5 *x = v5c();
+    if (bd) *campo_modo(bd, x ? x->c_cual : 0) = s_c_modo_ant;
 }
 
 static void c_modo_guardado(bool ok)
@@ -1138,15 +1402,19 @@ static void c_modo_guardado(bool ok)
     s_c_modo_guardando = false;
     s_c_modo_ok = ok;
     BaseDatos *bd = ui_bd_datos();
-    bool https = bd && bd->web_https;
-    pintar(s_c_estado, ok ? C_VERDE : C_ROJO,
-           ok ? (https ? TXT(GUARDADO_LA_PROXIMA_VEZ_HTTPS) : TXT(GUARDADO_LA_PROXIMA_VEZ_HTTP))
-              : TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_2));
+    TrV5 *x = v5c();
+    const char *t;
+    if (!ok) t = TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD_2);
+    else if (x && x->c_cual) t = bd && bd->web_aprobar ? TXT(GUARDADO_LA_PROXIMA_VEZ_APROBANDO)
+                                                       : TXT(GUARDADO_LA_PROXIMA_VEZ_CON_CONTRASENA);
+    else t = bd && bd->web_https ? TXT(GUARDADO_LA_PROXIMA_VEZ_HTTPS) : TXT(GUARDADO_LA_PROXIMA_VEZ_HTTP);
+    pintar(s_c_estado, ok ? C_VERDE : C_ROJO, t);
     c_pintar_modo();
 }
 
-// Cambia el modo y lo guarda (cifrado). false si ahora no se puede (y lo dice en la pantalla).
-static bool modo_cambiar(bool https)
+// Cambia el modo ('cual': 0 http/https, 1 cómo se entra) y lo guarda (cifrado). false si ahora no se puede (y lo
+// dice en la pantalla).
+static bool modo_cambiar(bool valor, uint8_t cual = 0)
 {
     BaseDatos *bd = ui_bd_datos();
     const char *no = nullptr;
@@ -1158,8 +1426,11 @@ static bool modo_cambiar(bool https)
         pintar(s_c_estado, C_AMBAR, no);
         return false;
     }
-    s_c_modo_ant = bd->web_https;
-    bd->web_https = https ? 1 : 0;
+    TrV5 *x = v5c();
+    if (x) x->c_cual = cual;
+    else if (cual) return false;   // (sin memoria para la pantalla: no se puede deshacer bien)
+    s_c_modo_ant = *campo_modo(bd, cual);
+    *campo_modo(bd, cual) = valor ? 1 : 0;
     s_c_modo_ok = false;
     if (!ui_bd_guardar_util(c_modo_deshacer, c_modo_guardado)) {
         c_modo_deshacer();
@@ -1176,6 +1447,12 @@ static void c_modo_cb(lv_event_t *)
 {
     BaseDatos *bd = ui_bd_datos();
     modo_cambiar(!(bd && bd->web_https));
+}
+
+static void c_entrar_cb(lv_event_t *)
+{
+    BaseDatos *bd = ui_bd_datos();
+    modo_cambiar(!(bd && bd->web_aprobar), 1);
 }
 
 static void c_pintar_huella()
@@ -1301,6 +1578,14 @@ static void crear_cert()
     lv_obj_set_width(s_c_modo_btn, LV_PCT(100));
     lv_obj_set_height(s_c_modo_btn, alto_fila() + 6);
     s_c_modo_txt = parrafo(c, T_PEQ, C_TEXTO2, "");
+    // Cómo se entra en la web: con contraseña (y QR) o aprobando en el T-Deck.
+    TrV5 *x = v5_crear(p);
+    if (x) {
+        x->c_entrar_btn = boton_texto(c, p.grp, "", c_entrar_cb);
+        lv_obj_set_width(x->c_entrar_btn, LV_PCT(100));
+        lv_obj_set_height(x->c_entrar_btn, alto_fila() + 6);
+        x->c_entrar_txt = parrafo(c, T_PEQ, C_TEXTO2, "");
+    }
     s_c_estado = parrafo(c, T_NORMAL, C_TEXTO2, "");
     // El certificado (solo se usa con https).
     parrafo(c, T_NORMAL, C_TEXTO, TXT(CERTIFICADO_PARA_HTTPS));
@@ -1466,6 +1751,74 @@ static void v_vaciar()
 {
     if (s_v_col) lv_obj_clean(s_v_col);   // (el texto descifrado, fuera de la RAM)
     s_v_trozos = 0;
+    if (TrV5 *x = v5(P_TR_VER)) {
+        x->v_usb = x->v_usb_info = nullptr;   // (eran hijos de s_v_col)
+        x->v_id = 0;
+    }
+}
+
+// Descifra un archivo de texto y lo deja, saneado (UTF-8 válido), en un búfer de la PSRAM que hay que soltar con
+// mem_liberar (lo borra). nullptr si no se pudo, con el porqué en '*porque'.
+static char *cargar_texto(const ArchivoBd &a, size_t *len, const char **porque)
+{
+    char ruta[SS_RUTA_MAX];
+    ruta_archivo(a.fid, ruta, sizeof(ruta));
+    size_t n = 0;
+    uint8_t tipo = 0, origen = 0;
+    uint8_t *c = datos_cargar(ruta, ui_bd_dek(), &n, &tipo, &origen);
+    if (!c || tipo != CONT_ARCHIVO) {
+        if (c) {
+            cripto_borrar(c, n);
+            free(c);
+        }
+        *porque = TXT(NO_SE_PUDO_LEER_DE_LA_MICROSD);
+        return nullptr;
+    }
+    char *b = (char *)mem_reservar(n + 1);
+    if (!b) {
+        cripto_borrar(c, n);
+        free(c);
+        err_apuntar(ERR_MEMORIA, TX_LEER_UN_ARCHIVO_PSRAM, (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
+        *porque = TXT(NO_HAY_MEMORIA_PARA_ABRIRLO);
+        return nullptr;
+    }
+    memcpy(b, c, n);
+    b[n] = 0;
+    cripto_borrar(c, n);
+    free(c);
+    utf8_sanear(b);            // (devuelve cuántos bytes ha reparado, NO la longitud: fallo de la v0.7.2)
+    *len = strlen(b);          // (lo saneado nunca es más largo)
+    return b;
+}
+
+static void v_usb_fin(ResUsb r, const char *t)
+{
+    TrV5 *x = v5(P_TR_VER);
+    if (x && x->v_usb_info) pintar(x->v_usb_info, r == RU_HECHO ? C_VERDE : r == RU_CANCELADO ? C_AMBAR : C_ROJO, t);
+}
+
+// Escribir por USB el archivo que se está leyendo (6.5). Se vuelve a descifrar: ui_usb_escribir_txt se queda con
+// una copia (en la PSRAM, que borra al acabar) y esta se borra aquí mismo.
+static void v_usb_cb(lv_event_t *)
+{
+    TrV5 *x = v5(P_TR_VER);
+    BaseDatos *bd = ui_bd_datos();
+    if (!x || !x->v_id || ui_usb_activo()) return;
+    int i = bd ? bd->indice_archivo(x->v_id) : -1;
+    if (i < 0) {
+        v_usb_fin(RU_NO_EMPEZO, bd ? TXT(ESE_ARCHIVO_YA_NO_EXISTE) : ui_bd_por_que_no());
+        return;
+    }
+    size_t len = 0;
+    const char *porque = "";
+    char *b = cargar_texto(bd->archivos[i], &len, &porque);
+    if (!b) {
+        v_usb_fin(RU_NO_EMPEZO, porque);
+        return;
+    }
+    pintar(x->v_usb_info, C_TEXTO2, "");
+    ui_usb_escribir_txt(b, len, TXT(ESCRIBIR_POR_USB_ARCHIVO), v_usb_fin);
+    mem_liberar(b);   // (se borra al soltarlo)
 }
 
 // Descifra y enseña un archivo. false si no se pudo (y lo dice en la pantalla).
@@ -1487,35 +1840,22 @@ static bool ver_archivo(uint32_t id)
     cripto_borrar(nom, sizeof(nom));
     texto_info_arch(a, t, sizeof(t));
     parrafo(s_v_col, T_PEQ, C_TEXTO2, t);
-    char ruta[SS_RUTA_MAX];
-    ruta_archivo(a.fid, ruta, sizeof(ruta));
-    size_t n = 0;
-    uint8_t tipo = 0, origen = 0;
-    uint8_t *c = datos_cargar(ruta, ui_bd_dek(), &n, &tipo, &origen);
-    if (!c || tipo != CONT_ARCHIVO) {
-        if (c) {
-            cripto_borrar(c, n);
-            free(c);
-        }
-        parrafo(s_v_col, T_NORMAL, C_ROJO, TXT(NO_SE_PUDO_LEER_DE_LA_MICROSD));
-        return false;
-    }
-    char *b = (char *)mem_reservar(n + 1);
+    size_t len = 0;
+    const char *porque = "";
+    char *b = cargar_texto(a, &len, &porque);
     if (!b) {
-        cripto_borrar(c, n);
-        free(c);
-        err_apuntar(ERR_MEMORIA, TX_LEER_UN_ARCHIVO_PSRAM, (int32_t)(n + 1), MALLOC_CAP_SPIRAM);
-        parrafo(s_v_col, T_NORMAL, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_ABRIRLO));
+        parrafo(s_v_col, T_NORMAL, C_ROJO, porque);
         return false;
     }
-    memcpy(b, c, n);
-    b[n] = 0;
-    cripto_borrar(c, n);
-    free(c);
-    utf8_sanear(b);            // (devuelve cuántos bytes ha reparado, NO la longitud: fallo de la v0.7.2)
-    size_t len = strlen(b);    // (lo saneado nunca es más largo)
-    if (!len) parrafo(s_v_col, T_NORMAL, C_TEXTO2, TXT(VACIO));
     lv_group_t *g = pantalla(P_TR_VER).grp;
+    if (TrV5 *x = v5(P_TR_VER)) {   // Escribir por USB (hijos 2 y 3 de s_v_col; el texto va después)
+        x->v_id = id;
+        x->v_usb = boton_texto(s_v_col, g, TXT(ESCRIBIR_POR_USB_ARCHIVO), v_usb_cb);
+        lv_obj_set_size(x->v_usb, LV_PCT(100), alto_fila() + 6);
+        ui_usb_boton(x->v_usb);
+        x->v_usb_info = parrafo(s_v_col, T_PEQ, C_TEXTO2, "");
+    }
+    if (!len) parrafo(s_v_col, T_NORMAL, C_TEXTO2, TXT(VACIO));
     lv_obj_t *primero = nullptr;
     for (size_t k = 0; k < len;) {
         size_t fin = k;
@@ -1574,6 +1914,7 @@ static void crear_archivos()
     lv_group_add_obj(v.grp, atras2);
     v.al_ocultar = v_al_ocultar;
     s_v_trozos = 0;
+    v5_crear(v);
 }
 
 // =====================================================================================================
@@ -1635,6 +1976,156 @@ void ui_transferir_prueba_paso()
 }
 
 bool ui_transferir_prueba_en_marcha() { return s_prueba && s_tr != TR_PARADO; }
+
+// Entrar aprobando (6.5), en la sesión de prueba: cambia cómo se entra (y olvida la petición y el bloqueo).
+bool ui_transferir_prueba_aprobar(bool si)
+{
+    if (!s_d || !s_prueba || s_tr != TR_ACTIVO) return false;
+    s_d->aprobar = si;
+    web_apr_olvidar(s_d->apr);
+    pintar_web();
+    return true;
+}
+
+// El panel «¿Dejar entrar?» del T-Deck: si se ve y su texto (con el número).
+bool ui_transferir_prueba_apr_panel(char *txt, size_t n)
+{
+    TrV5 *x = v5w();
+    txt[0] = 0;
+    pintar_web();
+    if (!x || !x->apr || lv_obj_has_flag(x->apr, LV_OBJ_FLAG_HIDDEN)) return false;
+    snprintf(txt, n, "%s", lv_label_get_text(x->apr_txt));
+    return lv_group_get_focused(pantalla(P_TR_WEB).grp) == x->apr_no || pantalla_actual() != P_TR_WEB;
+}
+
+// Pulsa «Sí» o «No» en el panel (el botón de verdad).
+bool ui_transferir_prueba_apr_responder(bool si)
+{
+    TrV5 *x = v5w();
+    if (!x || !x->apr_si) return false;
+    lv_event_send(si ? x->apr_si : x->apr_no, LV_EVENT_CLICKED, nullptr);
+    return true;
+}
+
+// Los botones «Escribir por USB» de la pantalla de Transferir (6.5), con el ordenador de mentira: 0 la clave del
+// Wi-Fi, 1 la dirección, 2 la contraseña web. Teclas que le llegaron y las que debían llegar.
+bool ui_transferir_prueba_usb(uint8_t cual, uint16_t *recibidas, uint16_t *esperadas, bool *intro)
+{
+    *recibidas = *esperadas = 0;
+    *intro = false;
+    TrV5 *x = v5w();
+    if (!x || !s_d || s_tr != TR_ACTIVO || !x->usb_wifi) return false;
+    const char *txt = cual == 0 ? s_d->wpa : cual == 1 ? web_direccion(s_https) : s_d->clave;
+    lv_obj_t *b = cual == 0 ? x->usb_wifi : cual == 1 ? x->usb_dir : x->usb_clave;
+    // Su texto se lee entero: cabe en el botón (antes, en una fila de tres, salían cortados).
+    lv_obj_update_layout(b);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (!l || lv_obj_get_width(l) > lv_obj_get_content_width(b) || lv_obj_get_height(l) > lv_obj_get_content_height(b))
+        return false;
+    PlanUsb p;
+    if (!tu_planear(p, txt, nullptr, false, ajustes_usb_dist() == DIST_US ? DIST_US : DIST_ES)) return false;
+    *esperadas = p.n;
+    tu_soltar_plan(p);
+    if (!ui_usb_prueba_mentira(true)) return false;
+    lv_event_send(b, LV_EVENT_CLICKED, nullptr);
+    int pos = -1;
+    uint8_t tabs = 0;
+    bool ok = ui_usb_activo() && ui_usb_prueba_terminar(10000);
+    *recibidas = ui_usb_prueba_recibido(&pos, &tabs, intro);
+    ui_usb_prueba_mentira(false);
+    return ok && tabs == 0;
+}
+
+// Un .txt subido por la web de verdad (el archivo de prueba, ya subido con el id 'id'): llega igual, el botón
+// «Escribir por USB» del lector lo escribe entero con el teclado español y, con el inglés (EE. UU.), avisa de lo
+// que no sale (cuál y dónde) y «Escribir el resto» se lo salta. Con el ordenador de mentira. El teclado USB de
+// Configuración vuelve a quedar como estaba.
+bool ui_transferir_prueba_txt(uint32_t id, char *d, size_t n)
+{
+    TrV5 *x = nullptr;
+    if (!ver_archivo(id) || !(x = v5(P_TR_VER)) || !x->v_usb) {
+        v_vaciar();
+        snprintf(d, n, TXT(TXTW_EL_BOTON_NO_ESTA));
+        return false;
+    }
+    BaseDatos *bd = ui_bd_datos();
+    int i = bd ? bd->indice_archivo(id) : -1;
+    size_t len = 0, no = strlen(ARCHIVO_PRUEBA_ES);
+    const char *porque = "";
+    char *b = i >= 0 ? cargar_texto(bd->archivos[i], &len, &porque) : nullptr;
+    bool igual = b && len == no && !memcmp(b, ARCHIVO_PRUEBA_ES, no);
+    mem_liberar(b);
+    if (!igual) {
+        v_vaciar();
+        snprintf(d, n, TXT(TXTW_NO_LLEGA_IGUAL), (unsigned)no, (unsigned)len);
+        return false;
+    }
+    InfoTxt es, us;
+    tu_txt_medir(ARCHIVO_PRUEBA_ES, no, DIST_ES, es);
+    tu_txt_medir(ARCHIVO_PRUEBA_ES, no, DIST_US, us);
+    uint8_t d0 = ajustes_usb_dist(), v0 = ajustes_usb_vel();
+    bool r0 = ajustes_usb_natural();
+    bool ok = false;
+    uint32_t t = 0, in = 0, tb = 0;
+    bool malo = false;
+    char car[16];
+    snprintf(car, sizeof(car), NO_T("U+%04X"), (unsigned)us.primer_imposible);
+    do {
+        if (es.imposibles || es.tabs || es.dudosos) {
+            snprintf(d, n, TXT(TXTW_ESPANOL_NO_SALE_TODO), (unsigned)es.imposibles, (unsigned)es.tabs,
+                     (unsigned)es.dudosos);
+            break;
+        }
+        // Con el teclado español: sin preguntar nada, entero.
+        if (!ajustes_set_usb(DIST_ES, v0, r0) || !ui_usb_prueba_mentira(true)) {
+            snprintf(d, n, TXT(TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO));
+            break;
+        }
+        lv_event_send(x->v_usb, LV_EVENT_CLICKED, nullptr);
+        if (!ui_usb_activo() || ui_usb_prueba_aviso()) {
+            const char *a = ui_usb_prueba_aviso();
+            snprintf(d, n, TXT(TXTW_NO_EMPIEZA), TXT(ESPANOL_ESPANA),
+                     a ? a : x->v_usb_info ? lv_label_get_text(x->v_usb_info) : "");
+            break;
+        }
+        bool fin = ui_usb_prueba_terminar(60000);
+        ui_usb_prueba_txt_recibido(&t, &in, &tb, &malo);
+        if (!fin || malo || tb || t != es.teclas || in != es.lineas) {
+            snprintf(d, n, TXT(TXTW_TECLAS_MAL), TXT(ESPANOL_ESPANA), (unsigned)t, (unsigned)in, (unsigned)es.teclas,
+                     (unsigned)es.lineas);
+            break;
+        }
+        // Con el inglés (EE. UU.): avisa (cuál y dónde) y «Escribir el resto» escribe todo menos eso.
+        if (!ajustes_set_usb(DIST_US, v0, r0) || !ui_usb_prueba_mentira(true)) {
+            snprintf(d, n, TXT(TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO));
+            break;
+        }
+        lv_event_send(x->v_usb, LV_EVENT_CLICKED, nullptr);
+        const char *a = ui_usb_prueba_aviso(), *si = ui_usb_prueba_boton_si();
+        if (!us.imposibles || !a || !strstr(a, car) || !si || strcmp(si, TXT(ESCRIBIR_EL_RESTO)) || !ui_usb_prueba_si()) {
+            snprintf(d, n, TXT(TXTW_EN_INGLES_NO_AVISA), car, (unsigned)us.linea_imposible, a ? a : "");
+            break;
+        }
+        fin = ui_usb_prueba_terminar(60000);
+        ui_usb_prueba_txt_recibido(&t, &in, &tb, &malo);
+        if (!fin || malo || tb || t != us.teclas || in != us.lineas) {
+            snprintf(d, n, TXT(TXTW_TECLAS_MAL), TXT(INGLES_EE_UU), (unsigned)t, (unsigned)in, (unsigned)us.teclas,
+                     (unsigned)us.lineas);
+            break;
+        }
+        ok = true;
+        snprintf(d, n, TXT(TXTW_TODO_BIEN), (unsigned)no, (unsigned)es.lineas, (unsigned)es.teclas,
+                 (unsigned)us.imposibles, car);
+    } while (false);
+    ui_usb_prueba_mentira(false);
+    bool vuelta = ajustes_set_usb(d0, v0, r0);
+    v_vaciar();
+    if (ok && !vuelta) {
+        snprintf(d, n, TXT(TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO));
+        return false;
+    }
+    return ok;
+}
 
 bool ui_transferir_prueba_encender(char *d, size_t n, bool https)
 {
@@ -1704,14 +2195,17 @@ char *ui_transferir_prueba_ver(uint32_t id, size_t *n, uint32_t *trozos, size_t 
     *mayor = 0;
     *utf8_ok = true;
     if (!ver_archivo(id) || !s_v_col) return nullptr;
-    // Los dos primeros son el nombre y el tamaño; después, los trozos del texto.
+    // Los dos primeros son el nombre y el tamaño; luego, el botón de escribir por USB y su línea; después, los
+    // trozos del texto.
+    TrV5 *x = v5(P_TR_VER);
+    uint32_t desde = x && x->v_usb ? 4 : 2;
     uint32_t hijos = lv_obj_get_child_cnt(s_v_col);
     size_t total = 0;
-    for (uint32_t i = 2; i < hijos; i++) total += strlen(lv_label_get_text(lv_obj_get_child(s_v_col, (int32_t)i)));
+    for (uint32_t i = desde; i < hijos; i++) total += strlen(lv_label_get_text(lv_obj_get_child(s_v_col, (int32_t)i)));
     char *out = (char *)mem_reservar(total + 1);
     if (!out) return nullptr;
     size_t u = 0;
-    for (uint32_t i = 2; i < hijos; i++) {
+    for (uint32_t i = desde; i < hijos; i++) {
         const char *t = lv_label_get_text(lv_obj_get_child(s_v_col, (int32_t)i));
         if (!utf8_valido(t)) *utf8_ok = false;   // (un trozo que parte una letra en dos)
         size_t k = strlen(t);

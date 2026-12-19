@@ -102,6 +102,70 @@
     }
   }
 
+  // --- Entrar aprobando en el T-Deck: pedir permiso y preguntar cada segundo hasta que allí respondan ---------
+  var pide = null;
+  function abrirSesion(j) {
+    token = j.token;
+    sesionMs = (j.sesion_s || 300) * 1000;
+    caducaEn = Date.now() + sesionMs;
+  }
+  async function pedirPermiso() {
+    $("pedir").disabled = true;
+    $("numero").hidden = true;
+    msg("msg-aprobar", TXT(COMPROBANDO));
+    try {
+      var r = await pedir("POST", "/api/pedir", "{}");
+      var j = await leer(r);
+      if (!r.ok || !j.pide) {
+        msg("msg-aprobar", j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status), "mal");
+        $("pedir").disabled = false;
+        return;
+      }
+      pide = j.pide;
+      $("numero").textContent = j.numero;
+      $("numero").hidden = false;
+      msg("msg-aprobar", TXT(PW_COMPRUEBA_EL_NUMERO));
+      setTimeout(preguntarPermiso, 1000);
+    } catch (e) {
+      fallo(e, "msg-aprobar");
+      $("pedir").disabled = false;
+    }
+  }
+  async function preguntarPermiso() {
+    if (!pide) return;
+    try {
+      var r = await pedir("POST", "/api/pedido", JSON.stringify({ pide: pide }));
+      var j = await leer(r);
+      if (r.ok && j.espera) { setTimeout(preguntarPermiso, 1000); return; }
+      pide = null;
+      $("numero").hidden = true;
+      $("pedir").disabled = false;
+      if (r.ok && j.token) {
+        abrirSesion(j);
+        msg("msg-aprobar", "");
+        await abrirApp();
+      } else {
+        msg("msg-aprobar", j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status), "mal");
+      }
+    } catch (e) {
+      pide = null;
+      $("numero").hidden = true;
+      $("pedir").disabled = false;
+      fallo(e, "msg-aprobar");
+    }
+  }
+  // Cómo se entra en este T-Deck (Configuración → Transferir): con contraseña o aprobando.
+  async function verModo() {
+    try {
+      var r = await pedir("GET", "/api/modo");
+      var j = await leer(r);
+      var ap = !!(r.ok && j.aprobar);
+      $("entrar-aprobar").hidden = !ap;
+      $("entrar-clave").hidden = ap;
+      return ap;
+    } catch (e) { return false; }
+  }
+
   // Lo que se ve tras entrar (y nada de la bóveda antes).
   async function abrirApp() {
     $("v-entrar").hidden = true;
@@ -691,6 +755,7 @@
   });
   $("clave-web").addEventListener("keydown", function (e) { if (e.key === "Enter") $("entrar").click(); });
   $("salir").addEventListener("click", salir);
+  $("pedir").addEventListener("click", pedirPermiso);
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !$("dialogo").hidden) $("dialogo-3").hidden ? $("dialogo-2").click() : $("dialogo-3").click();
   });
@@ -698,5 +763,5 @@
   // QR de un solo uso: https://192.168.4.1/#t=<código>. Se quita enseguida de la barra de direcciones.
   var m = /^#t=([a-z2-7]{26})$/.exec(location.hash || "");
   if (location.hash) history.replaceState(null, "", location.pathname);
-  if (m) entrar({ qr: m[1] });
+  verModo().then(function (ap) { if (m && !ap) entrar({ qr: m[1] }); });
 })();

@@ -1,0 +1,12 @@
+Línea 01: Prueba de la Bóveda: escribir un .txt por USB.
+Línea 02: vocales con tilde: á é í ó ú Á É Í Ó Ú
+Línea 03: eñes y diéresis: ñ Ñ ü Ü (pingüino, cigüeña, España)
+Línea 04: signos: ¿Qué tal? ¡Hola! "dobles" 'simples'
+Línea 05: más signos: . , ; : - _ ( ) [ ] { } / \ | @ # $ % & * + = < > ?
+Línea 06: números: 0 1 2 3 4 5 6 7 8 9 · 3,14 · 1.000 · 50 % · 1º 2ª · 10 €
+
+Línea 08: (la línea 07 está vacía a propósito)
+Línea 09:     cuatro espacios delante y dos detrás  
+Línea 10: MAYÚSCULAS Y minúsculas mezcladas: ÁrBoL CaMiÓn
+Línea 11: palabras largas: electroencefalografista, otorrinolaringólogo
+Línea 12: fin del archivo de prueba.

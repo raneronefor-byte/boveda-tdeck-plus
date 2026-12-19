@@ -23,6 +23,14 @@
 <main>
   <!-- Entrar: la contraseña web sale en la pantalla del T-Deck (nueva cada vez) -->
   <section id="v-entrar">
+    <!-- Aprobando en el T-Deck: el T-Deck enseña el mismo número y se entra si allí dicen «Sí» -->
+    <div id="entrar-aprobar" hidden>
+      <p>{{PW_APROBAR_EXPLICA}}</p>
+      <button id="pedir" type="button" class="grande">{{PW_PEDIR_PERMISO}}</button>
+      <p id="numero" class="numero" hidden></p>
+      <p id="msg-aprobar" class="msg" role="status"></p>
+    </div>
+    <div id="entrar-clave">
     <p>{{PW_ESCRIBE_LA_CONTRASENA_WEB_QUE}}</p>
     <label for="clave-web">{{PW_CONTRASENA_WEB}}</label>
     <div class="con-ojo">
@@ -32,6 +40,7 @@
     <button id="entrar" type="button" class="grande">{{PW_ENTRAR}}</button>
     <p id="msg-entrar" class="msg" role="status"></p>
     <p class="nota">{{PW_ANTES_DE_ESCRIBIRLA}}</p>
+    </div>
   </section>
 
   <section id="v-app" hidden>

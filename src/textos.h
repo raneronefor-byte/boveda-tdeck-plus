@@ -1168,7 +1168,7 @@ enum IdTexto : uint16_t {
     TX_NO_ACEPTA,   // no acepta «%s»
     TX_N_0_1_8_NO_VALEN_POR_O_L_B,   // 0/1/8 no valen por o/l/b
     TX_ACEPTA,   // acepta «%s»
-    TX_RED_WI_FI_WPA2_100_BITS_Y,   // red, Wi-Fi WPA2 (100 bits) y contraseña web (80 bits) bien formadas
+    TX_RED_WI_FI_WPA2_100_BITS_Y,   // red, clave del Wi-Fi (5 palabras, 61 bits) y contraseña web (80 bit...
     TX_CODIGO_2,   // código: «%s»
     TX_CODIGO_TODO_UNOS,   // código (todo unos): «%s»
     TX_EL_GENERADOR_ALEATORIO_NO,   // el generador aleatorio no responde
@@ -1178,6 +1178,7 @@ enum IdTexto : uint16_t {
     TX_N_128_BITS_EN_26_LETRAS_IDA_Y,   // 128 bits en 26 letras, ida y vuelta (50 al azar)
     TX_QR_DEL_WI_FI,   // QR del Wi-Fi: «%s»
     TX_QR_DEL_WI_FI_NO_ESCAPA,   // QR del Wi-Fi: no escapa ; , : " \·
+    TX_LA_CLAVE_MAS_LARGA_NO_CABE_QR,   // la clave del Wi-Fi más larga no cabe en el QR
     TX_NO_AVISA_SI_NO_CABE,   // no avisa si no cabe
     TX_QR_DE_LA_PAGINA_HTTPS,   // QR de la página (https): «%s»
     TX_QR_DE_LA_PAGINA_HTTP,   // QR de la página (http): «%s»
@@ -1607,10 +1608,35 @@ enum IdTexto : uint16_t {
     TX_ENCENDER,   // {LV_SYMBOL_PLAY}  Encender
     TX_DETENER,   // {LV_SYMBOL_STOP}  Detener
     TX_PASO_1_UNETE_A_SU_WI_FI,   // Paso 1: únete a su Wi-Fi
-    TX_LEE_EL_CODIGO_CON_LA_CAMARA_DEL,   // Lee el código con la cámara del móvil. Red: %s Clave: %s
+    TX_LEE_EL_CODIGO_CON_LA_CAMARA_DEL,   // Lee el código con la cámara del móvil, o escribe la red y la clave ...
     TX_PASO_2,   // Paso 2  {LV_SYMBOL_RIGHT}
+    TX_USB_CLAVE_DEL_WI_FI,   // USB: clave del Wi-Fi
+    TX_USB_DIRECCION,   // USB: dirección
+    TX_USB_CONTRASENA_WEB,   // USB: contraseña de la web
+    TX_ESCRIBIR_LA_CLAVE_DEL_WI_FI,   // Escribir la clave del Wi-Fi
+    TX_ESCRIBIR_LA_DIRECCION,   // Escribir la dirección
+    TX_ESCRIBIR_LA_CONTRASENA_WEB,   // Escribir la contraseña web
+    TX_SI_DEJAR_ENTRAR,   // Sí, dejar entrar
+    TX_NO_DEJAR_ENTRAR,   // No
+    TX_DEJAR_ENTRAR_AL_NAVEGADOR_N,   // ¿Dejar entrar al navegador? Número: %04u Solo si el navegador enseñ...
+    TX_APROBANDO_LEE_ESTE_CODIGO,   // Lee este código o escribe en el navegador la dirección de abajo. Pu...
+    TX_SE_ENTRA_APROBANDO_EN_ESTE_TDECK,   // Se entra aprobando en este T-Deck (sin contraseña web).
+    TX_EN_ESTE_TDECK_SE_ENTRA_APROBANDO,   // En este T-Deck se entra aprobando: pulsa «Pedir permiso al T-Deck».
+    TX_EN_ESTE_TDECK_SE_ENTRA_CON_CONTRASENA,   // En este T-Deck se entra con la contraseña web.
+    TX_ABRE_TRANSFERIR_EN_EL_TDECK_PARA,   // Abre la pantalla de Transferir en el T-Deck para poder aprobarlo.
+    TX_YA_HAY_UNA_PETICION_ESPERANDO,   // Ya hay una petición esperando la respuesta del T-Deck.
+    TX_EN_EL_TDECK_HAN_DICHO_QUE_NO,   // En el T-Deck han dicho que no.
+    TX_LA_PETICION_CADUCO_O_YA_SE_USO,   // La petición caducó o ya se usó: pide permiso otra vez.
+    TX_ENTRAR_CON_CONTRASENA_PULSA_PARA_APROBAR,   // Entrar: con contraseña (pulsa para aprobar en el T-Deck)
+    TX_ENTRAR_APROBANDO_PULSA_PARA_CONTRASENA,   // Entrar: aprobando en el T-Deck (pulsa para contraseña)
+    TX_CON_CONTRASENA_EXPLICACION,   // Con contraseña: la contraseña web sale en la pantalla del T-Deck (o...
+    TX_APROBANDO_EXPLICACION,   // Aprobando: el navegador enseña un número y el T-Deck el mismo; entr...
+    TX_GUARDADO_LA_PROXIMA_VEZ_APROBANDO,   // Guardado. La próxima vez se entrará aprobando en el T-Deck.
+    TX_GUARDADO_LA_PROXIMA_VEZ_CON_CONTRASENA,   // Guardado. La próxima vez se entrará con contraseña.
+    TX_GRANDE_RED_Y_CLAVE,   // Red: %s Clave: %s
+    TX_GRANDE_DIRECCION,   // Dirección: %s
     TX_PASO_2_ABRE_LA_PAGINA,   // Paso 2: abre la página
-    TX_ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA,   // Este código ya se usó. Escribe la contraseña web en la página: %s
+    TX_ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA,   // Este código ya se usó. Abre la dirección de abajo y escribe la cont...
     TX_LEE_ESTE_CODIGO_ABRE_LA_PAGINA,   // Lee este código: abre la página ya identificada (sirve una sola vez...
     TX_PASO_1,   // {LV_SYMBOL_LEFT}  Paso 1
     TX_CONTRASENA_WEB_SI_NO_USAS_EL,   // Contraseña web (si no usas el código): %s
@@ -1787,7 +1813,7 @@ enum IdTexto : uint16_t {
     TX_SE_FALLO_LA_PREGUNTA_DE,   // Se falló la pregunta de seguridad y el borrado no terminó (¿se apag...
     TX_CALCULANDO_LAS_CLAVES_PASO_DE,   // Calculando las claves: paso %u de %u (unos %u s; cada paso tarda ~2...
     TX_BLOQUEADA_TRAS_MIN_SIN_USARLA,   // Bloqueada tras %u min sin usarla.
-    TX_LLEVA_UN_SIGNO_QUE_CON_EL,   // Lleva un signo que, con el teclado español, puede salir distinto se...
+    TX_LLEVA_UN_SIGNO_QUE_CON_EL,   // Lleva ~ ^ ` ´ o ¨, que según el ordenador pueden salir distintos (s...
     TX_ORDENADOR_CONECTADO,   // {LV_SYMBOL_USB}  Ordenador conectado
     TX_SIN_ORDENADOR_CONECTADO,   // {LV_SYMBOL_USB}  Sin ordenador conectado
     TX_PON_EL_CURSOR_EN_EL_CAMPO_DEL,   // Pon el cursor en el campo del ordenador. Cualquier tecla cancela.
@@ -1808,6 +1834,140 @@ enum IdTexto : uint16_t {
     TX_NO_HAY_CONTRASENA_USA_ESCRIBIR,   // No hay contraseña: usa «Escribir usuario».
     TX_ES_DEMASIADO_LARGO_PARA,   // Es demasiado largo para escribirlo (más de 300 letras).
     TX_NO_HAY_MEMORIA_PARA_PREPARAR_LO,   // No hay memoria para preparar lo que se va a escribir. (E-USB-01)
+    TX_ESCRIBIR_UN_TXT_PSRAM,   // E-USB-02 usb: copia del .txt (PSRAM)
+    TX_TXT_NO_SALE_1_CARACTER,   // No sale 1 carácter con el teclado %s: %s, en la línea %u.
+    TX_TXT_NO_SALEN_N_CARACTERES,   // No salen %u caracteres con el teclado %s. El primero: %s, en la lín...
+    TX_TXT_ESCRIBIR_EL_RESTO_1,   // «Escribir el resto» se lo salta.
+    TX_TXT_ESCRIBIR_EL_RESTO_N,   // «Escribir el resto» se los salta.
+    TX_ESCRIBIR_EL_RESTO,   // Escribir el resto
+    TX_TXT_LLEVA_1_TABULADOR,   // Lleva 1 tabulador: saldrá con la tecla Tab.
+    TX_TXT_LLEVA_N_TABULADORES,   // Lleva %u tabuladores: saldrán con la tecla Tab.
+    TX_TXT_CAMBIAR_TECLADO,   // El teclado se elige en Configuración → Teclado USB.
+    TX_CAR_ESPACIO_DURO,   // espacio que no se parte
+    TX_CAR_GUION_INVISIBLE,   // guion invisible
+    TX_CAR_ESPACIO_INVISIBLE,   // espacio invisible
+    TX_CAR_BOM,   // marca invisible de principio de archivo (BOM)
+    TX_CAR_INVISIBLE,   // un carácter invisible
+    TX_CAR_CONTROL,   // un carácter de control
+    TX_CAR_BYTE_MALO,   // un byte que no es UTF-8 válido
+    TX_CAR_EMOJI,   // un emoji o un símbolo
+    TX_CAR_SIN_LETRA,   // un carácter que la pantalla no puede enseñar
+    TX_CAR_SEMIRRAYA,   // semirraya (guion medio)
+    TX_CAR_RAYA,   // raya (guion largo)
+    TX_CAR_MENOS,   // signo menos
+    TX_CAR_COMILLA_SIMPLE_ABRE,   // comilla simple curva de apertura
+    TX_CAR_COMILLA_SIMPLE_CIERRA,   // comilla simple curva de cierre (apóstrofo curvo)
+    TX_CAR_COMILLA_DOBLE_ABRE,   // comillas dobles curvas de apertura
+    TX_CAR_COMILLA_DOBLE_CIERRA,   // comillas dobles curvas de cierre
+    TX_CAR_COMILLA_BAJA,   // comillas bajas
+    TX_CAR_COMILLA_LATINA_ABRE,   // comillas latinas de apertura
+    TX_CAR_COMILLA_LATINA_CIERRA,   // comillas latinas de cierre
+    TX_CAR_PUNTOS_SUSPENSIVOS,   // puntos suspensivos (un solo carácter)
+    TX_CAR_VINETA,   // viñeta (punto de lista)
+    TX_CAR_EURO,   // euro
+    TX_CAR_LIBRA,   // libra
+    TX_CAR_YEN,   // yen
+    TX_CAR_CENTAVO,   // centavo
+    TX_CAR_GRADOS,   // signo de grados
+    TX_CAR_ORDINAL_MASC,   // ordinal masculino
+    TX_CAR_ORDINAL_FEM,   // ordinal femenino
+    TX_CAR_CELSIUS,   // grados Celsius
+    TX_CAR_FAHRENHEIT,   // grados Fahrenheit
+    TX_CAR_COPYRIGHT,   // copyright
+    TX_CAR_REGISTRADA,   // marca registrada
+    TX_CAR_MARCA,   // marca comercial (TM)
+    TX_CAR_MAS_MENOS,   // más o menos
+    TX_CAR_POR,   // signo de multiplicar
+    TX_CAR_ENTRE,   // signo de dividir
+    TX_CAR_AL_CUADRADO,   // elevado a dos
+    TX_CAR_AL_CUBO,   // elevado a tres
+    TX_CAR_UN_MEDIO,   // un medio
+    TX_CAR_UN_CUARTO,   // un cuarto
+    TX_CAR_TRES_CUARTOS,   // tres cuartos
+    TX_CAR_MICRO,   // micro
+    TX_CAR_SECCION,   // signo de sección
+    TX_CAR_PARRAFO,   // signo de párrafo
+    TX_CAR_POR_MIL,   // por mil
+    TX_CAR_MENOR_IGUAL,   // menor o igual
+    TX_CAR_MAYOR_IGUAL,   // mayor o igual
+    TX_CAR_DISTINTO,   // distinto de
+    TX_CAR_APROX,   // aproximadamente igual
+    TX_CAR_INFINITO,   // infinito
+    TX_CAR_RAIZ,   // raíz cuadrada
+    TX_CAR_PI,   // letra griega pi
+    TX_CAR_FLECHA_IZQ,   // flecha a la izquierda
+    TX_CAR_FLECHA_DER,   // flecha a la derecha
+    TX_CAR_FLECHA_ARRIBA,   // flecha hacia arriba
+    TX_CAR_FLECHA_ABAJO,   // flecha hacia abajo
+    TX_CAR_VISTO,   // marca de visto
+    TX_CAR_ASPA,   // aspa
+    TX_CAR_ESTRELLA,   // estrella
+    TX_CAR_CORAZON,   // corazón
+    TX_TXT_AVISO_LARGO_MAL,   // el aviso largo no se recorre entero o los botones no quedan a la vista
+    TX_TXT_NOMBRE_CARACTER_MAL,   // el aviso no enseña bien U+%04X (el carácter con su código, o su nom...
+    TX_USB_EL_IDIOMA_CAMBIA_EL_TECLADO,   // cambiar el idioma cambia el teclado USB
+    TX_ESCRITO_EL_ARCHIVO_1_LINEA,   // Escrito el archivo (1 salto de línea). Guárdalo en el ordenador.
+    TX_TXT_SE_SALTO_1_CARACTER,   // Se saltó 1 carácter que no sale con este teclado.
+    TX_TXT_SE_SALTARON_N_CARACTERES,   // Se saltaron %u caracteres que no salen con este teclado.
+    TX_ESCRIBIR_CON_PARECIDOS,   // Escribir con parecidos
+    TX_TXT_PARECIDOS_ESE,   // «Escribir con parecidos» lo cambia por «%s».
+    TX_TXT_PARECIDOS_1_DE_N,   // «Escribir con parecidos» cambia 1 de ellos por uno parecido que sí ...
+    TX_TXT_PARECIDOS_N,   // «Escribir con parecidos» cambia %u de ellos por otros parecidos que...
+    TX_TXT_SE_CAMBIO_1_PARECIDO,   // Se cambió 1 carácter por uno parecido.
+    TX_TXT_SE_CAMBIARON_N_PARECIDOS,   // Se cambiaron %u caracteres por otros parecidos.
+    TX_TXT_ATRAS_O_RETROCESO_NO_SALE,   // el aviso no se cierra con «Atrás» o con la tecla de retroceso (foco...
+    TX_TXT_PARECIDOS_MAL,   // con parecidos escribió %u teclas (debían ser %u) o no dice cuántos ...
+    TX_AVISO_EDITOR_TXT_TARDARA,   // Pon el cursor en un editor de texto vacío (Bloc de notas, Mousepad)...
+    TX_ESCRIBIENDO_EL_ARCHIVO_PCT,   // Escribiendo el archivo: %u %% Quedan %s. Cualquier tecla lo para.
+    TX_ESCRITO_EL_ARCHIVO_N_LINEAS,   // Escrito el archivo (%u saltos de línea). Guárdalo en el ordenador.
+    TX_TIEMPO_UNOS_MIN,   // unos %u min
+    TX_TIEMPO_UNOS_S,   // unos %u s
+    TX_ESCRIBIR_POR_USB_ARCHIVO,   // {LV_SYMBOL_USB}  Escribir por USB
+    TX_ESCRIBIR_UN_TXT_INTRO_EN_CADA,   // Escribir un .txt: un Intro por línea, cuenta atrás de 5 s, por troz...
+    TX_TXT_NO_SALE_LA_CUENTA_ATRAS_5,   // no sale la cuenta atrás de 5 s encima de todo
+    TX_TXT_TECLAS_E_INTRO_MAL,   // escribió %u teclas (debían ser %u) y %u Intro de salto de línea, o ...
+    TX_TXT_LA_COPIA_SIGUE_EN_LA_PSRAM,   // al acabar, la copia del .txt sigue en la PSRAM
+    TX_TXT_UNA_TECLA_NO_LO_PARA,   // una tecla no para la escritura del .txt a medias
+    TX_TXT_BLOQUEAR_NO_LO_PARA,   // bloquear no para la escritura del .txt
+    TX_TXT_MAS_DE_5_MIN_NO_PREGUNTA,   // con más de 5 minutos no pregunta antes (o el foco no está en Cancelar)
+    TX_UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE,   // Un .txt subido por la web se escribe por USB desde el lector (tecla...
+    TX_TXTW_EL_BOTON_NO_ESTA,   // el lector no abre el archivo subido o no tiene el botón «Escribir p...
+    TX_TXTW_NO_LLEGA_IGUAL,   // el archivo no llega igual: %u bytes subidos y %u al abrirlo
+    TX_TXTW_ESPANOL_NO_SALE_TODO,   // con el teclado español no sale todo: %u caracteres que no salen, %u...
+    TX_TXTW_NO_EMPIEZA,   // con el teclado %s no empieza a escribir: %s
+    TX_TXTW_TECLAS_MAL,   // con el teclado %s: %u teclas y %u Intro, en vez de %u y %u
+    TX_TXTW_EN_INGLES_NO_AVISA,   // con el teclado inglés (EE. UU.): no avisa del carácter %s de la lín...
+    TX_TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO,   // no se pudo cambiar el teclado USB para la prueba o dejarlo como est...
+    TX_TXTW_TODO_BIEN,   // prueba_es.txt (%u bytes, %u saltos de línea) llega igual; con el te...
+    TX_TXT_EL_TAB_NO_AVISA_O_NO_SALE,   // un .txt con un Tab: no avisa antes o no lo escribe con la tecla Tab...
+    TX_TXT_EL_CARACTER_QUE_NO_SALE_MAL,   // un carácter que no sale: el aviso no dice cuál, dónde o en singular...
+    TX_TXT_TODO_BIEN_RESUMEN,   // 3 líneas y %u líneas (%u teclas, por trozos) con un Intro por línea...
+    TX_ENTRAR_APROBANDO_EN_EL_TDECK,   // Entrar aprobando en el T-Deck: número, caduca, un solo uso y bloqueo
+    TX_APR_NO_CREA_LA_PETICION,   // no crea la petición o el número no es el esperado (1120)
+    TX_APR_DOS_PETICIONES_A_LA_VEZ,   // acepta dos peticiones a la vez
+    TX_APR_OTRO_CODIGO_VE_LA_PETICION,   // con otro código se ve la petición
+    TX_APR_NO_ESPERA_LA_RESPUESTA,   // la petición no espera la respuesta del T-Deck
+    TX_APR_EL_SI_VALE_MAS_DE_UNA_VEZ,   // el «Sí» no llega o vale más de una vez
+    TX_APR_NO_CADUCA,   // la petición no caduca a tiempo
+    TX_APR_UN_SI_NO_PONE_A_CERO,   // un «Sí» no pone a cero los «No» seguidos
+    TX_APR_EL_NO_NO_LLEGA,   // el «No» no llega al navegador
+    TX_APR_NO_SE_BLOQUEA,   // tras %u «No» seguidos no se bloquea 5 min
+    TX_APR_EL_BLOQUEO_NO_SE_ACABA,   // el bloqueo no se acaba a los 5 min
+    TX_APR_OLVIDAR_DEJA_ALGO,   // al apagar Transferir queda algo de la petición
+    TX_APR_NO_LEE_EL_CODIGO,   // no lee el código de la petición
+    TX_APR_TODO_BIEN,   // número de 4 cifras; caduca a los %u s; el «Sí» vale una sola vez; %...
+    TX_BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR,   // Botones «Escribir por USB» de Transferir (ordenador de mentira)
+    TX_BOTON_USB_DE_TRANSFERIR_MAL,   // «%s»: le llegaron %u teclas (debían ser %u), o un Intro o un Tab
+    TX_BOTONES_USB_DE_TRANSFERIR_BIEN,   // clave del Wi-Fi, dirección y contraseña web: %u teclas, sin Intro n...
+    TX_ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD,   // Entrar aprobando en el T-Deck, con el navegador de prueba
+    TX_APR_MODO_MAL,   // la página no se entera de que se entra aprobando: %s
+    TX_APR_ENTRA_CON_LA_CONTRASENA,   // aprobando, entra con la contraseña web (o cuenta como fallo): %s
+    TX_APR_PEDIR_MAL,   // pedir permiso: %s
+    TX_APR_EL_PANEL_NO_ENSENA_EL_NUMERO,   // el T-Deck no enseña «¿Dejar entrar?» con el número %s (o el foco no...
+    TX_APR_NO_ESPERA,   // mientras el T-Deck no responde, no dice que espere: %s
+    TX_APR_EL_NO_NO_LLEGA_2,   // el «No» no llega al navegador (o el panel sigue a la vista): %s
+    TX_APR_EL_SI_NO_ABRE_LA_SESION,   // el «Sí» no abre la sesión: %s
+    TX_APR_TDECK_TODO_BIEN,   // el número (%s) sale en el T-Deck; «No» no deja entrar; «Sí» abre la...
     TX_NO_SE_PUEDE_ESCRIBIR_LLEVA,   // No se puede escribir: lleva letras que no están en el teclado inglé...
     TX_NO_SE_PUEDE_ESCRIBIR_LLEVA_ALGUN,   // No se puede escribir: lleva algún carácter que no está en el teclad...
     TX_ESCRIBIR,   // Escribir

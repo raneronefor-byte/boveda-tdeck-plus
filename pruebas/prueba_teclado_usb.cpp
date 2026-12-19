@@ -19,9 +19,11 @@
 #include <string>
 #include <sys/random.h>
 #include <vector>
+#include "../src/archivo_prueba.h"
 #include "../src/crypto.h"
 #include "../src/idioma.h"
 #include "../src/teclado_usb.h"
+#include "../src/memoria.h"
 #include "../src/utf8.h"
 #include "../src/utilidades.h"
 
@@ -915,6 +917,286 @@ int informes(const char *ruta)
 }
 }   // namespace
 
+
+// --- Escribir un .txt: Intro solo en los saltos de línea, y el plan por trozos --------------------
+static std::string leer_archivo(const char *ruta)
+{
+    FILE *f = fopen(ruta, "rb");
+    std::string t;
+    if (!f) return t;
+    char b[4096];
+    size_t k;
+    while ((k = fread(b, 1, sizeof(b), f)) > 0) t.append(b, k);
+    fclose(f);
+    return t;
+}
+
+// Las teclas que se pulsaron (informes con tecla), en orden.
+static std::vector<TeclaUsb> pulsadas(const Ordenador &o)
+{
+    std::vector<TeclaUsb> v;
+    for (const TeclaUsb &r : o.inf)
+        if (r.tecla) v.push_back(r);
+    return v;
+}
+
+// Lo que debería pulsar: cada línea, como una contraseña (tu_planear, ya comprobado con el oráculo), y entre
+// ellas el Intro marcado. 'ok' = false si alguna línea no se puede planear.
+static std::vector<TeclaUsb> esperadas_txt(const std::string &t, DistUsb d, bool *ok)
+{
+    std::vector<TeclaUsb> v;
+    *ok = true;
+    std::string linea;
+    auto volcar = [&](bool intro) {
+        if (!linea.empty()) {
+            PlanUsb p;
+            if (!tu_planear(p, linea.c_str(), nullptr, false, d) || p.imposibles) *ok = false;
+            for (uint16_t i = 0; i < p.n; i++) v.push_back(p.teclas[i]);
+            tu_soltar_plan(p);
+        }
+        if (intro) v.push_back({TU_INTRO_TXT, HIDT_INTRO});
+        linea.clear();
+    };
+    for (char c : t) {
+        if (c == '\r') continue;
+        if (c == '\n') volcar(true);
+        else linea += c;
+    }
+    volcar(false);
+    return v;
+}
+
+static EstadoEsc escribir_txt(Ordenador &o, EscritorUsb &e, const std::string &t, DistUsb d, uint32_t *rellenos,
+                              int cancelar_tras = -1, bool parecidos = false)
+{
+    size_t pos = 0;
+    PlanUsb p;
+    *rellenos = 0;
+    if (!tu_planear_txt(p, t.c_str(), t.size(), &pos, d, parecidos)) return ESC_PARADO;
+    if (!tu_empezar(e, p, VEL_NORMAL, false, o.t)) return ESC_PARADO;
+    SalidaUsb s = salida(o);
+    for (long vueltas = 0; tu_activo(e) && vueltas < 20000000; vueltas++) {
+        if (cancelar_tras >= 0 && (int)o.inf.size() >= cancelar_tras) {
+            tu_cancelar(e, s);
+            break;
+        }
+        if (tu_rellenar_txt(e, t.c_str(), t.size(), &pos, d, parecidos)) (*rellenos)++;
+        tu_paso(e, s, o.t);
+        o.t += 1;
+    }
+    return e.estado;
+}
+
+static bool mismas(const std::vector<TeclaUsb> &a, const std::vector<TeclaUsb> &b)
+{
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i].mod != b[i].mod || a[i].tecla != b[i].tecla) return false;
+    return true;
+}
+
+void txt()
+{
+    printf("Escribir un .txt (V5): Intro solo en los saltos de línea\n");
+    struct {
+        const char *ruta;
+        DistUsb d;
+    } casos[] = {{"pruebas/escribir_txt/prueba_es.txt", DIST_ES}, {"pruebas/escribir_txt/prueba_us.txt", DIST_US}};
+    for (auto &c : casos) {
+        std::string t = leer_archivo(c.ruta);
+        bool ok = false;
+        std::vector<TeclaUsb> esp = esperadas_txt(t, c.d, &ok);
+        InfoTxt inf;
+        tu_txt_medir(t.c_str(), t.size(), c.d, inf);
+        Ordenador o;
+        EscritorUsb e;
+        uint32_t rell = 0;
+        EstadoEsc st = escribir_txt(o, e, t, c.d, &rell);
+        std::vector<TeclaUsb> v = pulsadas(o);
+        int intros = 0, malos = 0;
+        for (const TeclaUsb &k : v) {
+            if (k.tecla == HIDT_INTRO && k.mod == TU_INTRO_TXT) intros++;
+            else if (k.tecla == HIDT_INTRO || k.tecla == HIDT_INTRO_N || k.mod == TU_INTRO_TXT) malos++;
+        }
+        comprobar(!t.empty() && ok && inf.imposibles == 0 && inf.dudosos == 0,
+                  std::string("Archivo de prueba ") + c.ruta + ": todo se puede escribir, sin signos dudosos");
+        comprobar(st == ESC_HECHO && mismas(v, esp) && inf.teclas == v.size(),
+                  std::string("  escrito entero, tecla a tecla como las líneas (") + std::to_string(v.size()) +
+                      " teclas)");
+        comprobar(intros == (int)inf.lineas && intros == 12 && malos == 0,
+                  "  un Intro (marcado) por cada salto de línea y ningún otro",
+                  std::to_string(intros) + " de " + std::to_string(inf.lineas));
+        comprobar(o.inf.empty() || (o.inf.back().mod == 0 && o.inf.back().tecla == 0), "  nada pulsado al final");
+        if (c.d == DIST_ES) {   // con CRLF (Windows) sale lo mismo
+            std::string crlf;
+            for (char ch : t) {
+                if (ch == '\n') crlf += '\r';
+                crlf += ch;
+            }
+            Ordenador o2;
+            EscritorUsb e2;
+            EstadoEsc st2 = escribir_txt(o2, e2, crlf, c.d, &rell);
+            comprobar(st2 == ESC_HECHO && mismas(pulsadas(o2), esp), "  guardado con CRLF (Windows): lo mismo");
+        }
+    }
+    {   // Largo: muchos trozos, sin saltarse ni repetir nada.
+        std::string t;
+        for (int i = 1; i <= 400; i++) {
+            char b[96];
+            snprintf(b, sizeof(b), "Línea %03d: ñandú, cigüeña y ¿qué? ¡vale! 0123456789 %s\n", i,
+                     i % 7 ? "abcdefghijklmnopqrstuvwxyz" : "");
+            t += b;
+        }
+        bool ok = false;
+        std::vector<TeclaUsb> esp = esperadas_txt(t, DIST_ES, &ok);
+        Ordenador o;
+        EscritorUsb e;
+        uint32_t rell = 0;
+        EstadoEsc st = escribir_txt(o, e, t, DIST_ES, &rell);
+        comprobar(ok && st == ESC_HECHO && mismas(pulsadas(o), esp) && rell > 10,
+                  "Texto largo (400 líneas): por trozos, sin saltarse ni repetir ninguna tecla",
+                  std::to_string(esp.size()) + " teclas, " + std::to_string(rell) + " rellenos");
+        Ordenador o3;
+        EscritorUsb e3;
+        EstadoEsc st3 = escribir_txt(o3, e3, t, DIST_ES, &rell, 3000);
+        comprobar(st3 == ESC_CANCELADO && !e3.plan.teclas && o3.inf.back().tecla == 0,
+                  "  cancelar a mitad: para, suelta las teclas y borra el plan");
+    }
+    {   // Tabuladores: la tecla Tab (6.5). Lo que no sale con la distribución: se dice cuál y dónde, y se salta.
+        InfoTxt a, b, c;
+        tu_txt_medir("uno\ndos\tx\n", 10, DIST_ES, a);
+        tu_txt_medir("x\nmaña", 7, DIST_US, b);
+        tu_txt_medir("a\r\nb\r\n", 6, DIST_ES, c);
+        comprobar(a.imposibles == 0 && a.tabs == 1 && a.teclas == 10,
+                  "Un Tab en un .txt: se escribe con la tecla Tab (y se cuenta para avisar)");
+        comprobar(b.imposibles == 1 && b.linea_imposible == 2 && b.primer_imposible == 0xF1,
+                  "Una ñ con inglés EE. UU.: dice cuál (U+00F1) y en qué línea");
+        comprobar(c.lineas == 2 && c.caracteres == 4 && c.teclas == 4, "CRLF cuenta como un salto de línea");
+        Ordenador o;
+        EscritorUsb e;
+        uint32_t rell = 0;
+        std::string t = "dos\tx";
+        EstadoEsc st = escribir_txt(o, e, t, DIST_ES, &rell);
+        std::vector<TeclaUsb> v = pulsadas(o);
+        bool tab = v.size() == 5 && v[3].tecla == HIDT_TAB && v[3].mod == 0;
+        comprobar(st == ESC_HECHO && tab, "  y el Tab sale entre «dos» y «x»", teclas_txt(v));
+        Ordenador o2;
+        EscritorUsb e2;
+        st = escribir_txt(o2, e2, "maña", DIST_US, &rell);
+        std::vector<TeclaUsb> v2 = pulsadas(o2), esp;
+        bool ok = false;
+        esp = esperadas_txt("maa", DIST_US, &ok);
+        comprobar(st == ESC_HECHO && ok && mismas(v2, esp), "Escribir el resto saltando la ñ (inglés EE. UU.): «maa»",
+                  teclas_txt(v2));
+        // «Escribir con parecidos»: lo que no sale, cambiado por un parecido que sí sale (nunca uno dudoso).
+        {
+            struct {
+                uint32_t cp;
+                DistUsb d;
+                const char *debe;   // nullptr = sin parecido
+            } const P[] = {
+                {0x00B0, DIST_ES, "\xC2\xBA"}, {0x00B0, DIST_US, "o"},  {0x2103, DIST_ES, "\xC2\xBA" "C"},
+                {0x2103, DIST_US, "C"},          {0x201C, DIST_US, "\""}, {0x2019, DIST_ES, "'"},
+                {0x2014, DIST_ES, "-"},          {0x2026, DIST_US, "..."}, {0x00F1, DIST_US, "n"},
+                {0x00C1, DIST_US, "A"},          {0x20AC, DIST_US, "EUR"}, {0x00A0, DIST_ES, " "},
+                {0x4E2D, DIST_ES, nullptr},      {0x00BF, DIST_US, nullptr}, {0x1F600, DIST_US, nullptr},
+            };
+            bool bien = true;
+            std::string mal;
+            for (const auto &c : P) {
+                const char *r = tu_parecido(c.cp, c.d);
+                if (c.debe ? (!r || strcmp(r, c.debe)) : r != nullptr) {
+                    bien = false;
+                    char h[48];
+                    snprintf(h, sizeof(h), "U+%04X (%s): %s; ", (unsigned)c.cp, c.d == DIST_US ? "en" : "es", r ? r : "-");
+                    mal += h;
+                }
+            }
+            comprobar(bien, "Parecidos: «°» → «º» (o «o»), «℃» → «ºC» (o «C»), comillas curvas → rectas, raya → guion, "
+                            "«ñ» → «n» en inglés…; sin parecido, nada",
+                      mal);
+            // Ningún parecido de la tabla sale dudoso ni es imposible con la distribución para la que se da.
+            bool limpios = true;
+            for (uint32_t cp = 0x80; cp < 0x2200; cp++)
+                for (int dd = 0; dd < 2; dd++) {
+                    const char *r = tu_parecido(cp, (DistUsb)dd);
+                    if (!r) continue;
+                    PlanUsb q;
+                    if (!tu_planear(q, r, nullptr, false, (DistUsb)dd) || q.imposibles || q.dudosos) limpios = false;
+                    tu_soltar_plan(q);
+                }
+            comprobar(limpios, "Cada parecido sale entero y sin avisar con su distribución");
+            const std::string raro = "N\xC2\xB0" "2 \xE2\x80\x9Chola\xE2\x80\x9D 20\xE2\x84\x83 \xE4\xB8\xAD\n";
+            InfoTxt sin, con;
+            tu_txt_medir(raro.c_str(), raro.size(), DIST_US, sin);
+            tu_txt_medir(raro.c_str(), raro.size(), DIST_US, con, true);
+            comprobar(sin.imposibles == 5 && sin.con_parecido == 4 && sin.primer_parecido == 0xB0 && !sin.cambiados &&
+                          con.imposibles == 1 && con.cambiados == 4 && con.primer_imposible == 0x4E2D,
+                      "Medir con parecidos: 4 de 5 tienen parecido; con ellos, solo queda el que no tiene",
+                      std::to_string(sin.imposibles) + " " + std::to_string(sin.con_parecido) + " " +
+                          std::to_string(con.imposibles) + " " + std::to_string(con.cambiados));
+            Ordenador o4;
+            EscritorUsb e4;
+            st = escribir_txt(o4, e4, raro, DIST_US, &rell, -1, true);
+            std::vector<TeclaUsb> v4 = pulsadas(o4);
+            bool ok4 = false;
+            std::vector<TeclaUsb> esp4 = esperadas_txt("No2 \"hola\" 20C \n", DIST_US, &ok4);
+            comprobar(st == ESC_HECHO && ok4 && mismas(v4, esp4) && con.teclas == esp4.size(),
+                      "Escribir con parecidos (inglés EE. UU.): «N°2 “hola” 20℃ 中» sale «No2 \"hola\" 20C »",
+                      teclas_txt(v4));
+            // Muchos parecidos seguidos (de varias teclas cada uno) pasan de un trozo al siguiente sin perder ninguno.
+            std::string largo;
+            for (int i = 0; i < 300; i++) largo += "\xE2\x84\xA2";   // ™ → (TM)
+            Ordenador o5;
+            EscritorUsb e5;
+            st = escribir_txt(o5, e5, largo, DIST_ES, &rell, -1, true);
+            bool ok5 = false;
+            std::vector<TeclaUsb> uno = esperadas_txt("(TM)", DIST_ES, &ok5), esp5;
+            for (int i = 0; i < 300; i++) esp5.insert(esp5.end(), uno.begin(), uno.end());
+            comprobar(st == ESC_HECHO && ok5 && rell > 0 && mismas(pulsadas(o5), esp5),
+                      "300 «™» con parecidos: «(TM)» entero en cada uno, también entre un trozo y el siguiente");
+        }
+        // El archivo de prueba español con inglés EE. UU.: cuántos no salen (las letras con tilde, la ñ, ¿¡€…).
+        std::string es = leer_archivo("pruebas/escribir_txt/prueba_es.txt");
+        comprobar(es == ARCHIVO_PRUEBA_ES, "El archivo de prueba de Diagnóstico (src/archivo_prueba.h) es prueba_es.txt");
+        InfoTxt u;
+        tu_txt_medir(es.c_str(), es.size(), DIST_US, u);
+        comprobar(u.imposibles > 20 && u.primer_imposible >= 0x80,
+                  "prueba_es.txt con inglés EE. UU.: no salen sus letras con tilde (" + std::to_string(u.imposibles) +
+                      ", la primera U+" + [&] { char h[8]; snprintf(h, sizeof(h), "%04X", (unsigned)u.primer_imposible); return std::string(h); }() +
+                      " en la línea " + std::to_string(u.linea_imposible) + ")");
+    }
+    {   // Las contraseñas siguen sin Intro: un salto de línea en una contraseña no se puede escribir.
+        PlanUsb p;
+        bool hay_intro = false;
+        if (tu_planear(p, "a\nb", nullptr, false, DIST_ES))
+            for (uint16_t i = 0; i < p.n; i++) hay_intro = hay_intro || p.teclas[i].tecla == HIDT_INTRO;
+        comprobar(p.imposibles == 1 && !hay_intro, "Contraseñas: un salto de línea no se escribe (nunca Intro)");
+        tu_soltar_plan(p);
+    }
+    {   // Un Intro sin la marca del .txt no sale nunca: el escritor para con un fallo.
+        PlanUsb p;
+        p.teclas = (TeclaUsb *)mem_reservar(2 * sizeof(TeclaUsb));
+        p.teclas[0] = {0, 0x04};
+        p.teclas[1] = {0, HIDT_INTRO};
+        p.n = 2;
+        p.caracteres = 2;
+        Ordenador o;
+        EscritorUsb e;
+        tu_empezar(e, p, VEL_NORMAL, false, o.t);
+        SalidaUsb s = salida(o);
+        for (int k = 0; k < 100000 && tu_activo(e); k++) {
+            tu_paso(e, s, o.t);
+            o.t++;
+        }
+        bool intro = false;
+        for (const TeclaUsb &r : o.inf) intro = intro || r.tecla == HIDT_INTRO;
+        comprobar(e.estado == ESC_FALLO_ENVIO && !intro, "Un Intro sin la marca del .txt: no se envía y para");
+    }
+    comprobar(tu_txt_ms(1000, VEL_NORMAL, false) == 35000 && tu_txt_ms(1000, VEL_LENTA, true) == 135000,
+              "Tiempo estimado: 1000 teclas = 35 s (normal) y 2 min 15 s (lenta, con ritmo natural)");
+}
+
 int main(int argc, char **argv)
 {
     printf("Teclado USB (V3): el T-Deck escribe como un teclado\n");
@@ -924,6 +1206,7 @@ int main(int argc, char **argv)
     escritor();
     ritmo();
     facil();
+    txt();
     if (argc > 1) {
         int n = informes(argv[1]);
         comprobar(n > 0, "Informes USB para el oráculo (Linux de verdad, Windows y Android)",

@@ -88,3 +88,6 @@ button.fila {
   border: 2px solid #FFB300; }
 [hidden] { display: none !important; }
 #reproductor { width: 100%; margin: 8px 0; }
+
+/* Entrar aprobando: el número que hay que ver también en el T-Deck */
+.numero { font-size: 2.6em; font-weight: bold; letter-spacing: .15em; text-align: center; margin: .3em 0; }

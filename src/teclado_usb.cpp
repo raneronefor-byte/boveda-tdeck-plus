@@ -292,8 +292,15 @@ static uint32_t pausa_entre(EscritorUsb &e)
 // repetiría). Nunca Intro.
 static bool pulsar(const SalidaUsb &s, TeclaUsb t, VelUsb v)
 {
-    if (t.tecla == 0 || t.tecla == HIDT_INTRO || t.tecla == HIDT_INTRO_N) return false;
     uint32_t d = tu_pausa_tecla(v);
+    if (t.mod == TU_INTRO_TXT && t.tecla == HIDT_INTRO) {   // el salto de línea de un .txt (6.5): solo este Intro
+        bool ok = s.enviar(s.ctx, TU_INTRO_TXT, HIDT_INTRO);
+        if (ok) s.esperar(s.ctx, d);
+        bool suelta = false;
+        for (int i = 0; i < 3 && !suelta; i++) suelta = s.enviar(s.ctx, 0, 0);
+        return ok && suelta;
+    }
+    if (t.tecla == 0 || t.tecla == HIDT_INTRO || t.tecla == HIDT_INTRO_N || t.mod == TU_INTRO_TXT) return false;
     bool ok = true;
     if (t.mod) {
         ok = s.enviar(s.ctx, t.mod, 0);
@@ -391,7 +398,7 @@ EstadoEsc tu_paso(EscritorUsb &e, const SalidaUsb &s, uint32_t ahora)
             }
             e.plan.teclas[e.i] = {0, 0};   // ya escrita: fuera de la RAM
             e.i++;
-            e.escritas++;
+            if (e.escritas < 0xFFFF) e.escritas++;   // (solo dice si se escribió algo: con un .txt no se desborda)
             e.t_sig = s.ms(s.ctx) + pausa_entre(e);
             if (e.i < e.plan.n) break;
         }
@@ -435,4 +442,252 @@ uint8_t tu_segundos(const EscritorUsb &e, uint32_t ahora)
     if (pasado < 0) pasado = 0;
     if (pasado >= (int32_t)TU_CUENTA_MS) return 0;
     return (uint8_t)((TU_CUENTA_MS - pasado + 999) / 1000);
+}
+
+// --- Escribir un .txt (6.5) -----------------------------------------------------------------------------------
+// El siguiente carácter desde 'i' (bytes): su código y cuántos bytes ocupa (0 = byte inválido; cuenta como uno).
+static uint32_t car_en(const char *t, size_t n, size_t i, uint8_t *k)
+{
+    if (i >= n) {
+        *k = 0;
+        return 0;
+    }
+    // (descodificar() lee hasta el 0 final: el texto lo lleva siempre detrás de sus 'n' bytes)
+    return descodificar(t + i, k);
+}
+
+// El que va detrás de 'i' para decidir la «~» (los '\r' se saltan; un salto de línea o el final = 0).
+static uint32_t sig_en(const char *t, size_t n, size_t i)
+{
+    while (i < n && t[i] == '\r') i++;
+    if (i >= n || t[i] == '\n') return 0;
+    uint8_t k;
+    uint32_t c = car_en(t, n, i, &k);
+    return k ? c : 0;
+}
+
+// --- «Escribir con parecidos» (un .txt) -----------------------------------------------------------------------
+// Para cada carácter, hasta dos parecidos, por orden: se usa el primero que sale entero con la distribución sin
+// avisar (nunca uno dudoso: ~ ^ ` ´ ¨). En la flash.
+struct ParecidoCar {
+    uint16_t cp;
+    const char *a, *b;
+};
+static const ParecidoCar PARECIDOS[] = {
+    {0x00B0, "\xC2\xBA", "o"},       // grados → ordinal masculino (como escribe mucha gente), o una «o»
+    {0x2103, NO_T("\xC2\xBA" "C"), "C"},   // grados Celsius
+    {0x2109, NO_T("\xC2\xBA" "F"), "F"},   // grados Fahrenheit
+    {0x00BA, "o", nullptr},          {0x00AA, "a", nullptr},
+    {0x2018, "'", nullptr},          {0x2019, "'", nullptr},  {0x201A, "'", nullptr},  {0x201B, "'", nullptr},
+    {0x2032, "'", nullptr},          {0x00B4, "'", nullptr},
+    {0x201C, "\"", nullptr},         {0x201D, "\"", nullptr}, {0x201E, "\"", nullptr}, {0x201F, "\"", nullptr},
+    {0x2033, "\"", nullptr},         {0x00AB, "\"", nullptr}, {0x00BB, "\"", nullptr},
+    {0x2010, "-", nullptr},          {0x2011, "-", nullptr},  {0x2012, "-", nullptr},  {0x2013, "-", nullptr},
+    {0x2014, "-", nullptr},          {0x2015, "-", nullptr},  {0x2212, "-", nullptr},
+    {0x2026, "...", nullptr},        {0x2022, "*", nullptr},  {0x00B7, "*", nullptr},
+    {0x00A0, " ", nullptr},          {0x2007, " ", nullptr},  {0x2009, " ", nullptr},  {0x202F, " ", nullptr},
+    {0x00D7, "x", nullptr},          {0x00F7, "/", nullptr},  {0x00B1, "+-", nullptr},
+    {0x2264, "<=", nullptr},         {0x2265, ">=", nullptr}, {0x2260, "!=", nullptr},
+    {0x2192, "->", nullptr},         {0x2190, "<-", nullptr}, {0x2194, "<->", nullptr}, {0x21D2, "=>", nullptr},
+    {0x00BD, "1/2", nullptr},        {0x00BC, "1/4", nullptr}, {0x00BE, "3/4", nullptr},
+    {0x00B9, "1", nullptr},          {0x00B2, "2", nullptr},  {0x00B3, "3", nullptr},
+    {0x20AC, NO_T("EUR"), nullptr},        {0x00A3, NO_T("GBP"), nullptr}, {0x00A2, "c", nullptr},  {0x00B5, "u", nullptr},
+    {0x2122, NO_T("(TM)"), nullptr},       {0x00A9, NO_T("(C)"), nullptr}, {0x00AE, NO_T("(R)"), nullptr},
+};
+// Letras latinas con tilde, diéresis… (U+00C0 a U+00FF) → sin ella (para el inglés EE. UU.). nullptr = sin parecido.
+static const char *const LATIN1[64] = {
+    "A", "A", "A", "A", "A", "A", NO_T("AE"), "C", "E", "E", "E", "E", "I", "I", "I", "I",          // C0-CF
+    "D", "N", "O", "O", "O", "O", "O", nullptr, "O", "U", "U", "U", "U", "Y", NO_T("TH"), "ss",     // D0-DF
+    "a", "a", "a", "a", "a", "a", NO_T("ae"), "c", "e", "e", "e", "e", "i", "i", "i", "i",          // E0-EF
+    "d", "n", "o", "o", "o", "o", "o", nullptr, "o", "u", "u", "u", "u", "y", NO_T("th"), "y",      // F0-FF
+};
+
+// Las teclas de 's' (entero) con 'd', en 'out' (hasta 'max'); 0 si algo no sale, sale dudoso o no cabe.
+static uint8_t teclas_parecido(const char *s, DistUsb d, TeclaUsb *out, uint8_t max)
+{
+    uint8_t m = 0;
+    while (*s) {
+        uint8_t k;
+        uint32_t cp = descodificar(s, &k);
+        TeclaUsb t[2];
+        uint8_t j = 0;
+        if (!k || tu_teclas(cp, 0, d, t, &j) != CAR_OK || m + j > max) {
+            cripto_borrar(t, sizeof(t));
+            return 0;
+        }
+        for (uint8_t x = 0; x < j; x++) out[m++] = t[x];
+        cripto_borrar(t, sizeof(t));
+        s += k;
+    }
+    return m;
+}
+
+#define TU_MAX_PARECIDO 12   // teclas de un parecido, como mucho («(TM)» con Mayús: 4…)
+
+const char *tu_parecido(uint32_t cp, DistUsb d)
+{
+    TeclaUsb t[TU_MAX_PARECIDO];
+    const char *r = nullptr;
+    for (const ParecidoCar &p : PARECIDOS) {
+        if (p.cp != cp) continue;
+        if (teclas_parecido(p.a, d, t, TU_MAX_PARECIDO)) r = p.a;
+        else if (p.b && teclas_parecido(p.b, d, t, TU_MAX_PARECIDO)) r = p.b;
+        cripto_borrar(t, sizeof(t));
+        return r;
+    }
+    if (cp >= 0xC0 && cp <= 0xFF && LATIN1[cp - 0xC0] && teclas_parecido(LATIN1[cp - 0xC0], d, t, TU_MAX_PARECIDO))
+        r = LATIN1[cp - 0xC0];
+    cripto_borrar(t, sizeof(t));
+    return r;
+}
+
+void tu_txt_medir(const char *txt, size_t n, DistUsb d, InfoTxt &o, bool parecidos)
+{
+    o = InfoTxt();
+    uint32_t linea = 1;
+    for (size_t i = 0; txt && i < n;) {
+        char c = txt[i];
+        if (c == '\r') {
+            i++;
+            continue;
+        }
+        o.caracteres++;
+        if (c == '\n') {
+            o.lineas++;
+            o.teclas++;
+            linea++;
+            i++;
+            continue;
+        }
+        if (c == '\t') {   // la tecla Tab (6.5: el aviso ya pide un editor de texto)
+            o.tabs++;
+            o.teclas++;
+            i++;
+            continue;
+        }
+        uint8_t k;
+        uint32_t cp = car_en(txt, n, i, &k);
+        if (!k) {
+            if (!o.imposibles++) {
+                o.linea_imposible = linea;
+                o.primer_imposible = 0xFFFD;
+            }
+            i++;
+            continue;
+        }
+        TeclaUsb t[2];
+        uint8_t m = 0;
+        ResCar r = tu_teclas(cp, sig_en(txt, n, i + k), d, t, &m);
+        cripto_borrar(t, sizeof(t));
+        if (r == CAR_NO) {
+            const char *alt = tu_parecido(cp, d);
+            if (alt && !o.con_parecido++) o.primer_parecido = cp;
+            if (alt && parecidos) {
+                TeclaUsb tp[TU_MAX_PARECIDO];
+                o.cambiados++;
+                o.teclas += teclas_parecido(alt, d, tp, TU_MAX_PARECIDO);
+                cripto_borrar(tp, sizeof(tp));
+            } else if (!o.imposibles++) {
+                o.linea_imposible = linea;
+                o.primer_imposible = cp;
+            }
+        }
+        if (r == CAR_DUDOSO) o.dudosos++;
+        o.teclas += m;
+        i += k;
+    }
+}
+
+uint32_t tu_txt_ms(uint32_t teclas, VelUsb v, bool natural)
+{
+    // Cada tecla: pulsarla (una pausa corta, dos si lleva Mayús o AltGr: se cuenta 1,5) y la pausa hasta la
+    // siguiente (con el ritmo natural, de media la mitad más).
+    uint64_t t = (uint64_t)tu_pausa_tecla(v) * 3 / 2 + (natural ? tu_pausa_entre(v) * 3 / 2 : tu_pausa_entre(v));
+    uint64_t ms = (uint64_t)teclas * t;
+    return ms > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)ms;
+}
+
+// Añade a 'p' (con sitio para TU_TXT_TROZO teclas) caracteres desde '*pos' mientras quepan.
+static uint32_t txt_anadir(PlanUsb &p, const char *txt, size_t n, size_t *pos, DistUsb d, bool parecidos)
+{
+    uint32_t antes = p.n;
+    size_t i = *pos;
+    while (i < n && p.n + 2 <= TU_TXT_TROZO) {
+        char c = txt[i];
+        if (c == '\r') {
+            i++;
+            continue;
+        }
+        if (c == '\n') {
+            p.teclas[p.n++] = {TU_INTRO_TXT, HIDT_INTRO};
+            p.caracteres++;
+            i++;
+            continue;
+        }
+        if (c == '\t') {
+            p.teclas[p.n++] = {0, HIDT_TAB};
+            p.caracteres++;
+            i++;
+            continue;
+        }
+        uint8_t k;
+        uint32_t cp = car_en(txt, n, i, &k);
+        // Lo que no sale (o un byte que no es UTF-8, que no debería llegar: el texto se sanea al cargarlo) se salta
+        // sin pulsar nada: tu_txt_medir ya lo contó y se avisó antes («Escribir el resto»). No va a p.imposibles:
+        // tu_empezar no empezaría (eso es para las contraseñas, que nunca se escriben a medias).
+        if (!k) {
+            i++;
+            continue;
+        }
+        TeclaUsb t[2];
+        uint8_t m = 0;
+        ResCar r = tu_teclas(cp, sig_en(txt, n, i + k), d, t, &m);
+        if (r == CAR_NO && parecidos) {   // «Escribir con parecidos»: el parecido, si tiene (si no, se salta)
+            const char *alt = tu_parecido(cp, d);
+            TeclaUsb tp[TU_MAX_PARECIDO];
+            uint8_t mp = alt ? teclas_parecido(alt, d, tp, TU_MAX_PARECIDO) : 0;
+            if (p.n + mp > TU_TXT_TROZO) {   // no cabe en este trozo: va en el siguiente
+                cripto_borrar(tp, sizeof(tp));
+                break;
+            }
+            for (uint8_t j = 0; j < mp; j++) p.teclas[p.n++] = tp[j];
+            cripto_borrar(tp, sizeof(tp));
+        }
+        if (r == CAR_DUDOSO) p.dudosos++;
+        for (uint8_t j = 0; j < m; j++) p.teclas[p.n++] = t[j];
+        cripto_borrar(t, sizeof(t));
+        p.caracteres++;
+        i += k;
+    }
+    *pos = i;
+    return p.n - antes;
+}
+
+bool tu_planear_txt(PlanUsb &p, const char *txt, size_t n, size_t *pos, DistUsb d, bool parecidos)
+{
+    tu_soltar_plan(p);
+    if (!txt || !pos || *pos >= n) return false;
+    p.teclas = (TeclaUsb *)mem_reservar(TU_TXT_TROZO * sizeof(TeclaUsb));
+    if (!p.teclas) return false;
+    memset(p.teclas, 0, TU_TXT_TROZO * sizeof(TeclaUsb));
+    while (*pos < n && p.n == 0) txt_anadir(p, txt, n, pos, d, parecidos);   // (un trozo solo de '\r' no tiene teclas)
+    if (p.n == 0) {
+        tu_soltar_plan(p);
+        return false;
+    }
+    return true;
+}
+
+uint32_t tu_rellenar_txt(EscritorUsb &e, const char *txt, size_t n, size_t *pos, DistUsb d, bool parecidos)
+{
+    if (!tu_activo(e) || !e.plan.teclas || !txt || !pos || *pos >= n) return 0;
+    uint32_t quedan = e.plan.n > e.i ? e.plan.n - e.i : 0;
+    if (quedan >= TU_TXT_TROZO / 4) return 0;
+    // Las que faltan, al principio; el resto del búfer, a cero (las ya escritas ya lo estaban).
+    memmove(e.plan.teclas, e.plan.teclas + e.i, quedan * sizeof(TeclaUsb));
+    memset(e.plan.teclas + quedan, 0, (TU_TXT_TROZO - quedan) * sizeof(TeclaUsb));
+    e.plan.n = (uint16_t)quedan;
+    e.plan.caracteres = 0;
+    e.i = 0;
+    return txt_anadir(e.plan, txt, n, pos, d, parecidos);
 }

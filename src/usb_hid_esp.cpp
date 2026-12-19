@@ -69,7 +69,10 @@ static bool sal_conectado(void *) { return usb_hid_conectado(); }
 
 static bool sal_enviar(void *, uint8_t mod, uint8_t tecla)
 {
-    if (tecla == HIDT_INTRO || tecla == HIDT_INTRO_N) return false;   // nunca Intro
+    // Nunca Intro. Única excepción: el salto de línea de un .txt, que el plan marca con el
+    // modificador TU_INTRO_TXT (no existe en ningún teclado; solo lo pone tu_planear_txt) y se envía sin él.
+    if (tecla == HIDT_INTRO && mod == TU_INTRO_TXT) mod = 0;
+    else if (tecla == HIDT_INTRO || tecla == HIDT_INTRO_N || mod == TU_INTRO_TXT) return false;
     if (!usb_hid_conectado()) return false;
     hid_keyboard_report_t r;
     memset(&r, 0, sizeof(r));

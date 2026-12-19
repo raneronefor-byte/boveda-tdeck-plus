@@ -222,6 +222,10 @@ struct BaseDatos {
     Texto web_clave, web_cert;
     // Transferir (7.6): 0 = http (por defecto), 1 = https.
     uint8_t web_https = 0;
+    // Cómo se entra en la web de Transferir: 0 = con contraseña (y QR), 1 = aprobando en el T-Deck.
+    // Va en "aj" como "wa" (opcional: sin él, con contraseña). No sube la versión: un firmware anterior lo ignora y,
+    // si guarda, solo vuelve a «con contraseña».
+    uint8_t web_aprobar = 0;
     uint8_t wifi_preguntar = 0;         // 1 = preguntar antes de conectarse (si no, se conecta solo)
     uint32_t tiempo_lugar = 0;          // 0 = la posición del GPS; si no, el id de un lugar guardado
     // Opciones del generador (Utilidades, «Sugerir» y la web): se guardan con

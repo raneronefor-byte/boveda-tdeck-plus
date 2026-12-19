@@ -71,14 +71,6 @@ void web_ssid(const uint8_t azar[WEB_SSID_AZAR], char out[WEB_SSID_TXT])
     out[13] = 0;
 }
 
-void web_clave_wpa(const uint8_t azar[WEB_WPA_AZAR], char out[WEB_WPA_TXT])
-{
-    char l[20];
-    b32(azar, WEB_WPA_AZAR, 20, l, false);
-    agrupar(l, 20, 5, out);
-    cripto_borrar(l, sizeof(l));
-}
-
 void web_clave_web(const uint8_t azar[WEB_CLAVE_AZAR], char out[WEB_CLAVE_TXT])
 {
     char l[16];
@@ -1080,4 +1072,108 @@ bool web_espera(RespuestaWeb &r, uint32_t ms)
     doc["error"] = (const char *)m;
     doc["espera_s"] = s;
     return responder(r, 429, doc);
+}
+
+// --- Entrar aprobando en el T-Deck --------------------------------------------------------------------------------
+static bool pasado(uint32_t desde, uint32_t ahora, uint32_t ms) { return (uint32_t)(ahora - desde) >= ms; }
+
+ResPedir web_apr_pedir(Aprobacion &a, const uint8_t azar[WEB_APR_AZAR], uint32_t ahora, uint32_t *espera_ms)
+{
+    if (espera_ms) *espera_ms = 0;
+    if (a.bloqueo_hasta) {
+        if ((int32_t)(a.bloqueo_hasta - ahora) > 0) {
+            if (espera_ms) *espera_ms = a.bloqueo_hasta - ahora;
+            return PEDIR_BLOQUEADO;
+        }
+        a.bloqueo_hasta = 0;
+        a.rechazos = 0;
+    }
+    if (web_apr_pendiente(a, ahora)) return PEDIR_OCUPADO;
+    memcpy(a.id, azar, WEB_SESION_TAM);
+    uint32_t v = (uint32_t)azar[WEB_SESION_TAM] | (uint32_t)azar[WEB_SESION_TAM + 1] << 8 |
+                 (uint32_t)azar[WEB_SESION_TAM + 2] << 16 | (uint32_t)azar[WEB_SESION_TAM + 3] << 24;
+    a.numero = (uint16_t)(v % 10000u);
+    a.desde_ms = ahora;
+    a.estado = APR_ESPERA;
+    return PEDIR_OK;
+}
+
+static void apr_soltar(Aprobacion &a)
+{
+    cripto_borrar(a.id, sizeof(a.id));
+    a.numero = 0;
+    a.estado = APR_NINGUNA;
+}
+
+bool web_apr_pendiente(Aprobacion &a, uint32_t ahora)
+{
+    if (a.estado != APR_NINGUNA && pasado(a.desde_ms, ahora, WEB_APR_CADUCA_MS)) apr_soltar(a);
+    return a.estado == APR_ESPERA;
+}
+
+bool web_apr_responder(Aprobacion &a, bool si, uint32_t ahora)
+{
+    if (!web_apr_pendiente(a, ahora)) return false;
+    if (si) {
+        a.estado = APR_APROBADA;
+        a.rechazos = 0;
+    } else {
+        a.estado = APR_RECHAZADA;
+        if (++a.rechazos >= WEB_APR_MAX_RECHAZOS) a.bloqueo_hasta = (ahora + WEB_APR_BLOQUEO_MS) | 1u;
+    }
+    return true;
+}
+
+EstadoApr web_apr_consultar(Aprobacion &a, const uint8_t id[WEB_SESION_TAM], uint32_t ahora)
+{
+    web_apr_pendiente(a, ahora);   // (olvida la caducada)
+    if (a.estado == APR_NINGUNA || !cripto_iguales(id, a.id, WEB_SESION_TAM)) return APR_NINGUNA;
+    EstadoApr e = a.estado;
+    if (e != APR_ESPERA) apr_soltar(a);   // de un solo uso
+    return e;
+}
+
+void web_apr_olvidar(Aprobacion &a)
+{
+    apr_soltar(a);
+    a.rechazos = 0;
+    a.bloqueo_hasta = 0;
+}
+
+bool web_apr_leer(const char *cuerpo, size_t n, uint8_t id[WEB_SESION_TAM])
+{
+    memset(id, 0, WEB_SESION_TAM);
+    if (!cuerpo || !n || n > 256) return false;
+    JsonDocument doc(&s_asig);
+    if (deserializeJson(doc, cuerpo, n) || !doc.is<JsonObjectConst>()) return false;
+    JsonVariantConst p = doc["pide"];
+    return p.is<const char *>() && web_hex_leer(p.as<const char *>(), id, WEB_SESION_TAM);
+}
+
+bool web_apr_respuesta_pedir(RespuestaWeb &r, const Aprobacion &a)
+{
+    char t[WEB_SESION_TXT], num[8];
+    web_hex(a.id, WEB_SESION_TAM, t);
+    snprintf(num, sizeof(num), "%04u", (unsigned)a.numero);
+    JsonDocument doc(&s_asig);
+    doc["pide"] = (const char *)t;
+    doc["numero"] = (const char *)num;
+    doc["caduca_s"] = WEB_APR_CADUCA_MS / 1000u;
+    bool ok = responder(r, 200, doc);
+    cripto_borrar(t, sizeof(t));
+    return ok;
+}
+
+bool web_apr_respuesta_espera(RespuestaWeb &r)
+{
+    JsonDocument doc(&s_asig);
+    doc["espera"] = true;
+    return responder(r, 200, doc);
+}
+
+bool web_respuesta_modo(RespuestaWeb &r, bool aprobar)
+{
+    JsonDocument doc(&s_asig);
+    doc["aprobar"] = aprobar;
+    return responder(r, 200, doc);
 }

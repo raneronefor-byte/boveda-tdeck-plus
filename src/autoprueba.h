@@ -132,3 +132,7 @@ void ui_usb_prueba_limpiar();   // si se interrumpen a mitad: nada escribiendo y
 bool ui_usb_prueba_mentira(bool poner);         // true: uno nuevo, conectado y a cero; false: el de verdad otra vez
 bool ui_usb_prueba_terminar(uint32_t max_ms);   // sin esperar la cuenta atrás, escribe hasta acabar (true = acabó)
 uint16_t ui_usb_prueba_recibido(int *pos_tab, uint8_t *tabs, bool *intro);   // teclas que le llegaron y dónde va el Tab
+void ui_usb_prueba_txt_recibido(uint32_t *teclas, uint32_t *intros, uint32_t *tabs, bool *intro_malo);   // de un .txt
+const char *ui_usb_prueba_aviso();      // el texto de la pregunta de antes de escribir (nullptr si no la hay)
+const char *ui_usb_prueba_boton_si();   // y lo que dice su botón de escribir
+bool ui_usb_prueba_si();                // lo pulsa (true = empieza la cuenta atrás)

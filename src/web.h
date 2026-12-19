@@ -27,21 +27,19 @@
 #define WEB_SESION_TAM  16   // bytes del código de la sesión (128 bits)
 #define WEB_QR_TAM      16   // bytes del código del QR de un solo uso (128 bits)
 #define WEB_SSID_AZAR   4    // bytes al azar para el nombre de la red (30 bits)
-#define WEB_WPA_AZAR    13   // para la clave WPA2 (100 bits)
 #define WEB_CLAVE_AZAR  10   // para la contraseña web (80 bits)
 
 #define WEB_SSID_TXT    14   // "Boveda-K7P2QX"
-#define WEB_WPA_TXT     24   // "abcde-fghij-klmno-pqrst"
+#define WEB_WPA_TXT     64   // 5 palabras + número, como «Fácil de recordar» (utilidades.h: gen_facil; WPA2 admite 63)
 #define WEB_CLAVE_TXT   20   // "abcd-efgh-ijkl-mnop"
 #define WEB_CLAVE_NORM  17   // "abcdefghijklmnop"
 #define WEB_QR_TXT      27   // 26 letras base32
 #define WEB_SESION_TXT  33   // 32 cifras hexadecimales
 #define WEB_HUELLA_TXT  96   // "AB:CD:…" (32 bytes)
-#define WEB_QR_MAX      80   // lo que lleva un QR (con el 0 final)
+#define WEB_QR_MAX      112  // lo que lleva un QR (con el 0 final; el del Wi-Fi, con la clave de palabras)
 
 // --- Nombres y claves (base32 de la RFC 4648, sin 0, 1 ni 8: no se confunden con O, l ni B) ---------------
 void web_ssid(const uint8_t azar[WEB_SSID_AZAR], char out[WEB_SSID_TXT]);
-void web_clave_wpa(const uint8_t azar[WEB_WPA_AZAR], char out[WEB_WPA_TXT]);
 void web_clave_web(const uint8_t azar[WEB_CLAVE_AZAR], char out[WEB_CLAVE_TXT]);
 // Lo que se escribe en el navegador: da igual mayúsculas, guiones y espacios (y 0/1/8 valen por o/l/b).
 // false si no son 16 letras válidas.
@@ -152,6 +150,44 @@ bool web_entrar_ok(RespuestaWeb &r, const uint8_t token[WEB_SESION_TAM]);   // {
 bool web_entrar_mal(RespuestaWeb &r, bool qr, uint16_t fallos, uint16_t limite);
 // 429 {"error":"Espera 5 s para volver a intentarlo.","espera_s":5}
 bool web_espera(RespuestaWeb &r, uint32_t ms);
+
+// --- Entrar aprobando en el T-Deck -------------------------------------------------------------
+// El navegador pide permiso (/api/pedir) y recibe un código de petición y un número de 4 cifras; el T-Deck enseña
+// el mismo número con «¿Dejar entrar? Sí / No». El navegador pregunta cada segundo (/api/pedido) hasta saberlo.
+// Una petición a la vez; caduca a los WEB_APR_CADUCA_MS y vale una sola vez. WEB_APR_MAX_RECHAZOS «No» seguidos:
+// no se aceptan peticiones durante WEB_APR_BLOQUEO_MS.
+#define WEB_APR_CADUCA_MS    (60u * 1000u)
+#define WEB_APR_MAX_RECHAZOS 3
+#define WEB_APR_BLOQUEO_MS   (5u * 60u * 1000u)
+#define WEB_APR_AZAR         (WEB_SESION_TAM + 4)   // bytes al azar de una petición: su código y el número
+enum EstadoApr : uint8_t { APR_NINGUNA = 0, APR_ESPERA, APR_APROBADA, APR_RECHAZADA };
+struct Aprobacion {
+    EstadoApr estado = APR_NINGUNA;
+    uint8_t id[WEB_SESION_TAM] = {};   // código de la petición (lo guarda el navegador)
+    uint16_t numero = 0;               // 0..9999 (se enseña con 4 cifras)
+    uint32_t desde_ms = 0;
+    uint8_t rechazos = 0;              // «No» seguidos
+    uint32_t bloqueo_hasta = 0;        // 0 = sin bloqueo
+};
+enum ResPedir : uint8_t { PEDIR_OK = 0, PEDIR_OCUPADO, PEDIR_BLOQUEADO };
+// Nueva petición con 'azar' (WEB_APR_AZAR bytes del generador). PEDIR_BLOQUEADO: '*espera_ms' lo que falta.
+ResPedir web_apr_pedir(Aprobacion &a, const uint8_t azar[WEB_APR_AZAR], uint32_t ahora, uint32_t *espera_ms);
+// La que está esperando la respuesta del T-Deck (false si no hay o ya caducó: entonces se olvida).
+bool web_apr_pendiente(Aprobacion &a, uint32_t ahora);
+// «Sí» o «No» en el T-Deck. false si ya no había ninguna esperando.
+bool web_apr_responder(Aprobacion &a, bool si, uint32_t ahora);
+// Lo que pregunta el navegador con su código. APR_APROBADA solo se devuelve UNA vez (luego se olvida: hay que
+// abrir la sesión en ese momento); APR_RECHAZADA, también una vez. APR_NINGUNA: no es la suya, caducó o ya se usó.
+EstadoApr web_apr_consultar(Aprobacion &a, const uint8_t id[WEB_SESION_TAM], uint32_t ahora);
+void web_apr_olvidar(Aprobacion &a);   // al apagar Transferir (deja el bloqueo a cero también)
+// Cuerpo de /api/pedido: {"pide":"<32 cifras hex>"}. false si no se entiende.
+bool web_apr_leer(const char *cuerpo, size_t n, uint8_t id[WEB_SESION_TAM]);
+// 200 {"pide":"<hex>","numero":"0427","caduca_s":60}
+bool web_apr_respuesta_pedir(RespuestaWeb &r, const Aprobacion &a);
+// 200 {"espera":true} mientras el T-Deck no responde.
+bool web_apr_respuesta_espera(RespuestaWeb &r);
+// 200 {"aprobar":true|false}: cómo se entra en este T-Deck (lo pregunta la página al abrirse; no hace falta sesión).
+bool web_respuesta_modo(RespuestaWeb &r, bool aprobar);
 
 // --- La página (web/index.html, app.js y estilo.css, metidas en el programa por web/generar_web.py) ---------
 // "/", "/index.html", "/app.js" y "/estilo.css" -> sus bytes y su tipo. nullptr si no existe (web_pagina.cpp).

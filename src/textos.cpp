@@ -1165,7 +1165,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "no acepta «%s»",   // NO_ACEPTA
     "0/1/8 no valen por o/l/b",   // N_0_1_8_NO_VALEN_POR_O_L_B
     "acepta «%s»",   // ACEPTA
-    "red, Wi-Fi WPA2 (100 bits) y contraseña web (80 bits) bien formadas",   // RED_WI_FI_WPA2_100_BITS_Y
+    "red, clave del Wi-Fi (5 palabras, 61 bits) y contraseña web (80 bits) bien formadas",   // RED_WI_FI_WPA2_100_BITS_Y
     "código: «%s»",   // CODIGO_2
     "código (todo unos): «%s»",   // CODIGO_TODO_UNOS
     "el generador aleatorio no responde",   // EL_GENERADOR_ALEATORIO_NO
@@ -1175,6 +1175,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "128 bits en 26 letras, ida y vuelta (50 al azar)",   // N_128_BITS_EN_26_LETRAS_IDA_Y
     "QR del Wi-Fi: «%s»",   // QR_DEL_WI_FI
     "QR del Wi-Fi: no escapa ; , : \" \\",   // QR_DEL_WI_FI_NO_ESCAPA
+    "la clave del Wi-Fi más larga no cabe en el QR",   // LA_CLAVE_MAS_LARGA_NO_CABE_QR
     "no avisa si no cabe",   // NO_AVISA_SI_NO_CABE
     "QR de la página (https): «%s»",   // QR_DE_LA_PAGINA_HTTPS
     "QR de la página (http): «%s»",   // QR_DE_LA_PAGINA_HTTP
@@ -1604,11 +1605,36 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "\xEF\x81\x8B" "  Encender",   // ENCENDER
     "\xEF\x81\x8D" "  Detener",   // DETENER
     "Paso 1: únete a su Wi-Fi",   // PASO_1_UNETE_A_SU_WI_FI
-    "Lee el código con la cámara del móvil.\nRed: %s\nClave: %s",   // LEE_EL_CODIGO_CON_LA_CAMARA_DEL
+    "Lee el código con la cámara del móvil, o escribe la red y la clave de abajo.",   // LEE_EL_CODIGO_CON_LA_CAMARA_DEL
     "Paso 2  \xEF\x81\x94",   // PASO_2
+    "USB: clave del Wi-Fi",   // USB_CLAVE_DEL_WI_FI
+    "USB: dirección",   // USB_DIRECCION
+    "USB: contraseña de la web",   // USB_CONTRASENA_WEB
+    "Escribir la clave del Wi-Fi",   // ESCRIBIR_LA_CLAVE_DEL_WI_FI
+    "Escribir la dirección",   // ESCRIBIR_LA_DIRECCION
+    "Escribir la contraseña web",   // ESCRIBIR_LA_CONTRASENA_WEB
+    "Sí, dejar entrar",   // SI_DEJAR_ENTRAR
+    "No",   // NO_DEJAR_ENTRAR
+    "¿Dejar entrar al navegador?\nNúmero: %04u\nSolo si el navegador enseña el mismo número.",   // DEJAR_ENTRAR_AL_NAVEGADOR_N
+    "Lee este código o escribe en el navegador la dirección de abajo. Pulsa «Pedir permiso al T-Deck» y aquí di «Sí» si ves el mismo número.",   // APROBANDO_LEE_ESTE_CODIGO
+    "Se entra aprobando en este T-Deck (sin contraseña web).",   // SE_ENTRA_APROBANDO_EN_ESTE_TDECK
+    "En este T-Deck se entra aprobando: pulsa «Pedir permiso al T-Deck».",   // EN_ESTE_TDECK_SE_ENTRA_APROBANDO
+    "En este T-Deck se entra con la contraseña web.",   // EN_ESTE_TDECK_SE_ENTRA_CON_CONTRASENA
+    "Abre la pantalla de Transferir en el T-Deck para poder aprobarlo.",   // ABRE_TRANSFERIR_EN_EL_TDECK_PARA
+    "Ya hay una petición esperando la respuesta del T-Deck.",   // YA_HAY_UNA_PETICION_ESPERANDO
+    "En el T-Deck han dicho que no.",   // EN_EL_TDECK_HAN_DICHO_QUE_NO
+    "La petición caducó o ya se usó: pide permiso otra vez.",   // LA_PETICION_CADUCO_O_YA_SE_USO
+    "Entrar: con contraseña (pulsa para aprobar en el T-Deck)",   // ENTRAR_CON_CONTRASENA_PULSA_PARA_APROBAR
+    "Entrar: aprobando en el T-Deck (pulsa para contraseña)",   // ENTRAR_APROBANDO_PULSA_PARA_CONTRASENA
+    "Con contraseña: la contraseña web sale en la pantalla del T-Deck (o se entra con su código QR).",   // CON_CONTRASENA_EXPLICACION
+    "Aprobando: el navegador enseña un número y el T-Deck el mismo; entras si dices «Sí» en el T-Deck. Caduca en 1 min y vale una vez; tras 3 «No» seguidos, espera 5 min.",   // APROBANDO_EXPLICACION
+    "Guardado. La próxima vez se entrará aprobando en el T-Deck.",   // GUARDADO_LA_PROXIMA_VEZ_APROBANDO
+    "Guardado. La próxima vez se entrará con contraseña.",   // GUARDADO_LA_PROXIMA_VEZ_CON_CONTRASENA
+    "Red: %s\nClave: %s",   // GRANDE_RED_Y_CLAVE
+    "Dirección: %s",   // GRANDE_DIRECCION
     "Paso 2: abre la página",   // PASO_2_ABRE_LA_PAGINA
-    "Este código ya se usó. Escribe la contraseña web en la página:\n%s",   // ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA
-    "Lee este código: abre la página ya identificada (sirve una sola vez).\nO escribe en el navegador:\n%s",   // LEE_ESTE_CODIGO_ABRE_LA_PAGINA
+    "Este código ya se usó. Abre la dirección de abajo y escribe la contraseña web.",   // ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA
+    "Lee este código: abre la página ya identificada (sirve una sola vez). O escribe en el navegador la dirección de abajo.",   // LEE_ESTE_CODIGO_ABRE_LA_PAGINA
     "\xEF\x81\x93" "  Paso 1",   // PASO_1
     "Contraseña web (si no usas el código):\n%s",   // CONTRASENA_WEB_SI_NO_USAS_EL
     "Huella del certificado (SHA-256; compárala con la del navegador):\n%s%s",   // HUELLA_DEL_CERTIFICADO_SHA_256
@@ -1784,7 +1810,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Se falló la pregunta de seguridad y el borrado no terminó (¿se apagó?). Se termina ahora…",   // SE_FALLO_LA_PREGUNTA_DE
     "Calculando las claves: paso %u de %u\n(unos %u s; cada paso tarda ~2,5 s a propósito, para frenar a quien pruebe contraseñas).",   // CALCULANDO_LAS_CLAVES_PASO_DE
     "Bloqueada tras %u min sin usarla.",   // BLOQUEADA_TRAS_MIN_SIN_USARLA
-    "Lleva un signo que, con el teclado español, puede salir distinto según el ordenador: ~ ^ ` ´ ¨ (sobre todo en Android; ´ y ¨ también en la Raspberry Pi). Si lo escribes, comprueba en el ordenador que ha salido bien.",   // LLEVA_UN_SIGNO_QUE_CON_EL
+    "Lleva ~ ^ ` ´ o ¨, que según el ordenador pueden salir distintos (sobre todo en Android). Comprueba que han salido bien.",   // LLEVA_UN_SIGNO_QUE_CON_EL
     "\xEF\x8A\x87" "  Ordenador conectado",   // ORDENADOR_CONECTADO
     "\xEF\x8A\x87" "  Sin ordenador conectado",   // SIN_ORDENADOR_CONECTADO
     "Pon el cursor en el campo del ordenador. Cualquier tecla cancela.",   // PON_EL_CURSOR_EN_EL_CAMPO_DEL
@@ -1805,6 +1831,140 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "No hay contraseña: usa «Escribir usuario».",   // NO_HAY_CONTRASENA_USA_ESCRIBIR
     "Es demasiado largo para escribirlo (más de 300 letras).",   // ES_DEMASIADO_LARGO_PARA
     "No hay memoria para preparar lo que se va a escribir. (E-USB-01)",   // NO_HAY_MEMORIA_PARA_PREPARAR_LO
+    "E-USB-02 usb: copia del .txt (PSRAM)",   // ESCRIBIR_UN_TXT_PSRAM
+    "No sale 1 carácter con el teclado %s: %s, en la línea %u.",   // TXT_NO_SALE_1_CARACTER
+    "No salen %u caracteres con el teclado %s. El primero: %s, en la línea %u.",   // TXT_NO_SALEN_N_CARACTERES
+    "«Escribir el resto» se lo salta.",   // TXT_ESCRIBIR_EL_RESTO_1
+    "«Escribir el resto» se los salta.",   // TXT_ESCRIBIR_EL_RESTO_N
+    "Escribir el resto",   // ESCRIBIR_EL_RESTO
+    "Lleva 1 tabulador: saldrá con la tecla Tab.",   // TXT_LLEVA_1_TABULADOR
+    "Lleva %u tabuladores: saldrán con la tecla Tab.",   // TXT_LLEVA_N_TABULADORES
+    "El teclado se elige en Configuración → Teclado USB.",   // TXT_CAMBIAR_TECLADO
+    "espacio que no se parte",   // CAR_ESPACIO_DURO
+    "guion invisible",   // CAR_GUION_INVISIBLE
+    "espacio invisible",   // CAR_ESPACIO_INVISIBLE
+    "marca invisible de principio de archivo (BOM)",   // CAR_BOM
+    "un carácter invisible",   // CAR_INVISIBLE
+    "un carácter de control",   // CAR_CONTROL
+    "un byte que no es UTF-8 válido",   // CAR_BYTE_MALO
+    "un emoji o un símbolo",   // CAR_EMOJI
+    "un carácter que la pantalla no puede enseñar",   // CAR_SIN_LETRA
+    "semirraya (guion medio)",   // CAR_SEMIRRAYA
+    "raya (guion largo)",   // CAR_RAYA
+    "signo menos",   // CAR_MENOS
+    "comilla simple curva de apertura",   // CAR_COMILLA_SIMPLE_ABRE
+    "comilla simple curva de cierre (apóstrofo curvo)",   // CAR_COMILLA_SIMPLE_CIERRA
+    "comillas dobles curvas de apertura",   // CAR_COMILLA_DOBLE_ABRE
+    "comillas dobles curvas de cierre",   // CAR_COMILLA_DOBLE_CIERRA
+    "comillas bajas",   // CAR_COMILLA_BAJA
+    "comillas latinas de apertura",   // CAR_COMILLA_LATINA_ABRE
+    "comillas latinas de cierre",   // CAR_COMILLA_LATINA_CIERRA
+    "puntos suspensivos (un solo carácter)",   // CAR_PUNTOS_SUSPENSIVOS
+    "viñeta (punto de lista)",   // CAR_VINETA
+    "euro",   // CAR_EURO
+    "libra",   // CAR_LIBRA
+    "yen",   // CAR_YEN
+    "centavo",   // CAR_CENTAVO
+    "signo de grados",   // CAR_GRADOS
+    "ordinal masculino",   // CAR_ORDINAL_MASC
+    "ordinal femenino",   // CAR_ORDINAL_FEM
+    "grados Celsius",   // CAR_CELSIUS
+    "grados Fahrenheit",   // CAR_FAHRENHEIT
+    "copyright",   // CAR_COPYRIGHT
+    "marca registrada",   // CAR_REGISTRADA
+    "marca comercial (TM)",   // CAR_MARCA
+    "más o menos",   // CAR_MAS_MENOS
+    "signo de multiplicar",   // CAR_POR
+    "signo de dividir",   // CAR_ENTRE
+    "elevado a dos",   // CAR_AL_CUADRADO
+    "elevado a tres",   // CAR_AL_CUBO
+    "un medio",   // CAR_UN_MEDIO
+    "un cuarto",   // CAR_UN_CUARTO
+    "tres cuartos",   // CAR_TRES_CUARTOS
+    "micro",   // CAR_MICRO
+    "signo de sección",   // CAR_SECCION
+    "signo de párrafo",   // CAR_PARRAFO
+    "por mil",   // CAR_POR_MIL
+    "menor o igual",   // CAR_MENOR_IGUAL
+    "mayor o igual",   // CAR_MAYOR_IGUAL
+    "distinto de",   // CAR_DISTINTO
+    "aproximadamente igual",   // CAR_APROX
+    "infinito",   // CAR_INFINITO
+    "raíz cuadrada",   // CAR_RAIZ
+    "letra griega pi",   // CAR_PI
+    "flecha a la izquierda",   // CAR_FLECHA_IZQ
+    "flecha a la derecha",   // CAR_FLECHA_DER
+    "flecha hacia arriba",   // CAR_FLECHA_ARRIBA
+    "flecha hacia abajo",   // CAR_FLECHA_ABAJO
+    "marca de visto",   // CAR_VISTO
+    "aspa",   // CAR_ASPA
+    "estrella",   // CAR_ESTRELLA
+    "corazón",   // CAR_CORAZON
+    "el aviso largo no se recorre entero o los botones no quedan a la vista",   // TXT_AVISO_LARGO_MAL
+    "el aviso no enseña bien U+%04X (el carácter con su código, o su nombre si la pantalla no lo tiene)",   // TXT_NOMBRE_CARACTER_MAL
+    "cambiar el idioma cambia el teclado USB",   // USB_EL_IDIOMA_CAMBIA_EL_TECLADO
+    "Escrito el archivo (1 salto de línea). Guárdalo en el ordenador.",   // ESCRITO_EL_ARCHIVO_1_LINEA
+    "Se saltó 1 carácter que no sale con este teclado.",   // TXT_SE_SALTO_1_CARACTER
+    "Se saltaron %u caracteres que no salen con este teclado.",   // TXT_SE_SALTARON_N_CARACTERES
+    "Escribir con parecidos",   // ESCRIBIR_CON_PARECIDOS
+    "«Escribir con parecidos» lo cambia por «%s».",   // TXT_PARECIDOS_ESE
+    "«Escribir con parecidos» cambia 1 de ellos por uno parecido que sí sale: %s por «%s».",   // TXT_PARECIDOS_1_DE_N
+    "«Escribir con parecidos» cambia %u de ellos por otros parecidos que sí salen (por ejemplo, %s por «%s»).",   // TXT_PARECIDOS_N
+    "Se cambió 1 carácter por uno parecido.",   // TXT_SE_CAMBIO_1_PARECIDO
+    "Se cambiaron %u caracteres por otros parecidos.",   // TXT_SE_CAMBIARON_N_PARECIDOS
+    "el aviso no se cierra con «Atrás» o con la tecla de retroceso (foco en %s)",   // TXT_ATRAS_O_RETROCESO_NO_SALE
+    "con parecidos escribió %u teclas (debían ser %u) o no dice cuántos cambió",   // TXT_PARECIDOS_MAL
+    "Pon el cursor en un editor de texto vacío (Bloc de notas, Mousepad), nunca en una terminal ni en VS Code.\nTardará %s. Cualquier tecla lo para.",   // AVISO_EDITOR_TXT_TARDARA
+    "Escribiendo el archivo: %u %%\nQuedan %s. Cualquier tecla lo para.",   // ESCRIBIENDO_EL_ARCHIVO_PCT
+    "Escrito el archivo (%u saltos de línea). Guárdalo en el ordenador.",   // ESCRITO_EL_ARCHIVO_N_LINEAS
+    "unos %u min",   // TIEMPO_UNOS_MIN
+    "unos %u s",   // TIEMPO_UNOS_S
+    "\xEF\x8A\x87" "  Escribir por USB",   // ESCRIBIR_POR_USB_ARCHIVO
+    "Escribir un .txt: un Intro por línea, cuenta atrás de 5 s, por trozos y parar",   // ESCRIBIR_UN_TXT_INTRO_EN_CADA
+    "no sale la cuenta atrás de 5 s encima de todo",   // TXT_NO_SALE_LA_CUENTA_ATRAS_5
+    "escribió %u teclas (debían ser %u) y %u Intro de salto de línea, o un Intro sin marca",   // TXT_TECLAS_E_INTRO_MAL
+    "al acabar, la copia del .txt sigue en la PSRAM",   // TXT_LA_COPIA_SIGUE_EN_LA_PSRAM
+    "una tecla no para la escritura del .txt a medias",   // TXT_UNA_TECLA_NO_LO_PARA
+    "bloquear no para la escritura del .txt",   // TXT_BLOQUEAR_NO_LO_PARA
+    "con más de 5 minutos no pregunta antes (o el foco no está en Cancelar)",   // TXT_MAS_DE_5_MIN_NO_PREGUNTA
+    "Un .txt subido por la web se escribe por USB desde el lector (teclado español e inglés)",   // UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE
+    "el lector no abre el archivo subido o no tiene el botón «Escribir por USB»",   // TXTW_EL_BOTON_NO_ESTA
+    "el archivo no llega igual: %u bytes subidos y %u al abrirlo",   // TXTW_NO_LLEGA_IGUAL
+    "con el teclado español no sale todo: %u caracteres que no salen, %u tabuladores y %u signos dudosos (tendrían que ser 0)",   // TXTW_ESPANOL_NO_SALE_TODO
+    "con el teclado %s no empieza a escribir: %s",   // TXTW_NO_EMPIEZA
+    "con el teclado %s: %u teclas y %u Intro, en vez de %u y %u",   // TXTW_TECLAS_MAL
+    "con el teclado inglés (EE. UU.): no avisa del carácter %s de la línea %u o no ofrece «Escribir el resto»: %s",   // TXTW_EN_INGLES_NO_AVISA
+    "no se pudo cambiar el teclado USB para la prueba o dejarlo como estaba (Configuración → Teclado USB)",   // TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO
+    "prueba_es.txt (%u bytes, %u saltos de línea) llega igual; con el teclado español, entero (%u teclas); con el inglés (EE. UU.), avisa de %u caracteres (el primero, %s) y escribe el resto",   // TXTW_TODO_BIEN
+    "un .txt con un Tab: no avisa antes o no lo escribe con la tecla Tab (%u Tab; %u teclas de %u)",   // TXT_EL_TAB_NO_AVISA_O_NO_SALE
+    "un carácter que no sale: el aviso no dice cuál, dónde o en singular/plural, o «Escribir el resto» no se lo salta (%u teclas de %u)",   // TXT_EL_CARACTER_QUE_NO_SALE_MAL
+    "3 líneas y %u líneas (%u teclas, por trozos) con un Intro por línea y ninguno más; una tecla y bloquear lo paran; %u min: pregunta antes; un Tab: avisa y sale con la tecla Tab; un carácter que no sale: lo enseña (o dice su nombre), dice dónde y se salta o se cambia por uno parecido; el aviso largo se recorre entero con los botones a la vista; «Atrás» y la tecla de retroceso lo cierran",   // TXT_TODO_BIEN_RESUMEN
+    "Entrar aprobando en el T-Deck: número, caduca, un solo uso y bloqueo",   // ENTRAR_APROBANDO_EN_EL_TDECK
+    "no crea la petición o el número no es el esperado (1120)",   // APR_NO_CREA_LA_PETICION
+    "acepta dos peticiones a la vez",   // APR_DOS_PETICIONES_A_LA_VEZ
+    "con otro código se ve la petición",   // APR_OTRO_CODIGO_VE_LA_PETICION
+    "la petición no espera la respuesta del T-Deck",   // APR_NO_ESPERA_LA_RESPUESTA
+    "el «Sí» no llega o vale más de una vez",   // APR_EL_SI_VALE_MAS_DE_UNA_VEZ
+    "la petición no caduca a tiempo",   // APR_NO_CADUCA
+    "un «Sí» no pone a cero los «No» seguidos",   // APR_UN_SI_NO_PONE_A_CERO
+    "el «No» no llega al navegador",   // APR_EL_NO_NO_LLEGA
+    "tras %u «No» seguidos no se bloquea 5 min",   // APR_NO_SE_BLOQUEA
+    "el bloqueo no se acaba a los 5 min",   // APR_EL_BLOQUEO_NO_SE_ACABA
+    "al apagar Transferir queda algo de la petición",   // APR_OLVIDAR_DEJA_ALGO
+    "no lee el código de la petición",   // APR_NO_LEE_EL_CODIGO
+    "número de 4 cifras; caduca a los %u s; el «Sí» vale una sola vez; %u «No» seguidos = %u min sin peticiones; un «Sí» los pone a cero",   // APR_TODO_BIEN
+    "Botones «Escribir por USB» de Transferir (ordenador de mentira)",   // BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR
+    "«%s»: le llegaron %u teclas (debían ser %u), o un Intro o un Tab",   // BOTON_USB_DE_TRANSFERIR_MAL
+    "clave del Wi-Fi, dirección y contraseña web: %u teclas, sin Intro ni Tab",   // BOTONES_USB_DE_TRANSFERIR_BIEN
+    "Entrar aprobando en el T-Deck, con el navegador de prueba",   // ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD
+    "la página no se entera de que se entra aprobando: %s",   // APR_MODO_MAL
+    "aprobando, entra con la contraseña web (o cuenta como fallo): %s",   // APR_ENTRA_CON_LA_CONTRASENA
+    "pedir permiso: %s",   // APR_PEDIR_MAL
+    "el T-Deck no enseña «¿Dejar entrar?» con el número %s (o el foco no está en «No»)",   // APR_EL_PANEL_NO_ENSENA_EL_NUMERO
+    "mientras el T-Deck no responde, no dice que espere: %s",   // APR_NO_ESPERA
+    "el «No» no llega al navegador (o el panel sigue a la vista): %s",   // APR_EL_NO_NO_LLEGA_2
+    "el «Sí» no abre la sesión: %s",   // APR_EL_SI_NO_ABRE_LA_SESION
+    "el número (%s) sale en el T-Deck; «No» no deja entrar; «Sí» abre la sesión una sola vez; aprobando, la contraseña no vale",   // APR_TDECK_TODO_BIEN
     "No se puede escribir: lleva letras que no están en el teclado inglés (EE. UU.), como la ñ o las tildes. Si el ordenador tiene el teclado en español, elige «Español» en Configuración → Teclado USB.",   // NO_SE_PUEDE_ESCRIBIR_LLEVA
     "No se puede escribir: lleva algún carácter que no está en el teclado español.",   // NO_SE_PUEDE_ESCRIBIR_LLEVA_ALGUN
     "Escribir",   // ESCRIBIR
@@ -1910,7 +2070,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "el plan va en la PSRAM, cada tecla se borra al escribirla y al acabar sale entero; RAM interna: %+ld B",   // EL_PLAN_VA_EN_LA_PSRAM_CADA
     "la distribución, la velocidad o el ritmo no se guardan en la NVS",   // LA_DISTRIBUCION_O_LA_VELOCIDAD
     "no se pudieron dejar como estaban",   // NO_SE_PUDIERON_DEJAR_COMO
-    "se guardan en la NVS (clave «usb») y quedan como estaban: %s, %s, ritmo natural: %s",   // SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y
+    "se guardan en la NVS (clave «usb») y quedan como estaban: %s, %s, ritmo natural: %s; cambiar el idioma no los toca",   // SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y
     "sin ritmo natural, las pausas no son todas iguales (%u y %u ms)",   // SIN_RITMO_NATURAL_LAS_PAUSAS_NO
     "con ritmo natural, una pausa se sale de lo previsto: %u ms (debe ir de %u a %u)",   // CON_RITMO_NATURAL_UNA_PAUSA_SE
     "con ritmo natural, las pausas casi no cambian (%u distintas)",   // CON_RITMO_NATURAL_LAS_PAUSAS_CASI
@@ -4287,7 +4447,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "does not accept \"%s\"",   // NO_ACEPTA
     "0/1/8 are not accepted in place of o/l/b",   // N_0_1_8_NO_VALEN_POR_O_L_B
     "accepts \"%s\"",   // ACEPTA
-    "network, Wi-Fi WPA2 (100 bits) and web password (80 bits) well formed",   // RED_WI_FI_WPA2_100_BITS_Y
+    "network, Wi-Fi key (5 words, 61 bits) and web password (80 bits) well formed",   // RED_WI_FI_WPA2_100_BITS_Y
     "code: \"%s\"",   // CODIGO_2
     "code (all ones): \"%s\"",   // CODIGO_TODO_UNOS
     "the random generator does not respond",   // EL_GENERADOR_ALEATORIO_NO
@@ -4297,6 +4457,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "128 bits in 26 letters, round trip (50 at random)",   // N_128_BITS_EN_26_LETRAS_IDA_Y
     "Wi-Fi QR: \"%s\"",   // QR_DEL_WI_FI
     "Wi-Fi QR: does not escape ; , : \" \\",   // QR_DEL_WI_FI_NO_ESCAPA
+    "the longest Wi-Fi key does not fit in the QR",   // LA_CLAVE_MAS_LARGA_NO_CABE_QR
     "does not warn when it does not fit",   // NO_AVISA_SI_NO_CABE
     "page QR (https): \"%s\"",   // QR_DE_LA_PAGINA_HTTPS
     "page QR (http): \"%s\"",   // QR_DE_LA_PAGINA_HTTP
@@ -4726,11 +4887,36 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "\xEF\x81\x8B" "  Turn on",   // ENCENDER
     "\xEF\x81\x8D" "  Stop",   // DETENER
     "Step 1: join its Wi-Fi",   // PASO_1_UNETE_A_SU_WI_FI
-    "Scan the code with the phone's camera.\nNetwork: %s\nKey: %s",   // LEE_EL_CODIGO_CON_LA_CAMARA_DEL
+    "Scan the code with the phone's camera, or type the network and key below.",   // LEE_EL_CODIGO_CON_LA_CAMARA_DEL
     "Step 2  \xEF\x81\x94",   // PASO_2
+    "USB: Wi-Fi key",   // USB_CLAVE_DEL_WI_FI
+    "USB: address",   // USB_DIRECCION
+    "USB: web password",   // USB_CONTRASENA_WEB
+    "Type the Wi-Fi key",   // ESCRIBIR_LA_CLAVE_DEL_WI_FI
+    "Type the address",   // ESCRIBIR_LA_DIRECCION
+    "Type the web password",   // ESCRIBIR_LA_CONTRASENA_WEB
+    "Yes, let in",   // SI_DEJAR_ENTRAR
+    "No",   // NO_DEJAR_ENTRAR
+    "Let the browser in?\nNumber: %04u\nOnly if the browser shows the same number.",   // DEJAR_ENTRAR_AL_NAVEGADOR_N
+    "Scan this code or type the address below in the browser. Press «Ask the T-Deck for permission» and say «Yes» here if you see the same number.",   // APROBANDO_LEE_ESTE_CODIGO
+    "You log in by approving on this T-Deck (no web password).",   // SE_ENTRA_APROBANDO_EN_ESTE_TDECK
+    "On this T-Deck you log in by approving: press «Ask the T-Deck for permission».",   // EN_ESTE_TDECK_SE_ENTRA_APROBANDO
+    "On this T-Deck you log in with the web password.",   // EN_ESTE_TDECK_SE_ENTRA_CON_CONTRASENA
+    "Open the Transfer screen on the T-Deck so you can approve it.",   // ABRE_TRANSFERIR_EN_EL_TDECK_PARA
+    "A request is already waiting for the T-Deck's answer.",   // YA_HAY_UNA_PETICION_ESPERANDO
+    "The T-Deck said no.",   // EN_EL_TDECK_HAN_DICHO_QUE_NO
+    "The request expired or was already used: ask for permission again.",   // LA_PETICION_CADUCO_O_YA_SE_USO
+    "Log in: with password (press to approve on the T-Deck)",   // ENTRAR_CON_CONTRASENA_PULSA_PARA_APROBAR
+    "Log in: approving on the T-Deck (press for password)",   // ENTRAR_APROBANDO_PULSA_PARA_CONTRASENA
+    "With password: the web password appears on the T-Deck's screen (or log in with its QR code).",   // CON_CONTRASENA_EXPLICACION
+    "Approving: the browser shows a number and the T-Deck the same one; you get in if you say «Yes» on the T-Deck. It expires in 1 min and works once; after 3 «No» in a row, wait 5 min.",   // APROBANDO_EXPLICACION
+    "Saved. Next time you will log in by approving on the T-Deck.",   // GUARDADO_LA_PROXIMA_VEZ_APROBANDO
+    "Saved. Next time you will log in with a password.",   // GUARDADO_LA_PROXIMA_VEZ_CON_CONTRASENA
+    "Network: %s\nKey: %s",   // GRANDE_RED_Y_CLAVE
+    "Address: %s",   // GRANDE_DIRECCION
     "Step 2: open the page",   // PASO_2_ABRE_LA_PAGINA
-    "This code has already been used. Type the web password on the page:\n%s",   // ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA
-    "Scan this code: it opens the page already logged in (it works only once).\nOr type in the browser:\n%s",   // LEE_ESTE_CODIGO_ABRE_LA_PAGINA
+    "This code has already been used. Open the address below and type the web password.",   // ESTE_CODIGO_YA_SE_USO_ESCRIBE_LA
+    "Scan this code: it opens the page already logged in (it works only once). Or type the address below in the browser.",   // LEE_ESTE_CODIGO_ABRE_LA_PAGINA
     "\xEF\x81\x93" "  Step 1",   // PASO_1
     "Web password (if you do not use the code):\n%s",   // CONTRASENA_WEB_SI_NO_USAS_EL
     "Certificate fingerprint (SHA-256; compare it with the browser's):\n%s%s",   // HUELLA_DEL_CERTIFICADO_SHA_256
@@ -4906,7 +5092,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "The security question was failed and the deletion did not finish (was it turned off?). Finishing it now…",   // SE_FALLO_LA_PREGUNTA_DE
     "Calculating the keys: step %u of %u\n(about %u s; each step takes ~2.5 s on purpose, to slow down anyone trying passwords).",   // CALCULANDO_LAS_CLAVES_PASO_DE
     "Locked after %u min without use.",   // BLOQUEADA_TRAS_MIN_SIN_USARLA
-    "It has a sign that, with the Spanish keyboard, may come out differently depending on the computer: ~ ^ ` ´ ¨ (especially on Android; ´ and ¨ also on the Raspberry Pi). If you type it, check on the computer that it came out right.",   // LLEVA_UN_SIGNO_QUE_CON_EL
+    "It has ~ ^ ` ´ or ¨, which may come out differently depending on the computer (especially on Android). Check that they came out right.",   // LLEVA_UN_SIGNO_QUE_CON_EL
     "\xEF\x8A\x87" "  Computer connected",   // ORDENADOR_CONECTADO
     "\xEF\x8A\x87" "  No computer connected",   // SIN_ORDENADOR_CONECTADO
     "Put the cursor in the computer's field. Any key cancels.",   // PON_EL_CURSOR_EN_EL_CAMPO_DEL
@@ -4927,6 +5113,140 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "There is no password: use \"Type username\".",   // NO_HAY_CONTRASENA_USA_ESCRIBIR
     "It is too long to type (more than 300 letters).",   // ES_DEMASIADO_LARGO_PARA
     "There is no memory to prepare what is going to be typed. (E-USB-01)",   // NO_HAY_MEMORIA_PARA_PREPARAR_LO
+    "E-USB-02 usb: copy of the .txt (PSRAM)",   // ESCRIBIR_UN_TXT_PSRAM
+    "1 character can't be made with the %s keyboard: %s, on line %u.",   // TXT_NO_SALE_1_CARACTER
+    "%u characters can't be made with the %s keyboard. The first one: %s, on line %u.",   // TXT_NO_SALEN_N_CARACTERES
+    "«Type the rest» skips it.",   // TXT_ESCRIBIR_EL_RESTO_1
+    "«Type the rest» skips them.",   // TXT_ESCRIBIR_EL_RESTO_N
+    "Type the rest",   // ESCRIBIR_EL_RESTO
+    "It has 1 tab: it will be typed with the Tab key.",   // TXT_LLEVA_1_TABULADOR
+    "It has %u tabs: they will be typed with the Tab key.",   // TXT_LLEVA_N_TABULADORES
+    "The keyboard is chosen in Settings → USB keyboard.",   // TXT_CAMBIAR_TECLADO
+    "non-breaking space",   // CAR_ESPACIO_DURO
+    "soft hyphen",   // CAR_GUION_INVISIBLE
+    "zero-width space",   // CAR_ESPACIO_INVISIBLE
+    "invisible start-of-file mark (BOM)",   // CAR_BOM
+    "an invisible character",   // CAR_INVISIBLE
+    "a control character",   // CAR_CONTROL
+    "a byte that is not valid UTF-8",   // CAR_BYTE_MALO
+    "an emoji or a symbol",   // CAR_EMOJI
+    "a character the screen can't show",   // CAR_SIN_LETRA
+    "en dash",   // CAR_SEMIRRAYA
+    "em dash",   // CAR_RAYA
+    "minus sign",   // CAR_MENOS
+    "left single curly quote",   // CAR_COMILLA_SIMPLE_ABRE
+    "right single curly quote (curly apostrophe)",   // CAR_COMILLA_SIMPLE_CIERRA
+    "left double curly quote",   // CAR_COMILLA_DOBLE_ABRE
+    "right double curly quote",   // CAR_COMILLA_DOBLE_CIERRA
+    "low double quote",   // CAR_COMILLA_BAJA
+    "left angle quote",   // CAR_COMILLA_LATINA_ABRE
+    "right angle quote",   // CAR_COMILLA_LATINA_CIERRA
+    "ellipsis (a single character)",   // CAR_PUNTOS_SUSPENSIVOS
+    "bullet",   // CAR_VINETA
+    "euro",   // CAR_EURO
+    "pound",   // CAR_LIBRA
+    "yen",   // CAR_YEN
+    "cent",   // CAR_CENTAVO
+    "degree sign",   // CAR_GRADOS
+    "masculine ordinal",   // CAR_ORDINAL_MASC
+    "feminine ordinal",   // CAR_ORDINAL_FEM
+    "degrees Celsius",   // CAR_CELSIUS
+    "degrees Fahrenheit",   // CAR_FAHRENHEIT
+    "copyright",   // CAR_COPYRIGHT
+    "registered trademark",   // CAR_REGISTRADA
+    "trademark (TM)",   // CAR_MARCA
+    "plus-minus",   // CAR_MAS_MENOS
+    "multiplication sign",   // CAR_POR
+    "division sign",   // CAR_ENTRE
+    "superscript two",   // CAR_AL_CUADRADO
+    "superscript three",   // CAR_AL_CUBO
+    "one half",   // CAR_UN_MEDIO
+    "one quarter",   // CAR_UN_CUARTO
+    "three quarters",   // CAR_TRES_CUARTOS
+    "micro sign",   // CAR_MICRO
+    "section sign",   // CAR_SECCION
+    "pilcrow (paragraph sign)",   // CAR_PARRAFO
+    "per mille",   // CAR_POR_MIL
+    "less than or equal",   // CAR_MENOR_IGUAL
+    "greater than or equal",   // CAR_MAYOR_IGUAL
+    "not equal",   // CAR_DISTINTO
+    "almost equal",   // CAR_APROX
+    "infinity",   // CAR_INFINITO
+    "square root",   // CAR_RAIZ
+    "Greek letter pi",   // CAR_PI
+    "left arrow",   // CAR_FLECHA_IZQ
+    "right arrow",   // CAR_FLECHA_DER
+    "up arrow",   // CAR_FLECHA_ARRIBA
+    "down arrow",   // CAR_FLECHA_ABAJO
+    "check mark",   // CAR_VISTO
+    "cross mark",   // CAR_ASPA
+    "star",   // CAR_ESTRELLA
+    "heart",   // CAR_CORAZON
+    "the long warning can't be gone through entirely or the buttons are not in view",   // TXT_AVISO_LARGO_MAL
+    "the warning does not show U+%04X right (the character with its code, or its name if the screen does not have it)",   // TXT_NOMBRE_CARACTER_MAL
+    "changing the language changes the USB keyboard",   // USB_EL_IDIOMA_CAMBIA_EL_TECLADO
+    "File typed (1 line break). Save it on the computer.",   // ESCRITO_EL_ARCHIVO_1_LINEA
+    "1 character that this keyboard can't make was skipped.",   // TXT_SE_SALTO_1_CARACTER
+    "%u characters that this keyboard can't make were skipped.",   // TXT_SE_SALTARON_N_CARACTERES
+    "Type with look-alikes",   // ESCRIBIR_CON_PARECIDOS
+    "«Type with look-alikes» replaces it with «%s».",   // TXT_PARECIDOS_ESE
+    "«Type with look-alikes» replaces 1 of them with a similar one that can be made: %s with «%s».",   // TXT_PARECIDOS_1_DE_N
+    "«Type with look-alikes» replaces %u of them with similar ones that can be made (for example, %s with «%s»).",   // TXT_PARECIDOS_N
+    "1 character was replaced with a look-alike.",   // TXT_SE_CAMBIO_1_PARECIDO
+    "%u characters were replaced with look-alikes.",   // TXT_SE_CAMBIARON_N_PARECIDOS
+    "the warning does not close with «Back» or with the Backspace key (focus on %s)",   // TXT_ATRAS_O_RETROCESO_NO_SALE
+    "with look-alikes it typed %u keys (should be %u) or does not say how many it replaced",   // TXT_PARECIDOS_MAL
+    "Put the cursor in an empty text editor (Notepad, Mousepad), never in a terminal or in VS Code.\nIt will take %s. Any key stops it.",   // AVISO_EDITOR_TXT_TARDARA
+    "Typing the file: %u %%\n%s left. Any key stops it.",   // ESCRIBIENDO_EL_ARCHIVO_PCT
+    "File typed (%u line breaks). Save it on the computer.",   // ESCRITO_EL_ARCHIVO_N_LINEAS
+    "about %u min",   // TIEMPO_UNOS_MIN
+    "about %u s",   // TIEMPO_UNOS_S
+    "\xEF\x8A\x87" "  Type over USB",   // ESCRIBIR_POR_USB_ARCHIVO
+    "Typing a .txt: one Enter per line, 5 s countdown, in chunks, and stopping",   // ESCRIBIR_UN_TXT_INTRO_EN_CADA
+    "the 5 s countdown does not show on top of everything",   // TXT_NO_SALE_LA_CUENTA_ATRAS_5
+    "typed %u keys (should be %u) and %u line-break Enters, or an unmarked Enter",   // TXT_TECLAS_E_INTRO_MAL
+    "when finished, the copy of the .txt is still in the PSRAM",   // TXT_LA_COPIA_SIGUE_EN_LA_PSRAM
+    "a key does not stop typing the .txt halfway",   // TXT_UNA_TECLA_NO_LO_PARA
+    "locking does not stop typing the .txt",   // TXT_BLOQUEAR_NO_LO_PARA
+    "with more than 5 minutes it does not ask first (or the focus is not on Cancel)",   // TXT_MAS_DE_5_MIN_NO_PREGUNTA
+    "A .txt uploaded through the web is typed over USB from the reader (Spanish and English keyboard)",   // UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE
+    "the reader does not open the uploaded file or has no «Type over USB» button",   // TXTW_EL_BOTON_NO_ESTA
+    "the file does not arrive unchanged: %u bytes uploaded and %u when opened",   // TXTW_NO_LLEGA_IGUAL
+    "with the Spanish keyboard not everything can be made: %u characters that can't be made, %u tabs and %u doubtful signs (they should be 0)",   // TXTW_ESPANOL_NO_SALE_TODO
+    "with the %s keyboard it does not start typing: %s",   // TXTW_NO_EMPIEZA
+    "with the %s keyboard: %u keys and %u Enter, instead of %u and %u",   // TXTW_TECLAS_MAL
+    "with the English (US) keyboard: it does not warn about the character %s on line %u or does not offer «Type the rest»: %s",   // TXTW_EN_INGLES_NO_AVISA
+    "the USB keyboard could not be changed for the test or left as it was (Settings → USB keyboard)",   // TXTW_NO_SE_PUDO_DEJAR_EL_TECLADO
+    "prueba_es.txt (%u bytes, %u line breaks) arrives unchanged; with the Spanish keyboard, complete (%u keys); with the English (US) one, it warns about %u characters (the first, %s) and types the rest",   // TXTW_TODO_BIEN
+    "a .txt with a Tab: it does not warn first or does not type it with the Tab key (%u Tab; %u keys of %u)",   // TXT_EL_TAB_NO_AVISA_O_NO_SALE
+    "a character that can't be made: the warning does not say which, where or singular/plural, or «Type the rest» does not skip it (%u keys of %u)",   // TXT_EL_CARACTER_QUE_NO_SALE_MAL
+    "3 lines and %u lines (%u keys, in chunks) with one Enter per line and no other; a key and locking stop it; %u min: asks first; a Tab: warns and types it with the Tab key; a character that can't be made: shows it (or says its name), says where, and is skipped or replaced with a look-alike; the long warning can be gone through entirely with the buttons in view; «Back» and the Backspace key close it",   // TXT_TODO_BIEN_RESUMEN
+    "Logging in by approving on the T-Deck: number, expiry, single use and lockout",   // ENTRAR_APROBANDO_EN_EL_TDECK
+    "it does not create the request or the number is not the expected one (1120)",   // APR_NO_CREA_LA_PETICION
+    "it accepts two requests at once",   // APR_DOS_PETICIONES_A_LA_VEZ
+    "the request can be seen with another code",   // APR_OTRO_CODIGO_VE_LA_PETICION
+    "the request does not wait for the T-Deck's answer",   // APR_NO_ESPERA_LA_RESPUESTA
+    "the «Yes» does not arrive or works more than once",   // APR_EL_SI_VALE_MAS_DE_UNA_VEZ
+    "the request does not expire in time",   // APR_NO_CADUCA
+    "a «Yes» does not reset the «No» in a row",   // APR_UN_SI_NO_PONE_A_CERO
+    "the «No» does not reach the browser",   // APR_EL_NO_NO_LLEGA
+    "after %u «No» in a row it is not locked for 5 min",   // APR_NO_SE_BLOQUEA
+    "the lockout does not end after 5 min",   // APR_EL_BLOQUEO_NO_SE_ACABA
+    "when Transferir is turned off, something of the request remains",   // APR_OLVIDAR_DEJA_ALGO
+    "it does not read the request code",   // APR_NO_LEE_EL_CODIGO
+    "4-digit number; expires after %u s; the «Yes» works only once; %u «No» in a row = %u min without requests; a «Yes» resets them",   // APR_TODO_BIEN
+    "Transferir's «Type over USB» buttons (pretend computer)",   // BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR
+    "«%s»: %u keys arrived (should be %u), or an Enter or a Tab",   // BOTON_USB_DE_TRANSFERIR_MAL
+    "Wi-Fi key, address and web password: %u keys, with no Enter or Tab",   // BOTONES_USB_DE_TRANSFERIR_BIEN
+    "Logging in by approving on the T-Deck, with the test browser",   // ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD
+    "the page does not learn that login is by approving: %s",   // APR_MODO_MAL
+    "when approving, it logs in with the web password (or counts as a failure): %s",   // APR_ENTRA_CON_LA_CONTRASENA
+    "asking for permission: %s",   // APR_PEDIR_MAL
+    "the T-Deck does not show «Let in?» with the number %s (or the focus is not on «No»)",   // APR_EL_PANEL_NO_ENSENA_EL_NUMERO
+    "while the T-Deck does not answer, it does not say to wait: %s",   // APR_NO_ESPERA
+    "the «No» does not reach the browser (or the panel is still shown): %s",   // APR_EL_NO_NO_LLEGA_2
+    "the «Yes» does not open the session: %s",   // APR_EL_SI_NO_ABRE_LA_SESION
+    "the number (%s) shows on the T-Deck; «No» does not let in; «Yes» opens the session only once; when approving, the password does not work",   // APR_TDECK_TODO_BIEN
     "It cannot be typed: it has letters that are not on the English (US) keyboard, like ñ or accents. If the computer has the Spanish keyboard, choose \"Spanish\" in Settings → USB keyboard.",   // NO_SE_PUEDE_ESCRIBIR_LLEVA
     "It cannot be typed: it has some character that is not on the Spanish keyboard.",   // NO_SE_PUEDE_ESCRIBIR_LLEVA_ALGUN
     "Type",   // ESCRIBIR
@@ -5032,7 +5352,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "the plan goes in PSRAM, each key is erased when typed and at the end it leaves entirely; internal RAM: %+ld B",   // EL_PLAN_VA_EN_LA_PSRAM_CADA
     "the layout, the speed or the rhythm are not saved in the NVS",   // LA_DISTRIBUCION_O_LA_VELOCIDAD
     "they could not be left as they were",   // NO_SE_PUDIERON_DEJAR_COMO
-    "saved in the NVS (key \"usb\") and left as they were: %s, %s, natural rhythm: %s",   // SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y
+    "saved in the NVS (key \"usb\") and left as they were: %s, %s, natural rhythm: %s; changing the language does not touch them",   // SE_GUARDAN_EN_LA_NVS_CLAVE_USB_Y
     "without natural rhythm, the pauses are not all equal (%u and %u ms)",   // SIN_RITMO_NATURAL_LAS_PAUSAS_NO
     "with natural rhythm, a pause is out of range: %u ms (it must be from %u to %u)",   // CON_RITMO_NATURAL_UNA_PAUSA_SE
     "with natural rhythm, the pauses hardly change (%u different)",   // CON_RITMO_NATURAL_LAS_PAUSAS_CASI

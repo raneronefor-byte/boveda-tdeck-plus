@@ -265,6 +265,10 @@ void ui_grab_ruta(const char *fid, char *out, size_t n);
 // Para las pruebas de Diagnóstico (autoprueba_web_equipo.cpp): bóveda de prueba de ui_bd.cpp y contador de
 // fallos de prueba (el de la NVS no se toca; pasado el límite, se para pero no se bloquea).
 bool ui_transferir_prueba_encender(char *d, size_t n, bool https);   // con el modo que elige la prueba
+bool ui_transferir_prueba_aprobar(bool si);   // entrar aprobando (sí) o con contraseña, en la sesión de prueba
+bool ui_transferir_prueba_apr_panel(char *txt, size_t n);   // el panel «¿Dejar entrar?» se ve (foco en «No») y su texto
+bool ui_transferir_prueba_apr_responder(bool si);   // pulsa «Sí» o «No» en el panel
+bool ui_transferir_prueba_usb(uint8_t cual, uint16_t *recibidas, uint16_t *esperadas, bool *intro);   // botones USB
 bool ui_transferir_prueba_en_marcha();     // lo encendió una prueba (el Wi-Fi está reservado para ella)
 bool ui_transferir_prueba_modo(bool https, char *d, size_t n);       // como el botón de Configuración (y guarda)
 size_t ui_transferir_prueba_lista(char *primero, size_t n);         // rehace «Archivos guardados»: cuántos y el 1.º
@@ -272,6 +276,7 @@ size_t ui_transferir_prueba_lista(char *primero, size_t n);         // rehace «
 // que se borra, soltarla con mem_liberar), cuántos trozos y el mayor (bytes). nullptr si no se pudo abrir.
 #define TR_TROZO_VER 200   // bytes de texto por trozo del lector (unas 5 líneas; 7 con la letra grande)
 char *ui_transferir_prueba_ver(uint32_t id, size_t *n, uint32_t *trozos, size_t *mayor, bool *utf8_ok);
+bool ui_transferir_prueba_txt(uint32_t id, char *d, size_t n);   // un .txt subido por la web, escrito por USB
 uint32_t ui_transferir_prueba_cerrar_ver();  // cierra el lector: lo que queda dentro (0 = nada)
 bool ui_transferir_prueba_apagar(char *d, size_t n);
 void ui_transferir_prueba_paso();          // lo que haría ui_loop: atender al navegador y guardar
@@ -300,6 +305,11 @@ enum ResUsb : uint8_t {
 // 'titulo' sale arriba en la capa («Escribir la contraseña»). 'fin' recibe el resultado y un texto para enseñarlo
 // (también si no empezó). false si no empezó (entonces ya llamó a 'fin').
 bool ui_usb_escribir(const char *a, const char *tras_tab, const char *titulo, void (*fin)(ResUsb r, const char *txt));
+// Escribir un .txt: 'n' bytes de texto UTF-8 (se copian a la PSRAM al empezar y se borran al
+// acabar). Cada salto de línea se escribe con Intro (la única excepción). Antes avisa de poner el cursor en un editor
+// vacío y dice cuánto tardará; si son más de 5 minutos (o lleva signos dudosos), pide confirmación. Cuenta atrás de
+// 5 s y el progreso mientras escribe. Lo paran lo mismo que en ui_usb_escribir (y bloquear el T-Deck).
+bool ui_usb_escribir_txt(const char *txt, size_t n, const char *titulo, void (*fin)(ResUsb r, const char *txt));
 bool ui_usb_activo();                  // la capa está abierta (aviso de signos, cuenta atrás o escribiendo)
 bool ui_usb_atender(uint8_t accion);   // con la capa abierta: Atrás, Salir, la bola larga… cancelan (true = atendida)
 void ui_usb_cancelar();                // sin avisar a nadie: al bloquear y al rehacer las pantallas

@@ -56,7 +56,8 @@ tus usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
 - En cada contraseña guardada, tres botones: «Escribir usuario», «Escribir contraseña» y «Usuario + Tab +
   contraseña». Están en gris si no hay ningún ordenador conectado; arriba, un icono de USB dice si lo hay.
 - Al pulsar uno, una cuenta atrás de 3 segundos te deja poner el cursor en el campo del ordenador. Nunca pulsa
-  Intro, y el Tab solo va entre el usuario y la contraseña.
+  Intro (la única excepción: al escribir un archivo de texto, ver «Transferir por la web»), y el Tab solo va
+  entre el usuario y la contraseña.
 - Lo paran cualquier tecla del T-Deck, la bola, tocar la pantalla, bloquearlo o quitar el cable. Con la bóveda
   bloqueada no escribe nada.
 - **Cambiar la contraseña de una web**, paso a paso: «Escribir antigua» → «Generar nueva» → «Escribir nueva» (la
@@ -131,10 +132,20 @@ sales del Generador sin guardarla, pregunta si quieres guardarla.
 
 ### Transferir por la web
 - El T-Deck crea su propia red Wi-Fi (con nombre y clave nuevos cada vez, y un código QR para conectar el móvil).
+  La clave son 5 palabras y un número (como Caballo.Puerta.Nube.Lento.Mar.27), fácil de teclear.
+- La red, la clave y la dirección salen en letra grande. Con el cable USB puesto, unos botones las escriben por ti
+  en el ordenador (y también la contraseña web), como un teclado.
+- Para entrar en la página, a elegir en Configuración → Transferir: con la contraseña web (o su código QR) o
+  aprobando en el T-Deck (el navegador enseña un número y el T-Deck el mismo: entras si dices «Sí» en el T-Deck).
 - Desde el navegador del móvil puedes ver y editar las notas y las contraseñas, subir y bajar archivos de texto,
   escuchar y bajar las grabaciones de voz (`.wav`) e importar el CSV de contraseñas de Google.
 - Con http o con https (con un certificado creado en el propio T-Deck), a elegir.
 - Se apaga sola: la sesión caduca a los 5 minutos sin uso y la red, a los 10 (30 como máximo).
+- Transferir → «Archivos guardados»: los archivos de texto se leen en el T-Deck y se pueden escribir por USB en el
+  ordenador. Pon antes el cursor en un editor de texto vacío (Bloc de notas, Mousepad), nunca en una terminal ni en
+  VS Code: cada salto de línea se escribe con Intro y cada tabulador con Tab. Antes dice cuánto tardará y cualquier
+  tecla lo para. Si un carácter no sale con la distribución elegida en Configuración → Teclado USB, dice cuál y dónde,
+  y puedes escribir el resto sin él o cambiarlo por otro parecido que sí salga («Escribir con parecidos»).
 
 ### Diagnóstico
 - Configuración → Diagnóstico → «Probarlo todo» hace más de 200 pruebas automáticas con datos falsos (cifrado,

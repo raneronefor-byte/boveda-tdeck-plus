@@ -12,6 +12,7 @@
 #include "csv_import.h"
 #include "memoria.h"
 #include "textos.h"
+#include "utilidades.h"
 #include "web.h"
 
 namespace {
@@ -65,10 +66,21 @@ static bool w_claves(char *d, size_t n)
     const uint8_t a_ssid[WEB_SSID_AZAR] = {0x00, 0x44, 0x32, 0x14};
     web_ssid(a_ssid, s);
     if (strcmp(s, NO_T("Boveda-ABCDEF"))) return mal(d, n, TXT(NOMBRE_DE_LA_RED), s);
-    uint8_t a_wpa[WEB_WPA_AZAR];
-    for (int i = 0; i < WEB_WPA_AZAR; i++) a_wpa[i] = (uint8_t)(i + 1);
-    web_clave_wpa(a_wpa, w);
-    if (strcmp(w, "aebag-bafay-dqqci-kbmga")) return mal(d, n, TXT(CLAVE_DEL_WI_FI_MAL_FORMADA));
+    // La clave del Wi-Fi: 5 palabras y un número, como «Fácil de recordar», y su QR cabe.
+    for (int i = 0; i < 20; i++) {
+        char q[WEB_QR_MAX];
+        if (!gen_facil(w, sizeof(w)) || !gen_facil_valida(w) || strlen(w) > 63 ||
+            !web_qr_wifi(NO_T("Boveda-ABCDEF"), w, q, sizeof(q)))
+            return mal(d, n, TXT(CLAVE_DEL_WI_FI_MAL_FORMADA));
+        cripto_borrar(q, sizeof(q));
+    }
+    cripto_borrar(w, sizeof(w));
+    // La más larga posible (5 palabras de 9 letras) también cabe en el QR.
+    {
+        char q[WEB_QR_MAX];
+        if (!web_qr_wifi(NO_T("Boveda-ABCDEF"), NO_T("Aaaaaaaaa.Bbbbbbbbb.Ccccccccc.Ddddddddd.Eeeeeeeee.99"), q, sizeof(q)))
+            return mal(d, n, TXT(LA_CLAVE_MAS_LARGA_NO_CABE_QR));
+    }
     const uint8_t a_c[WEB_CLAVE_AZAR] = {0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x0f, 0xed};
     web_clave_web(a_c, c);
     if (strcmp(c, "ci2f-m6e2-xtpp-ad7n")) return mal(d, n, TXT(CONTRASENA_WEB_MAL_FORMADA));
@@ -813,6 +825,82 @@ static bool w_entrar(char *d, size_t n)
     return true;
 }
 
+// --- Entrar aprobando en el T-Deck ----------------------------------------------------------
+static bool w_aprobar(char *d, size_t n)
+{
+    Aprobacion a;
+    uint8_t azar[WEB_APR_AZAR];
+    for (int i = 0; i < WEB_APR_AZAR; i++) azar[i] = (uint8_t)i;   // número: 0x13121110 % 10000 = 1120
+    uint32_t esp = 0, t = 1000;
+    if (web_apr_pedir(a, azar, t, &esp) != PEDIR_OK || a.numero != 1120 || !web_apr_pendiente(a, t))
+        return mal(d, n, TXT(APR_NO_CREA_LA_PETICION));
+    if (web_apr_pedir(a, azar, t + 10, &esp) != PEDIR_OCUPADO) return mal(d, n, TXT(APR_DOS_PETICIONES_A_LA_VEZ));
+    uint8_t otro[WEB_SESION_TAM];
+    memcpy(otro, azar, sizeof(otro));
+    otro[5] ^= 1;
+    if (web_apr_consultar(a, otro, t + 20) != APR_NINGUNA) return mal(d, n, TXT(APR_OTRO_CODIGO_VE_LA_PETICION));
+    if (web_apr_consultar(a, azar, t + 30) != APR_ESPERA) return mal(d, n, TXT(APR_NO_ESPERA_LA_RESPUESTA));
+    JsonDocument doc(&s_asig);
+    RespuestaWeb r;
+    if (!web_apr_respuesta_pedir(r, a) || r.estado != 200 || deserializeJson(doc, r.cuerpo, r.n) ||
+        strcmp(doc["pide"] | "", "000102030405060708090a0b0c0d0e0f") || strcmp(doc["numero"] | "", "1120") ||
+        (doc["caduca_s"] | 0) != (int)(WEB_APR_CADUCA_MS / 1000u))
+        return web_respuesta_soltar(r), mal(d, n, TXT(RESPUESTA_AL_ENTRAR_MAL), r.cuerpo ? r.cuerpo : TXT(NADA));
+    web_respuesta_soltar(r);
+    // «Sí»: el navegador lo sabe UNA vez.
+    if (!web_apr_responder(a, true, t + 40) || web_apr_consultar(a, azar, t + 50) != APR_APROBADA ||
+        web_apr_consultar(a, azar, t + 60) != APR_NINGUNA || web_apr_responder(a, true, t + 70))
+        return mal(d, n, TXT(APR_EL_SI_VALE_MAS_DE_UNA_VEZ));
+    // Caduca.
+    t = 100000;
+    if (web_apr_pedir(a, azar, t, &esp) != PEDIR_OK || !web_apr_pendiente(a, t + WEB_APR_CADUCA_MS - 1000) ||
+        web_apr_pendiente(a, t + WEB_APR_CADUCA_MS + 1) || web_apr_responder(a, true, t + WEB_APR_CADUCA_MS + 2) ||
+        web_apr_consultar(a, azar, t + WEB_APR_CADUCA_MS + 3) != APR_NINGUNA)
+        return mal(d, n, TXT(APR_NO_CADUCA));
+    // Un «Sí» pone a cero los «No» seguidos.
+    t = 300000;
+    for (int i = 0; i < 2 * WEB_APR_MAX_RECHAZOS; i++) {
+        bool si = i == WEB_APR_MAX_RECHAZOS - 1;
+        t += 100;
+        if (web_apr_pedir(a, azar, t, &esp) != PEDIR_OK || !web_apr_responder(a, si, t + 1) ||
+            web_apr_consultar(a, azar, t + 2) != (si ? APR_APROBADA : APR_RECHAZADA))
+            return mal(d, n, TXT(APR_UN_SI_NO_PONE_A_CERO));
+        if (i == 2 * WEB_APR_MAX_RECHAZOS - 2) break;   // (justo antes del que bloquearía)
+    }
+    // WEB_APR_MAX_RECHAZOS «No» seguidos: bloqueado WEB_APR_BLOQUEO_MS.
+    web_apr_olvidar(a);
+    t = 0xFFFFF000u;   // (también cuando millis() da la vuelta)
+    for (int i = 0; i < WEB_APR_MAX_RECHAZOS; i++) {
+        t += 100;
+        if (web_apr_pedir(a, azar, t, &esp) != PEDIR_OK || !web_apr_responder(a, false, t + 1) ||
+            web_apr_consultar(a, azar, t + 2) != APR_RECHAZADA)
+            return mal(d, n, TXT(APR_EL_NO_NO_LLEGA));
+    }
+    t += 10;
+    if (web_apr_pedir(a, azar, t, &esp) != PEDIR_BLOQUEADO || esp + 1000 < WEB_APR_BLOQUEO_MS || esp > WEB_APR_BLOQUEO_MS)
+        return mal(d, n, TXT(APR_NO_SE_BLOQUEA), (unsigned)WEB_APR_MAX_RECHAZOS);
+    if (web_apr_pedir(a, azar, t + WEB_APR_BLOQUEO_MS, &esp) != PEDIR_OK)
+        return mal(d, n, TXT(APR_EL_BLOQUEO_NO_SE_ACABA));
+    web_apr_olvidar(a);
+    if (a.estado != APR_NINGUNA || a.numero || a.rechazos || a.bloqueo_hasta) return mal(d, n, TXT(APR_OLVIDAR_DEJA_ALGO));
+    for (int i = 0; i < WEB_SESION_TAM; i++)
+        if (a.id[i]) return mal(d, n, TXT(APR_OLVIDAR_DEJA_ALGO));
+    // Lo que manda el navegador.
+    uint8_t id[WEB_SESION_TAM];
+    static const char BIEN[] = "{\"pide\":\"000102030405060708090a0b0c0d0e0f\"}";
+    if (!web_apr_leer(BIEN, sizeof(BIEN) - 1, id) || memcmp(id, azar, WEB_SESION_TAM))
+        return mal(d, n, TXT(APR_NO_LEE_EL_CODIGO));
+    static const char *const MALOS[] = {"", "{", "[]", "{\"pide\":1}", "{\"pide\":\"0001\"}", "{\"otro\":\"x\"}"};
+    for (const char *m : MALOS)
+        if (web_apr_leer(m, strlen(m), id)) return mal(d, n, TXT(NO_RECHAZA), m);
+    if (!web_respuesta_modo(r, true) || r.estado != 200 || deserializeJson(doc, r.cuerpo, r.n) || !(doc["aprobar"] | false))
+        return web_respuesta_soltar(r), mal(d, n, TXT(RESPUESTA_AL_ENTRAR_MAL), r.cuerpo ? r.cuerpo : TXT(NADA));
+    web_respuesta_soltar(r);
+    snprintf(d, n, TXT(APR_TODO_BIEN), (unsigned)(WEB_APR_CADUCA_MS / 1000u), (unsigned)WEB_APR_MAX_RECHAZOS,
+             (unsigned)(WEB_APR_BLOQUEO_MS / 60000u));
+    return true;
+}
+
 // --- La página: nada se queda en el navegador ----------------------------
 static bool contiene(const uint8_t *b, size_t n, const char *x, size_t desde = 0, size_t *donde = nullptr)
 {
@@ -895,6 +983,7 @@ const Prueba PRUEBAS_WEB[] = {
     {TX_BASE_DE_DATOS_VERSION_6, 0, w_bd_v4},
     {TX_LISTA_DE_GRABACIONES_PARA_LA_WEB, 0, w_grabaciones},
     {TX_ENTRAR_CONTRASENA_WEB_O_CODIGO, 0, w_entrar},
+    {TX_ENTRAR_APROBANDO_EN_EL_TDECK, 0, w_aprobar},
     {TX_LA_PAGINA_NO_GUARDA_NADA_EN_EL, 0, w_pagina},
 };
 const size_t N_PRUEBAS_WEB = sizeof(PRUEBAS_WEB) / sizeof(PRUEBAS_WEB[0]);

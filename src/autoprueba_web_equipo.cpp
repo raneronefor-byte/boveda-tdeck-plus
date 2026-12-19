@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "archivo_prueba.h"
 #include "auth.h"
 #include "autoprueba.h"
 #include "basedatos.h"
@@ -974,6 +975,93 @@ static bool t_http_entrar(char *d, size_t n)
     return true;
 }
 
+// Los botones «Escribir por USB» de la pantalla de Transferir (6.5), con el ordenador de mentira.
+static bool t_http_usb(char *d, size_t n)
+{
+    static const IdTexto QUE[] = {TX_USB_CLAVE_DEL_WI_FI, TX_USB_DIRECCION, TX_USB_CONTRASENA_WEB};
+    uint16_t total = 0;
+    for (uint8_t i = 0; i < 3; i++) {
+        uint16_t r = 0, e = 0;
+        bool intro = false;
+        bool ok = ui_transferir_prueba_usb(i, &r, &e, &intro);
+        if (!ok || intro || r != e || !e)
+            return mal(d, n, TXT(BOTON_USB_DE_TRANSFERIR_MAL), texto_de(QUE[i]), (unsigned)r, (unsigned)e);
+        total += r;
+    }
+    snprintf(d, n, TXT(BOTONES_USB_DE_TRANSFERIR_BIEN), (unsigned)total);
+    return true;
+}
+
+// Entrar aprobando en el T-Deck (6.5): el navegador pide permiso, el T-Deck enseña el mismo número y responde.
+static bool t_http_aprobar(char *d, size_t n)
+{
+    ui_transferir_prueba_fallos(0);
+    bool ok = false;
+    char num[8], pide[40], b[64], panel[120];
+    do {
+        if (!ui_transferir_prueba_aprobar(true)) {
+            mal(d, n, TXT(TRANSFERIR_NO_ESTA_ENCENDIDO));
+            break;
+        }
+        if (!pedir(NO_T("GET"), "/api/modo", nullptr, false) || s_c->estado != 200 || !resp_tiene("\"aprobar\":true")) {
+            mal(d, n, TXT(APR_MODO_MAL), que_paso());
+            break;
+        }
+        snprintf(b, sizeof(b), "{\"clave\":\"%s\"}", ui_transferir_prueba_clave());
+        bool con_clave = pedir(NO_T("POST"), "/api/entrar", b, false) && s_c->estado == 200;
+        cripto_borrar(b, sizeof(b));
+        if (con_clave || ui_transferir_prueba_fallos_ahora() != 0) {
+            mal(d, n, TXT(APR_ENTRA_CON_LA_CONTRASENA), que_paso());
+            break;
+        }
+        // «No»: el navegador se entera y no entra.
+        if (!pedir(NO_T("POST"), "/api/pedir", "{}", false) || s_c->estado != 200 || !json_txt("pide", pide, sizeof(pide)) ||
+            !json_txt("numero", num, sizeof(num)) || strlen(num) != 4) {
+            mal(d, n, TXT(APR_PEDIR_MAL), que_paso());
+            break;
+        }
+        if (!ui_transferir_prueba_apr_panel(panel, sizeof(panel)) || !strstr(panel, num)) {
+            mal(d, n, TXT(APR_EL_PANEL_NO_ENSENA_EL_NUMERO), num);
+            break;
+        }
+        snprintf(b, sizeof(b), "{\"pide\":\"%s\"}", pide);
+        if (!pedir(NO_T("POST"), "/api/pedido", b, false) || s_c->estado != 200 || !resp_tiene("\"espera\":true")) {
+            mal(d, n, TXT(APR_NO_ESPERA), que_paso());
+            break;
+        }
+        ui_transferir_prueba_apr_responder(false);
+        if (!pedir(NO_T("POST"), "/api/pedido", b, false) || s_c->estado != 403 ||
+            ui_transferir_prueba_apr_panel(panel, sizeof(panel))) {
+            mal(d, n, TXT(APR_EL_NO_NO_LLEGA_2), que_paso());
+            break;
+        }
+        // «Sí»: entra una sola vez.
+        if (!pedir(NO_T("POST"), "/api/pedir", "{}", false) || s_c->estado != 200 || !json_txt("pide", pide, sizeof(pide))) {
+            mal(d, n, TXT(APR_PEDIR_MAL), que_paso());
+            break;
+        }
+        snprintf(b, sizeof(b), "{\"pide\":\"%s\"}", pide);
+        ui_transferir_prueba_apr_responder(true);
+        s_token[0] = 0;
+        if (!pedir(NO_T("POST"), "/api/pedido", b, false) || s_c->estado != 200 || !json_txt("token", s_token, sizeof(s_token)) ||
+            !pedir(NO_T("GET"), "/api/estado") || s_c->estado != 200) {
+            mal(d, n, TXT(APR_EL_SI_NO_ABRE_LA_SESION), que_paso());
+            break;
+        }
+        if (!pedir(NO_T("POST"), "/api/pedido", b, false) || s_c->estado != 409) {
+            mal(d, n, TXT(APR_EL_SI_VALE_MAS_DE_UNA_VEZ));
+            break;
+        }
+        ok = true;
+    } while (false);
+    cripto_borrar(pide, sizeof(pide));
+    cripto_borrar(b, sizeof(b));
+    // Como estaba: con la contraseña.
+    if (!ui_transferir_prueba_aprobar(false) || (ok && !entrar_con_clave())) return ok ? mal(d, n, TXT(CON_LA_CONTRASENA_WEB), que_paso()) : false;
+    if (ok) snprintf(d, n, TXT(APR_TDECK_TODO_BIEN), num);
+    return ok;
+}
+
 // ¿'a' y 'b' son el mismo texto sin contar los saltos de línea? (el lector quita los de donde parte un trozo)
 static bool igual_sin_saltos(const char *a, size_t na, const char *b, size_t nb)
 {
@@ -1058,6 +1146,28 @@ static bool t_http_lector(char *d, size_t n)
     return ok;
 }
 
+// Un .txt subido por la web de verdad (el archivo de prueba de pruebas/escribir_txt/prueba_es.txt, como lo manda
+// la página: el nombre, un salto de línea y el contenido) se escribe por USB desde el lector (6.5).
+static bool t_http_txt(char *d, size_t n)
+{
+    static const char NOMBRE[] = NO_T("prueba_es.txt\n");
+    size_t nn = strlen(NOMBRE), na = strlen(ARCHIVO_PRUEBA_ES);
+    char *t = (char *)mem_reservar(nn + na + 1);
+    if (!t) return mal(d, n, TXT(NO_HAY_MEMORIA));
+    memcpy(t, NOMBRE, nn);
+    memcpy(t + nn, ARCHIVO_PRUEBA_ES, na + 1);
+    long id = -1;
+    bool ok = pedir(NO_T("POST"), "/api/archivo", t, true, "application/octet-stream", nn + na) && s_c->estado == 200 &&
+              (id = json_num("id")) > 0;
+    mem_liberar(t);
+    if (!ok) return mal(d, n, TXT(SUBIR), que_paso());
+    ok = ui_transferir_prueba_txt((uint32_t)id, d, n);
+    char b[40];
+    snprintf(b, sizeof(b), "{\"id\":%ld}", id);
+    if (!pedir(NO_T("POST"), "/api/archivo/borrar", b) || s_c->estado != 200) return mal(d, n, TXT(BORRAR_3), que_paso());
+    return ok;
+}
+
 static bool t_apagar(char *d, size_t n)
 {
     char a[64];
@@ -1124,7 +1234,10 @@ const Prueba PRUEBAS_WEB_EQUIPO[] = {
     {TX_ENCENDER_POR_HTTP_LO_DE_POR, PR_CRITICA, t_http_encender},
     {TX_LA_PAGINA_POR_HTTP, 0, encendido<t_http_pagina>},
     {TX_ENTRAR_POR_HTTP_CODIGO_QR_Y, 0, encendido<t_http_entrar>},
+    {TX_BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR, 0, encendido<t_http_usb>},
+    {TX_ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD, 0, encendido<t_http_aprobar>},
     {TX_ARCHIVOS_GUARDADOS_LISTA_Y, 0, encendido<t_http_lector>},
+    {TX_UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE, 0, encendido<t_http_txt>},
     {TX_APAGAR_NO_QUEDA_NADA_ENCENDIDO, PR_SIEMPRE, t_apagar},
     {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, t_devolver},
 };

@@ -22,7 +22,7 @@ enum VelUsb : uint8_t { VEL_NORMAL = 0, VEL_LENTA = 1 };
 #define HIDT_TAB     0x2B
 #define HIDT_ESPACIO 0x2C
 #define HIDT_BLOQ    0x39   // Bloq Mayús
-#define HIDT_INTRO   0x28   // NUNCA se pulsa
+#define HIDT_INTRO   0x28   // NUNCA se pulsa (salvo los saltos de línea de un .txt: TU_INTRO_TXT, abajo)
 #define HIDT_INTRO_N 0x58   // Intro del teclado numérico: NUNCA se pulsa
 
 struct TeclaUsb {
@@ -118,3 +118,41 @@ uint8_t tu_segundos(const EscritorUsb &e, uint32_t ahora);
 // esta al doble).
 uint32_t tu_pausa_tecla(VelUsb v);
 uint32_t tu_pausa_entre(VelUsb v);
+
+// --- Escribir un .txt ------------------------------------------------------------------------
+// La ÚNICA excepción a «nunca Intro»: cada salto de línea de un .txt se escribe con Intro. En el plan va como
+// {TU_INTRO_TXT, HIDT_INTRO}: un modificador que no existe en ningún teclado y que solo pone tu_planear_txt.
+// pulsar() lo manda así a SalidaUsb::enviar, que solo deja pasar Intro con esa marca (y lo envía sin
+// modificadores). Cualquier otro Intro se sigue rechazando, también en el envío de verdad (usb_hid_esp.cpp).
+#define TU_INTRO_TXT  0xFF
+#define TU_TXT_TROZO  512    // teclas de cada trozo del plan: se va rellenando mientras escribe (tu_rellenar_txt)
+#define TU_TXT_CUENTA_MS 5000   // la cuenta atrás de un .txt: 5 s (las contraseñas, TU_CUENTA_MS)
+struct InfoTxt {
+    uint32_t caracteres = 0;      // sin contar los '\r' (un CRLF es un salto de línea)
+    uint32_t teclas = 0;          // las que se pulsarán (con los Intro)
+    uint32_t lineas = 0;          // saltos de línea
+    uint32_t dudosos = 0;         // CAR_DUDOSO (se avisa antes)
+    uint32_t imposibles = 0;      // CAR_NO (caracteres que no hay en la distribución…): se saltan si se escribe igual
+    uint32_t linea_imposible = 0; // línea (desde 1) del primer imposible
+    uint32_t primer_imposible = 0;// su código Unicode (0xFFFD si era un byte que no es UTF-8)
+    uint32_t tabs = 0;            // tabuladores: en un .txt se escriben con la tecla Tab (se avisa antes)
+    uint32_t con_parecido = 0;    // de los que no salen, cuántos tienen un parecido que sí sale (tu_parecido)
+    uint32_t primer_parecido = 0; // el primero de ellos (código Unicode), para el ejemplo del aviso
+    uint32_t cambiados = 0;       // midiendo «con parecidos»: cuántos se cambian (ya no cuentan como imposibles)
+};
+// Un parecido que sí sale con la distribución 'd' para un carácter que no sale («°» → «º», «℃» → «ºC», comillas
+// curvas → rectas, rayas → guion, letras con tilde → sin tilde en inglés EE. UU.…), o nullptr si no hay ninguno.
+// Solo caracteres que salen sin avisar (nunca uno dudoso). Para «Escribir con parecidos» de un .txt.
+const char *tu_parecido(uint32_t cp, DistUsb d);
+// Repasa el texto entero ('n' bytes, UTF-8) con la distribución 'd'. Los tabuladores son la tecla Tab; los
+// caracteres que no salen se cuentan y, si se escribe igual, se saltan (no se pulsa nada por ellos). Con
+// 'parecidos', los que tienen un parecido se cambian por él (van a 'cambiados' y a 'teclas', no a 'imposibles').
+void tu_txt_medir(const char *txt, size_t n, DistUsb d, InfoTxt &out, bool parecidos = false);
+// Lo que tardará (ms, aproximado) en escribir 'teclas' con esa velocidad (y con el ritmo natural, la media).
+uint32_t tu_txt_ms(uint32_t teclas, VelUsb v, bool natural);
+// Primer trozo del plan (hasta TU_TXT_TROZO teclas) desde el byte '*pos', que avanza. false si no hay memoria o
+// no queda nada. El plan se da a tu_empezar como el de una contraseña.
+bool tu_planear_txt(PlanUsb &p, const char *txt, size_t n, size_t *pos, DistUsb d, bool parecidos = false);
+// Mientras escribe un .txt: si al plan le quedan pocas teclas, pasa las que faltan al principio y lo rellena desde
+// '*pos'. Llamarlo antes de cada tu_paso. Devuelve cuántas teclas añadió (0 si no hacía falta o ya no queda texto).
+uint32_t tu_rellenar_txt(EscritorUsb &e, const char *txt, size_t n, size_t *pos, DistUsb d, bool parecidos = false);
