@@ -871,7 +871,7 @@ enum IdTexto : uint16_t {
     TX_BLOQUEO_AUTOMATICO_A_MITAD_DE,   // Bloqueo automático a mitad de escribir
     TX_BASE_DE_DATOS_DANADA_AVISO_ROJO,   // Base de datos dañada: aviso rojo
     TX_ESTRES_DE_MEMORIA_TARDA_UNOS,   // Estrés de memoria (tarda unos segundos)
-    TX_SOLO_UN_TECLADO_LO_QUE_VE_EL,   // Solo un teclado: lo que ve el ordenador
+    TX_SOLO_UN_TECLADO_LO_QUE_VE_EL,   // Solo teclado y ratón: lo que ve el ordenador
     TX_NADIE_PUEDE_REINICIARLO_NI,   // Nadie puede reiniciarlo ni ponerlo en modo descarga por USB
     TX_ESCRIBE_LO_QUE_DEBE_ESPANOL_E,   // Escribe lo que debe (español e inglés)
     TX_NUNCA_PULSA_INTRO_EL_TAB_SOLO,   // Nunca pulsa Intro; el Tab, solo entre usuario y contraseña
@@ -1999,11 +1999,12 @@ enum IdTexto : uint16_t {
     TX_EL_USB_NO_SE_ENCENDIO_AL,   // el USB no se encendió al arrancar
     TX_SE_PRESENTA_COMO_DEBE_SER_303A,   // se presenta como %04X:%04X (debe ser 303A:4004)
     TX_CLASE_DEL_DISPOSITIVO_DEBE_SER,   // clase del dispositivo %02X (debe ser 00: la dice la interfaz)
-    TX_INTERFACES_DE_TECLADO_DEBE_SER_1,   // %u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado)
+    TX_TECLADO_Y_RATON_DENTRO_MAL,   // dentro hay %u teclados, %u ratones y %u cosas más (debe ser 1, 1 y 0)
+    TX_INTERFACES_DE_TECLADO_DEBE_SER_1,   // %u interfaces, %u de teclado (debe ser 1 y 1: nada más que el tecla...
     TX_LLEVA_UN_DESCRIPTOR_DE_VARIAS,   // lleva un descriptor de varias funciones juntas (IAD): no debe
     TX_EL_NUMERO_DE_SERIE_ES_LA_MAC_DEL,   // el número de serie es la MAC del T-Deck: no debe
     TX_NUMERO_DE_SERIE_DEBE_SER_0001,   // número de serie «%s» (debe ser «0001», fijo)
-    TX_N_303A_4004_VERSION_1_INTERFAZ,   // 303A:4004, versión %X.%02X, 1 interfaz (teclado), sin puerto serie ...
+    TX_N_303A_4004_VERSION_1_INTERFAZ,   // 303A:4004, versión %X.%02X, 1 interfaz (teclado y ratón), sin puert...
     TX_NINGUNO_AHORA,   // ninguno ahora
     TX_CONECTADO,   // conectado
     TX_COMPILADO_CON_PUERTO_SERIE,   // compilado con puerto serie, pendrive o DFU por USB
@@ -3285,6 +3286,111 @@ enum IdTexto : uint16_t {
     TX_GUARDAR_EN_LA_PREGUNTA_NO_ABRE_LA,   // «Guardar» en la pregunta no abre la contraseña nueva con la generada
     TX_TRAS_GUARDARLA_SIGUE_PREGUNTANDO,   // tras guardarla, al salir sigue preguntando
     TX_ESCRIBE_LA_MISMA_DOS_VECES_SIN,   // escribe la misma contraseña dos veces (%u teclas cada vez, sin Intr...
+    TX_TR_P_LETRAS,   // Teclado y ratón: letras y signos (español e inglés)
+    TX_TR_P_ESPECIALES,   // Teclado y ratón: Intro, Retroceso, Tab, Esc, Supr, flechas y F1–F12
+    TX_TR_P_MODIFICADORES,   // Teclado y ratón: Ctrl, Alt, Mayús y Windows, para la siguiente tecla
+    TX_TR_P_MOVER,   // Teclado y ratón: mover el ratón con aceleración
+    TX_TR_P_CLIC,   // Teclado y ratón: clic, arrastrar, clic derecho y Ctrl+clic
+    TX_TR_P_DESPLAZAR,   // Teclado y ratón: «Desplazar» mueve la página
+    TX_TR_P_SOLTAR,   // Teclado y ratón: soltar todo, sin ordenador y si deja de responder
+    TX_TR_SIN_MEMORIA_PRUEBA,   // no hay memoria para el ordenador de mentira
+    TX_TR_TECLAS_N_DEBIAN_SER,   // %s: %u teclas pulsadas, debían ser %u
+    TX_TR_TECLA_ES_DEBIA_SER,   // %s: la tecla %u es %02X:%02X y debía ser %02X:%02X
+    TX_TR_QUEDO_ALGO_PULSADO,   // %s: quedó algo pulsado en el ordenador
+    TX_TR_NO_SALE_Y_ENVIO,   // U+%04X no existe en esta distribución y aun así se envió algo
+    TX_TR_NO_SE_ENVIO,   // %s: no se envió
+    TX_TR_LETRAS_BIEN,   // 13 caracteres con las dos distribuciones: las mismas teclas que «Es...
+    TX_TR_CODIGO_MAL,   // tecla especial %d: código %02X, debía ser %02X
+    TX_TR_ESPECIALES_BIEN,   // %u teclas especiales con su código, también Intro; nada queda pulsado
+    TX_TR_CTRL_NO_SE_PUSO,   // tocar Ctrl no lo pone
+    TX_TR_CTRL_NO_SE_QUITO,   // tocar Ctrl dos veces no lo quita (o envía algo)
+    TX_TR_CTRL_NO_SE_GASTO,   // Ctrl sigue puesto después de una tecla
+    TX_TR_WIN_ENVIO_ANTES,   // tocar Windows una vez ya envía algo
+    TX_TR_WIN_SOLA_MAL,   // Windows dos veces no envía la tecla de Windows sola (o no la suelta)
+    TX_TR_MODIFICADORES_BIEN,   // Ctrl+C, Ctrl+Alt+Supr, Mayús+á = Á; valen para una tecla, otro toqu...
+    TX_TR_PIXELES_MAL,   // con %d pulsos (velocidad %d) no se mueve bien
+    TX_TR_SIN_ACELERACION,   // sin aceleración con %d pulsos (velocidad %d)
+    TX_TR_VELOCIDAD_MAL,   // la velocidad %d no es más rápida que la anterior
+    TX_TR_INFORME_RATON_RARO,   // al mover llegó un informe que no es solo de mover
+    TX_TR_SUMA_MAL,   // se movió %d, %d y debía ser %d, -%d (en %u informes)
+    TX_TR_MOVER_BIEN,   // con aceleración: 1 pulso = %d px, 5 pulsos = %d px (normal); partid...
+    TX_TR_CLIC_MAL,   // al pulsar la bola no llega el botón izquierdo
+    TX_TR_ARRASTRAR_MAL,   // al girar la bola pulsada no arrastra
+    TX_TR_CLIC_NO_SE_SOLTO,   // al soltar la bola no se suelta el botón
+    TX_TR_CLIC_DERECHO_MAL,   // con «Clic derecho» no llega el botón derecho
+    TX_TR_CLIC_DERECHO_SIGUE,   // «Clic derecho» sigue puesto después de un clic
+    TX_TR_CTRL_CLIC_MAL,   // Ctrl+clic no pulsa Ctrl durante el clic o no lo suelta
+    TX_TR_CLIC_BIEN,   // clic izquierdo, arrastrar con la bola pulsada, «Clic derecho» para ...
+    TX_TR_DESPLAZAR_MOVIO,   // con «Desplazar» se movió la flecha
+    TX_TR_DESPLAZAR_MAL,   // con «Desplazar», rueda %d y a los lados %d (debían ser 1 y 1)
+    TX_TR_DESPLAZAR_NO_SE_QUITO,   // sin «Desplazar» la bola sigue moviendo la página
+    TX_TR_DESPLAZAR_BIEN,   // la bola mueve la página arriba, abajo y a los lados (un paso cada %...
+    TX_TR_NADA_PULSADO_ANTES,   // antes de soltar todo no había nada pulsado
+    TX_TR_NO_SOLTO_TODO,   // «soltar todo» deja algo pulsado
+    TX_TR_SIN_ORDENADOR_ENVIO,   // sin ordenador se envió algo (o no lo dice)
+    TX_TR_FALLO_NO_DICHO,   // cuando el ordenador deja de responder no lo dice
+    TX_TR_SOLTAR_BIEN,   // todo se suelta (teclas, botones, Ctrl, «Clic derecho»); sin ordenad...
+    TX_TECLADO_Y_RATON,   // Teclado y ratón
+    TX_PRUEBAS_DE_TECLADO_Y_RATON,   // Pruebas de teclado y ratón
+    TX_EL_T_DECK_COMO_TECLADO_Y_RATON,   // El T-Deck como teclado y ratón del ordenador (cable USB)
+    TX_TECLADO_Y_RATON_LOGICA,   // Teclado y ratón: la lógica
+    TX_TECLADO_Y_RATON_EN_EL_T_DECK,   // Teclado y ratón: la pantalla y el aparato
+    TX_PRIMERO_LA_LOGICA_TR,   // Primero la lógica (teclas, Ctrl, Alt, Mayús, Windows, ratón, clic, ...
+    TX_TR_CONECTADO_VA_AL_ORDENADOR,   // Conectado: lo que escribes y la bola van al ordenador.
+    TX_TR_CONECTA_EL_CABLE,   // Conecta el cable USB a un ordenador tuyo.
+    TX_TR_NO_EXISTE_EN_EL_TECLADO,   // «%s» no existe en el teclado %s del ordenador: no se ha enviado.
+    TX_TR_DIST_INGLES,   // inglés (EE. UU.)
+    TX_TR_DIST_ESPANOL,   // español
+    TX_TR_EL_ORDENADOR_NO_RESPONDE,   // El ordenador no recoge las teclas: se ha soltado todo. (E-USB-03)
+    TX_TR_SIN_MEMORIA,   // No hay memoria para el modo teclado y ratón. (E-USB-04)
+    TX_TR_SALIR,   // Salir
+    TX_TR_CTRL,   // Ctrl
+    TX_TR_ALT,   // Alt
+    TX_TR_MAYUS,   // Mayús
+    TX_TR_CLIC_DERECHO,   // Clic dcho.
+    TX_TR_DESPLAZAR,   // Desplazar
+    TX_TR_ESC,   // Esc
+    TX_TR_TAB,   // Tab
+    TX_TR_SUPR,   // Supr
+    TX_TR_MAS_TECLAS,   // Más teclas: Windows, Inicio, Fin, F1–F12 {LV_SYMBOL_RIGHT}
+    TX_TR_WIN,   // Windows
+    TX_TR_INICIO,   // Inicio
+    TX_TR_FIN,   // Fin
+    TX_TR_REPAG,   // Re Pág
+    TX_TR_AVPAG,   // Av Pág
+    TX_TR_VOLVER_A_LAS_TECLAS,   // {LV_SYMBOL_LEFT} Volver a las teclas
+    TX_TR_AYUDA,   // La bola mueve el ratón; pulsarla es un clic, y si la giras pulsada,...
+    TX_TR_P_TECLAS_AL_ORDENADOR,   // Teclado y ratón: las teclas del T-Deck van al ordenador; Alt+C sale
+    TX_TR_P_LA_BOLA,   // Teclado y ratón: la bola mueve, hace clic y arrastra
+    TX_TR_P_BOTONES,   // Teclado y ratón: los botones de la pantalla
+    TX_TR_P_SALIR,   // Teclado y ratón: salir, bloquear y quitar el cable lo sueltan todo
+    TX_TR_P_MEMORIA,   // Teclado y ratón: lo que ve el ordenador y la memoria
+    TX_TR_NO_SE_ENCENDIO_EL_MODO,   // no se encendió el modo teclado y ratón (o el envío libre)
+    TX_TR_TECLA_FUE_A_LA_PANTALLA,   // una tecla fue a la pantalla del T-Deck en vez de al ordenador
+    TX_TR_TECLAS_RECIBIDAS_MAL,   // el ordenador recibió %u teclas en vez de %u (o sin Intro y Retroces...
+    TX_TR_RETROCESO_FUE_ATRAS,   // Retroceso hizo Atrás en el T-Deck
+    TX_TR_DESLIZAR_FUE_ATRAS,   // deslizar el dedo sería Atrás (debe no salir)
+    TX_TR_ALT_C_NO_SALE,   // Alt+C no sale (o fue al ordenador)
+    TX_TR_TECLAS_BIEN,   // «hola», ñ, Intro y Retroceso llegan al ordenador; Retroceso y desli...
+    TX_TR_BOLA_NO_MUEVE,   // girar la bola no mueve el ratón (o hacia el lado contrario)
+    TX_TR_BOLA_NO_ARRASTRA,   // con la bola pulsada no arrastra
+    TX_TR_BOLA_NO_SUELTA,   // al soltar la bola no se suelta el botón
+    TX_TR_BOLA_FUE_AL_MENU,   // la bola pulsada pidió algo al T-Deck (menú o clic)
+    TX_TR_BOLA_BIEN,   // la bola mueve el ratón, pulsada hace clic y arrastra, y nunca va al...
+    TX_TR_CTRL_NO_SE_MARCA,   // el botón Ctrl no se marca al tocarlo
+    TX_TR_CTRL_C_PANTALLA_MAL,   // Ctrl de la pantalla + c no da Ctrl+C (o Ctrl sigue marcado)
+    TX_TR_CLIC_DERECHO_PANTALLA_MAL,   // «Clic dcho.» de la pantalla no hace un clic derecho (o sigue marcado)
+    TX_TR_DESPLAZAR_PANTALLA_MAL,   // «Desplazar» de la pantalla no mueve la página
+    TX_TR_ENE_PANTALLA_MAL,   // la ñ de la pantalla no envía lo que debe con este teclado
+    TX_TR_PAGINA_2_MAL,   // «Más teclas» no enseña la segunda página
+    TX_TR_F5_MAL,   // F5 de la segunda página no envía F5
+    TX_TR_BOTONES_BIEN,   // Ctrl+C, «Clic dcho.», «Desplazar», la ñ y F5 de la segunda página f...
+    TX_TR_NO_SOLTO_AL_SALIR,   // caso %d (1 salir, 2 bloquear, 3 quitar el cable): quedó algo pulsad...
+    TX_TR_LIBRE_FUERA_MAL,   // sin la pantalla abierta, el envío libre aún manda teclas o el ratón
+    TX_TR_SALIR_BIEN,   // salir, bloquear y quitar el cable lo sueltan todo; fuera de la pant...
+    TX_TR_SIN_RATON,   // el ratón no se apuntó al encender el USB (sin PSRAM)
+    TX_TR_RAM_INTERNA_CRECE,   // abrir y cerrar el modo 3 veces gasta %ld B de RAM interna
+    TX_TR_MEMORIA_BIEN,   // el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM in...
     TX_N
 };
 

@@ -124,6 +124,16 @@ void ui_grab_prueba_limpiar();   // si se interrumpen a mitad: micrófono y alta
 // las distribuciones de Linux, Windows y Android: pruebas/prueba_teclado_usb.sh.)
 extern const Prueba PRUEBAS_USB[];
 extern const size_t N_PRUEBAS_USB;
+// Teclado y ratón (V6):
+//  - la lógica (autoprueba_tr.cpp, sin Arduino: también en la Pi con prueba_teclado_raton.sh): teclas, modificadores
+//    de una vez, ratón con aceleración, clic, arrastrar, «Clic derecho», «Desplazar» y soltar todo;
+//  - la pantalla y el aparato (ui_teclado_raton.cpp): el modo de las teclas y la bola, el envío libre solo con la
+//    pantalla abierta, salir, bloquear, quitar el cable y la memoria. Siempre con un ordenador de mentira.
+extern const Prueba PRUEBAS_TR[];
+extern const size_t N_PRUEBAS_TR;
+extern const Prueba PRUEBAS_TR_EQUIPO[];
+extern const size_t N_PRUEBAS_TR_EQUIPO;
+void ui_tr_prueba_limpiar();   // si se interrumpen a mitad: la pantalla cerrada y el ordenador de verdad otra vez
 // Los dos idiomas (V4; sin Arduino: también en la Pi): textos, huecos, códigos, fechas y números.
 extern const Prueba PRUEBAS_IDIOMA[];
 extern const size_t N_PRUEBAS_IDIOMA;

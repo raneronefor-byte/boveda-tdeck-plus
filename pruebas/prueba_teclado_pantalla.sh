@@ -10,14 +10,7 @@ set -e
 cd "$(dirname "$0")/.."
 FOTOS=""
 if [ "$1" = "--fotos" ]; then FOTOS="$(realpath -m "$2")"; mkdir -p "$FOTOS"; fi
-OBJ=".pio/prueba_lvgl_pi"
-mkdir -p "$OBJ"
-DEF="-DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -Ipruebas/tp_pi -Iinclude -Ilib/lvgl -Isrc"
-# LVGL y las fuentes, cada .c a su .o (solo si cambió), de 3 en 3 (deja un núcleo libre para la Pi).
-find lib/lvgl/src -name '*.c' > "$OBJ/lista.txt"
-ls src/fuentes/font_es_*.c >> "$OBJ/lista.txt"
-export DEF OBJ
-xargs -P 3 -I{} sh -c 'o="$OBJ/$(echo "{}" | tr / _).o"; if [ ! -f "$o" ] || [ "{}" -nt "$o" ] || [ include/lv_conf.h -nt "$o" ]; then nice -n 10 gcc -O1 -w $DEF -c "{}" -o "$o"; fi' < "$OBJ/lista.txt"
+source pruebas/lvgl_pi.sh   # LVGL y las fuentes ($DEF, $OBJ)
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 nice -n 10 g++ -std=gnu++17 -O1 -g -Wall -Wextra $DEF \

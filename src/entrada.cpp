@@ -35,6 +35,15 @@ static uint32_t s_ult_tecla = 0;
 
 static void pedir_accion(Accion a) { s_accion = a; }
 
+// «Teclado y ratón» (V6): las teclas van a una cola propia (para el ordenador), la bola se lee en crudo (sin
+// flechita, sin clic largo) y deslizar el dedo no es Atrás. Solo Alt+C (Salir) sigue siendo del T-Deck. Su estado
+// va en la PSRAM (mem_reservar: se borra al soltarlo, porque la cola lleva lo tecleado); en la RAM interna fija solo
+// queda este puntero. Encendido = s_eh no es nullptr.
+struct EstadoHid;
+static EstadoHid *s_eh = nullptr;
+#define s_hid (s_eh != nullptr)
+static void hid_meter(uint32_t k);
+
 // Teclado en pantalla: dónde empieza (para el gesto de cerrarlo) y el último toque nuevo (para «tocar fuera»).
 static int16_t s_zona_teclado = 0;
 static bool s_toque_nuevo = false;
@@ -436,6 +445,11 @@ static void leer_teclado(lv_indev_drv_t *drv, lv_indev_data_t *data)
             if (k == LV_KEY_ESC) pedir_accion(ACC_SALIR);
             continue;
         }
+        if (s_hid) {                            // «Teclado y ratón»: al ordenador (salvo Alt+C, que sale)
+            if (k == LV_KEY_ESC) pedir_accion(ACC_SALIR);
+            else if (k != LV_KEY_NEXT && k != LV_KEY_PREV) hid_meter(k);   // (Alt+W/S: nada)
+            continue;
+        }
         k = traducir_tecla(k);
         if (k) {
             ultima = k;
@@ -487,12 +501,14 @@ static void bola_sondear()
         s_btn_t = ahora;
         actividad();
     } else if (abajo && s_btn_abajo) {
+        if (s_hid) return;   // «Teclado y ratón»: mantenerla pulsada es arrastrar (ni menú ni clic del T-Deck)
         if (!s_btn_largo && ahora - s_btn_t >= PULSACION_LARGA_MS) {
             s_btn_largo = true;
             pedir_accion(ACC_INICIO);
         }
     } else if (!abajo && s_btn_abajo) {
         s_btn_abajo = false;
+        if (s_hid) return;   // (el clic es del ordenador: lo lee entrada_hid_bola)
         const ConfigAcc &acc = ajustes_acc();
         bool repetido = acc.rebote_ms && s_ult_clic_suelta && s_btn_t - s_ult_clic_suelta < acc.rebote_ms;
         if (!s_btn_largo && !repetido && ahora - s_btn_t > 15 && s_clics < 3) {
@@ -552,6 +568,11 @@ static void leer_bola_navegacion(lv_indev_drv_t *drv, lv_indev_data_t *data)
         data->state = LV_INDEV_STATE_RELEASED;
         data->key = ultima;
         data->continue_reading = !s_cola_bola.vacia();
+        return;
+    }
+    if (s_hid) {   // «Teclado y ratón»: la bola es del ordenador (la lee entrada_hid_bola)
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->key = ultima;
         return;
     }
     bola_sondear();
@@ -682,6 +703,8 @@ static void leer_tactil(lv_indev_drv_t *drv, lv_indev_data_t *data)
         lv_obj_t *act = s_tactil_indev ? s_tactil_indev->proc.types.pointer.act_obj : nullptr;
         // Empezando en un campo de contraseña, deslizar a los lados mueve su texto: no es Atrás.
         if (gesto == GESTO_ATRAS && act && lv_obj_has_flag(act, FLAG_CONTRASENA)) gesto = GESTO_NADA;
+        // En «Teclado y ratón», deslizar no es Atrás (para no salir sin querer): se sale con «Salir» o Alt+C.
+        if (gesto == GESTO_ATRAS && s_hid) gesto = GESTO_NADA;
         if (gesto != GESTO_NADA) {
             if (act) {
                 lv_obj_clear_state(act, LV_STATE_PRESSED);
@@ -756,3 +779,86 @@ void entrada_set_grupo(lv_group_t *g)
 }
 
 lv_group_t *entrada_grupo() { return s_grupo; }
+
+// ---------------------------------------------------------------------------
+// «Teclado y ratón» (V6)
+// ---------------------------------------------------------------------------
+struct EstadoHid {
+    ColaTeclas cola;        // las teclas para el ordenador
+    int32_t sim_dx, sim_dy; // (pruebas) movimiento de la bola de mentira
+    int8_t sim_boton;       // (pruebas) -1 = la bola de verdad; 0/1 = suelta/pulsada
+};
+
+static void hid_meter(uint32_t k)
+{
+    if (s_eh) s_eh->cola.meter(k);
+}
+
+void entrada_set_hid(bool si)
+{
+    if (si == s_hid) return;
+    s_cola_kb.vaciar();
+    s_cola_bola.vaciar();
+    s_acc_x = s_acc_y = 0;
+    s_clics = 0;
+    if (si) {
+        EstadoHid *e = (EstadoHid *)mem_reservar(sizeof(EstadoHid));
+        if (!e) return;   // (sin PSRAM no se enciende: la pantalla lo comprueba con entrada_hid())
+        memset(e, 0, sizeof(EstadoHid));
+        e->sim_boton = -1;
+        s_eh = e;
+        if (s_raton) lv_indev_enable(s_raton, false);   // la bola es del ordenador: sin flechita en el T-Deck
+        if (s_cursor) lv_obj_add_flag(s_cursor, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        EstadoHid *e = s_eh;
+        s_eh = nullptr;
+        mem_liberar(e);   // (se borra: la cola llevaba lo tecleado)
+        // Si la bola sigue pulsada al salir, ese clic ya no cuenta (ni como clic ni como pulsación larga).
+        if (s_btn_abajo) s_btn_largo = true;
+        entrada_set_modo_bola(s_modo_bola);
+    }
+}
+
+bool entrada_hid() { return s_hid; }
+
+uint32_t entrada_hid_tomar_tecla() { return (s_eh && !s_eh->cola.vacia()) ? s_eh->cola.sacar() : 0; }
+
+void entrada_hid_bola(int32_t *dx, int32_t *dy, bool *abajo)
+{
+    bola_sondear();
+    *dx = s_acc_x;
+    *dy = s_acc_y;
+    *abajo = s_btn_abajo;
+    s_acc_x = s_acc_y = 0;
+    if (!s_eh) return;
+    *dx += s_eh->sim_dx;
+    *dy += s_eh->sim_dy;
+    s_eh->sim_dx = s_eh->sim_dy = 0;
+    if (s_eh->sim_boton >= 0) *abajo = s_eh->sim_boton == 1;
+}
+
+uint32_t entrada_prueba_tecla_hid(uint32_t k)
+{
+    if (!s_hid) return entrada_prueba_tecla(k);
+    if (k == LV_KEY_ESC) pedir_accion(ACC_SALIR);
+    else if (k != LV_KEY_NEXT && k != LV_KEY_PREV) hid_meter(k);
+    actividad();
+    return 0;
+}
+
+void entrada_prueba_bola(int32_t dx, int32_t dy, int8_t boton)
+{
+    if (!s_eh) return;
+    s_eh->sim_dx += dx;
+    s_eh->sim_dy += dy;
+    s_eh->sim_boton = boton;
+    if (dx || dy || boton >= 0) actividad();
+}
+
+bool entrada_prueba_gesto_atras_hid()
+{
+    // Lo mismo que decide leer_tactil con un deslizamiento de izquierda a derecha.
+    Gesto g = gesto_en_curso(120, 0, 100, 0);
+    if (g == GESTO_ATRAS && s_hid) g = GESTO_NADA;
+    return g == GESTO_ATRAS;
+}

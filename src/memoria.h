@@ -16,7 +16,7 @@
 #include "esp_heap_caps.h"
 #endif
 
-void *mem_reservar(size_t n);                  // nullptr si no hay memoria
+void *mem_reservar(size_t n);                  // a cero; nullptr si no hay memoria
 void mem_liberar(void *p);                     // borra el bloque entero y lo libera (nullptr: nada)
 void *mem_redimensionar(void *p, size_t n);    // como realloc; el bloque viejo se borra
 size_t mem_tamano(const void *p);              // lo que se pidió (0 si nullptr)

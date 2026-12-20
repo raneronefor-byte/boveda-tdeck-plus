@@ -1458,6 +1458,8 @@ void ui_auth_bloquear(const char *motivo)
     s_bloqueo_pedido = true;
     // Escribiendo por USB (V3, 6.3): se para ya (con la bóveda bloqueada no se escribe nada).
     ui_usb_cancelar();
+    // «Teclado y ratón» (V6, 6.6): sale del modo y suelta todo lo pulsado en el ordenador.
+    ui_tr_al_bloquear();
     // Transferir (7.6): la sesión web se cierra al momento y se apaga.
     ui_transferir_al_bloquear();
 }

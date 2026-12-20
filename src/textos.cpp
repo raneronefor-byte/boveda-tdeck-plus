@@ -868,7 +868,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Bloqueo automático a mitad de escribir",   // BLOQUEO_AUTOMATICO_A_MITAD_DE
     "Base de datos dañada: aviso rojo",   // BASE_DE_DATOS_DANADA_AVISO_ROJO
     "Estrés de memoria (tarda unos segundos)",   // ESTRES_DE_MEMORIA_TARDA_UNOS
-    "Solo un teclado: lo que ve el ordenador",   // SOLO_UN_TECLADO_LO_QUE_VE_EL
+    "Solo teclado y ratón: lo que ve el ordenador",   // SOLO_UN_TECLADO_LO_QUE_VE_EL
     "Nadie puede reiniciarlo ni ponerlo en modo descarga por USB",   // NADIE_PUEDE_REINICIARLO_NI
     "Escribe lo que debe (español e inglés)",   // ESCRIBE_LO_QUE_DEBE_ESPANOL_E
     "Nunca pulsa Intro; el Tab, solo entre usuario y contraseña",   // NUNCA_PULSA_INTRO_EL_TAB_SOLO
@@ -1996,11 +1996,12 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "el USB no se encendió al arrancar",   // EL_USB_NO_SE_ENCENDIO_AL
     "se presenta como %04X:%04X (debe ser 303A:4004)",   // SE_PRESENTA_COMO_DEBE_SER_303A
     "clase del dispositivo %02X (debe ser 00: la dice la interfaz)",   // CLASE_DEL_DISPOSITIVO_DEBE_SER
-    "%u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado)",   // INTERFACES_DE_TECLADO_DEBE_SER_1
+    "dentro hay %u teclados, %u ratones y %u cosas más (debe ser 1, 1 y 0)",   // TECLADO_Y_RATON_DENTRO_MAL
+    "%u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado y el ratón)",   // INTERFACES_DE_TECLADO_DEBE_SER_1
     "lleva un descriptor de varias funciones juntas (IAD): no debe",   // LLEVA_UN_DESCRIPTOR_DE_VARIAS
     "el número de serie es la MAC del T-Deck: no debe",   // EL_NUMERO_DE_SERIE_ES_LA_MAC_DEL
     "número de serie «%s» (debe ser «0001», fijo)",   // NUMERO_DE_SERIE_DEBE_SER_0001
-    "303A:4004, versión %X.%02X, 1 interfaz (teclado), sin puerto serie ni pendrive; n.º de serie fijo (no la MAC). Ordenador: %s",   // N_303A_4004_VERSION_1_INTERFAZ
+    "303A:4004, versión %X.%02X, 1 interfaz (teclado y ratón), sin puerto serie ni pendrive; n.º de serie fijo (no la MAC). Ordenador: %s",   // N_303A_4004_VERSION_1_INTERFAZ
     "ninguno ahora",   // NINGUNO_AHORA
     "conectado",   // CONECTADO
     "compilado con puerto serie, pendrive o DFU por USB",   // COMPILADO_CON_PUERTO_SERIE
@@ -3282,6 +3283,111 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "«Guardar» en la pregunta no abre la contraseña nueva con la generada",   // GUARDAR_EN_LA_PREGUNTA_NO_ABRE_LA
     "tras guardarla, al salir sigue preguntando",   // TRAS_GUARDARLA_SIGUE_PREGUNTANDO
     "escribe la misma contraseña dos veces (%u teclas cada vez, sin Intro ni Tab); al salir pregunta si guardarla; «Seguir aquí» y «Guardar» funcionan",   // ESCRIBE_LA_MISMA_DOS_VECES_SIN
+    "Teclado y ratón: letras y signos (español e inglés)",   // TR_P_LETRAS
+    "Teclado y ratón: Intro, Retroceso, Tab, Esc, Supr, flechas y F1–F12",   // TR_P_ESPECIALES
+    "Teclado y ratón: Ctrl, Alt, Mayús y Windows, para la siguiente tecla",   // TR_P_MODIFICADORES
+    "Teclado y ratón: mover el ratón con aceleración",   // TR_P_MOVER
+    "Teclado y ratón: clic, arrastrar, clic derecho y Ctrl+clic",   // TR_P_CLIC
+    "Teclado y ratón: «Desplazar» mueve la página",   // TR_P_DESPLAZAR
+    "Teclado y ratón: soltar todo, sin ordenador y si deja de responder",   // TR_P_SOLTAR
+    "no hay memoria para el ordenador de mentira",   // TR_SIN_MEMORIA_PRUEBA
+    "%s: %u teclas pulsadas, debían ser %u",   // TR_TECLAS_N_DEBIAN_SER
+    "%s: la tecla %u es %02X:%02X y debía ser %02X:%02X",   // TR_TECLA_ES_DEBIA_SER
+    "%s: quedó algo pulsado en el ordenador",   // TR_QUEDO_ALGO_PULSADO
+    "U+%04X no existe en esta distribución y aun así se envió algo",   // TR_NO_SALE_Y_ENVIO
+    "%s: no se envió",   // TR_NO_SE_ENVIO
+    "13 caracteres con las dos distribuciones: las mismas teclas que «Escribir por USB»; lo que no existe (ñ € en inglés) no se envía",   // TR_LETRAS_BIEN
+    "tecla especial %d: código %02X, debía ser %02X",   // TR_CODIGO_MAL
+    "%u teclas especiales con su código, también Intro; nada queda pulsado",   // TR_ESPECIALES_BIEN
+    "tocar Ctrl no lo pone",   // TR_CTRL_NO_SE_PUSO
+    "tocar Ctrl dos veces no lo quita (o envía algo)",   // TR_CTRL_NO_SE_QUITO
+    "Ctrl sigue puesto después de una tecla",   // TR_CTRL_NO_SE_GASTO
+    "tocar Windows una vez ya envía algo",   // TR_WIN_ENVIO_ANTES
+    "Windows dos veces no envía la tecla de Windows sola (o no la suelta)",   // TR_WIN_SOLA_MAL
+    "Ctrl+C, Ctrl+Alt+Supr, Mayús+á = Á; valen para una tecla, otro toque los quita y Windows dos veces = Windows sola",   // TR_MODIFICADORES_BIEN
+    "con %d pulsos (velocidad %d) no se mueve bien",   // TR_PIXELES_MAL
+    "sin aceleración con %d pulsos (velocidad %d)",   // TR_SIN_ACELERACION
+    "la velocidad %d no es más rápida que la anterior",   // TR_VELOCIDAD_MAL
+    "al mover llegó un informe que no es solo de mover",   // TR_INFORME_RATON_RARO
+    "se movió %d, %d y debía ser %d, -%d (en %u informes)",   // TR_SUMA_MAL
+    "con aceleración: 1 pulso = %d px, 5 pulsos = %d px (normal); partido en trozos de 127 como mucho",   // TR_MOVER_BIEN
+    "al pulsar la bola no llega el botón izquierdo",   // TR_CLIC_MAL
+    "al girar la bola pulsada no arrastra",   // TR_ARRASTRAR_MAL
+    "al soltar la bola no se suelta el botón",   // TR_CLIC_NO_SE_SOLTO
+    "con «Clic derecho» no llega el botón derecho",   // TR_CLIC_DERECHO_MAL
+    "«Clic derecho» sigue puesto después de un clic",   // TR_CLIC_DERECHO_SIGUE
+    "Ctrl+clic no pulsa Ctrl durante el clic o no lo suelta",   // TR_CTRL_CLIC_MAL
+    "clic izquierdo, arrastrar con la bola pulsada, «Clic derecho» para un clic y Ctrl+clic",   // TR_CLIC_BIEN
+    "con «Desplazar» se movió la flecha",   // TR_DESPLAZAR_MOVIO
+    "con «Desplazar», rueda %d y a los lados %d (debían ser 1 y 1)",   // TR_DESPLAZAR_MAL
+    "sin «Desplazar» la bola sigue moviendo la página",   // TR_DESPLAZAR_NO_SE_QUITO
+    "la bola mueve la página arriba, abajo y a los lados (un paso cada %d pulsos) sin mover la flecha",   // TR_DESPLAZAR_BIEN
+    "antes de soltar todo no había nada pulsado",   // TR_NADA_PULSADO_ANTES
+    "«soltar todo» deja algo pulsado",   // TR_NO_SOLTO_TODO
+    "sin ordenador se envió algo (o no lo dice)",   // TR_SIN_ORDENADOR_ENVIO
+    "cuando el ordenador deja de responder no lo dice",   // TR_FALLO_NO_DICHO
+    "todo se suelta (teclas, botones, Ctrl, «Clic derecho»); sin ordenador no envía nada; si deja de responder, lo dice",   // TR_SOLTAR_BIEN
+    "Teclado y ratón",   // TECLADO_Y_RATON
+    "Pruebas de teclado y ratón",   // PRUEBAS_DE_TECLADO_Y_RATON
+    "El T-Deck como teclado y ratón del ordenador (cable USB)",   // EL_T_DECK_COMO_TECLADO_Y_RATON
+    "Teclado y ratón: la lógica",   // TECLADO_Y_RATON_LOGICA
+    "Teclado y ratón: la pantalla y el aparato",   // TECLADO_Y_RATON_EN_EL_T_DECK
+    "Primero la lógica (teclas, Ctrl, Alt, Mayús, Windows, ratón, clic, Desplazar y soltar todo) y después la pantalla y el aparato, siempre con un ordenador de mentira: nunca escribe en el tuyo.",   // PRIMERO_LA_LOGICA_TR
+    "Conectado: lo que escribes y la bola van al ordenador.",   // TR_CONECTADO_VA_AL_ORDENADOR
+    "Conecta el cable USB a un ordenador tuyo.",   // TR_CONECTA_EL_CABLE
+    "«%s» no existe en el teclado %s del ordenador: no se ha enviado.",   // TR_NO_EXISTE_EN_EL_TECLADO
+    "inglés (EE. UU.)",   // TR_DIST_INGLES
+    "español",   // TR_DIST_ESPANOL
+    "El ordenador no recoge las teclas: se ha soltado todo. (E-USB-03)",   // TR_EL_ORDENADOR_NO_RESPONDE
+    "No hay memoria para el modo teclado y ratón. (E-USB-04)",   // TR_SIN_MEMORIA
+    "Salir",   // TR_SALIR
+    "Ctrl",   // TR_CTRL
+    "Alt",   // TR_ALT
+    "Mayús",   // TR_MAYUS
+    "Clic dcho.",   // TR_CLIC_DERECHO
+    "Desplazar",   // TR_DESPLAZAR
+    "Esc",   // TR_ESC
+    "Tab",   // TR_TAB
+    "Supr",   // TR_SUPR
+    "Más teclas: Windows, Inicio, Fin, F1–F12 \xEF\x81\x94",   // TR_MAS_TECLAS
+    "Windows",   // TR_WIN
+    "Inicio",   // TR_INICIO
+    "Fin",   // TR_FIN
+    "Re Pág",   // TR_REPAG
+    "Av Pág",   // TR_AVPAG
+    "\xEF\x81\x93" " Volver a las teclas",   // TR_VOLVER_A_LAS_TECLAS
+    "La bola mueve el ratón; pulsarla es un clic, y si la giras pulsada, arrastras. «Clic dcho.»: el siguiente clic es derecho. «Desplazar»: la bola mueve la página. Ctrl, Alt, Mayús y Windows valen para la siguiente tecla (otro toque las quita); Windows dos veces abre el menú Inicio. Las tildes y la ñ, como siempre. Salir: «Salir» o Alt+C. Puede que no funcione en la BIOS ni antes de que arranque el sistema.",   // TR_AYUDA
+    "Teclado y ratón: las teclas del T-Deck van al ordenador; Alt+C sale",   // TR_P_TECLAS_AL_ORDENADOR
+    "Teclado y ratón: la bola mueve, hace clic y arrastra",   // TR_P_LA_BOLA
+    "Teclado y ratón: los botones de la pantalla",   // TR_P_BOTONES
+    "Teclado y ratón: salir, bloquear y quitar el cable lo sueltan todo",   // TR_P_SALIR
+    "Teclado y ratón: lo que ve el ordenador y la memoria",   // TR_P_MEMORIA
+    "no se encendió el modo teclado y ratón (o el envío libre)",   // TR_NO_SE_ENCENDIO_EL_MODO
+    "una tecla fue a la pantalla del T-Deck en vez de al ordenador",   // TR_TECLA_FUE_A_LA_PANTALLA
+    "el ordenador recibió %u teclas en vez de %u (o sin Intro y Retroceso al final, o quedó algo pulsado)",   // TR_TECLAS_RECIBIDAS_MAL
+    "Retroceso hizo Atrás en el T-Deck",   // TR_RETROCESO_FUE_ATRAS
+    "deslizar el dedo sería Atrás (debe no salir)",   // TR_DESLIZAR_FUE_ATRAS
+    "Alt+C no sale (o fue al ordenador)",   // TR_ALT_C_NO_SALE
+    "«hola», ñ, Intro y Retroceso llegan al ordenador; Retroceso y deslizar no salen; Alt+C sale",   // TR_TECLAS_BIEN
+    "girar la bola no mueve el ratón (o hacia el lado contrario)",   // TR_BOLA_NO_MUEVE
+    "con la bola pulsada no arrastra",   // TR_BOLA_NO_ARRASTRA
+    "al soltar la bola no se suelta el botón",   // TR_BOLA_NO_SUELTA
+    "la bola pulsada pidió algo al T-Deck (menú o clic)",   // TR_BOLA_FUE_AL_MENU
+    "la bola mueve el ratón, pulsada hace clic y arrastra, y nunca va al menú del T-Deck",   // TR_BOLA_BIEN
+    "el botón Ctrl no se marca al tocarlo",   // TR_CTRL_NO_SE_MARCA
+    "Ctrl de la pantalla + c no da Ctrl+C (o Ctrl sigue marcado)",   // TR_CTRL_C_PANTALLA_MAL
+    "«Clic dcho.» de la pantalla no hace un clic derecho (o sigue marcado)",   // TR_CLIC_DERECHO_PANTALLA_MAL
+    "«Desplazar» de la pantalla no mueve la página",   // TR_DESPLAZAR_PANTALLA_MAL
+    "la ñ de la pantalla no envía lo que debe con este teclado",   // TR_ENE_PANTALLA_MAL
+    "«Más teclas» no enseña la segunda página",   // TR_PAGINA_2_MAL
+    "F5 de la segunda página no envía F5",   // TR_F5_MAL
+    "Ctrl+C, «Clic dcho.», «Desplazar», la ñ y F5 de la segunda página funcionan",   // TR_BOTONES_BIEN
+    "caso %d (1 salir, 2 bloquear, 3 quitar el cable): quedó algo pulsado o encendido",   // TR_NO_SOLTO_AL_SALIR
+    "sin la pantalla abierta, el envío libre aún manda teclas o el ratón",   // TR_LIBRE_FUERA_MAL
+    "salir, bloquear y quitar el cable lo sueltan todo; fuera de la pantalla no se envía nada (ni Intro ni el ratón)",   // TR_SALIR_BIEN
+    "el ratón no se apuntó al encender el USB (sin PSRAM)",   // TR_SIN_RATON
+    "abrir y cerrar el modo 3 veces gasta %ld B de RAM interna",   // TR_RAM_INTERNA_CRECE
+    "el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM interna (estado de %u B en la PSRAM)",   // TR_MEMORIA_BIEN
     "",
 };
 
@@ -4150,7 +4256,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Auto-lock while typing",   // BLOQUEO_AUTOMATICO_A_MITAD_DE
     "Damaged database: red warning",   // BASE_DE_DATOS_DANADA_AVISO_ROJO
     "Memory stress (takes a few seconds)",   // ESTRES_DE_MEMORIA_TARDA_UNOS
-    "Only a keyboard: what the computer sees",   // SOLO_UN_TECLADO_LO_QUE_VE_EL
+    "Only keyboard and mouse: what the computer sees",   // SOLO_UN_TECLADO_LO_QUE_VE_EL
     "Nobody can restart it or put it in download mode over USB",   // NADIE_PUEDE_REINICIARLO_NI
     "It types what it should (Spanish and English)",   // ESCRIBE_LO_QUE_DEBE_ESPANOL_E
     "It never presses Enter; Tab only between username and password",   // NUNCA_PULSA_INTRO_EL_TAB_SOLO
@@ -5278,11 +5384,12 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "the USB did not turn on at boot",   // EL_USB_NO_SE_ENCENDIO_AL
     "it presents itself as %04X:%04X (it should be 303A:4004)",   // SE_PRESENTA_COMO_DEBE_SER_303A
     "device class %02X (it should be 00: the interface states it)",   // CLASE_DEL_DISPOSITIVO_DEBE_SER
-    "%u interfaces, %u keyboard (it should be 1 and 1: nothing but the keyboard)",   // INTERFACES_DE_TECLADO_DEBE_SER_1
+    "inside there are %u keyboards, %u mice and %u other things (it should be 1, 1 and 0)",   // TECLADO_Y_RATON_DENTRO_MAL
+    "%u interfaces, %u keyboard (it should be 1 and 1: nothing but the keyboard and the mouse)",   // INTERFACES_DE_TECLADO_DEBE_SER_1
     "it has a descriptor of several functions together (IAD): it should not",   // LLEVA_UN_DESCRIPTOR_DE_VARIAS
     "the serial number is the T-Deck's MAC: it should not be",   // EL_NUMERO_DE_SERIE_ES_LA_MAC_DEL
     "serial number \"%s\" (it should be \"0001\", fixed)",   // NUMERO_DE_SERIE_DEBE_SER_0001
-    "303A:4004, version %X.%02X, 1 interface (keyboard), no serial port or USB drive; fixed serial number (not the MAC). Computer: %s",   // N_303A_4004_VERSION_1_INTERFAZ
+    "303A:4004, version %X.%02X, 1 interface (keyboard and mouse), no serial port or USB drive; fixed serial number (not the MAC). Computer: %s",   // N_303A_4004_VERSION_1_INTERFAZ
     "none now",   // NINGUNO_AHORA
     "connected",   // CONECTADO
     "compiled with serial port, USB drive or DFU over USB",   // COMPILADO_CON_PUERTO_SERIE
@@ -6564,6 +6671,111 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "\"Save\" in the question does not open the new password with the generated one",   // GUARDAR_EN_LA_PREGUNTA_NO_ABRE_LA
     "after saving it, it still asks when leaving",   // TRAS_GUARDARLA_SIGUE_PREGUNTANDO
     "types the same password twice (%u keys each time, without Enter or Tab); when leaving it asks to save it; \"Stay here\" and \"Save\" work",   // ESCRIBE_LA_MISMA_DOS_VECES_SIN
+    "Keyboard and mouse: letters and signs (Spanish and English)",   // TR_P_LETRAS
+    "Keyboard and mouse: Enter, Backspace, Tab, Esc, Delete, arrows and F1–F12",   // TR_P_ESPECIALES
+    "Keyboard and mouse: Ctrl, Alt, Shift and Windows, for the next key",   // TR_P_MODIFICADORES
+    "Keyboard and mouse: moving the mouse with acceleration",   // TR_P_MOVER
+    "Keyboard and mouse: click, drag, right click and Ctrl+click",   // TR_P_CLIC
+    "Keyboard and mouse: \"Scroll\" moves the page",   // TR_P_DESPLAZAR
+    "Keyboard and mouse: release everything, no computer and if it stops answering",   // TR_P_SOLTAR
+    "there is no memory for the fake computer",   // TR_SIN_MEMORIA_PRUEBA
+    "%s: %u keys pressed, it should be %u",   // TR_TECLAS_N_DEBIAN_SER
+    "%s: key %u is %02X:%02X and it should be %02X:%02X",   // TR_TECLA_ES_DEBIA_SER
+    "%s: something was left pressed on the computer",   // TR_QUEDO_ALGO_PULSADO
+    "U+%04X does not exist in this layout and something was sent anyway",   // TR_NO_SALE_Y_ENVIO
+    "%s: it was not sent",   // TR_NO_SE_ENVIO
+    "13 characters with both layouts: the same keys as \"Type over USB\"; what does not exist (ñ € in English) is not sent",   // TR_LETRAS_BIEN
+    "special key %d: code %02X, it should be %02X",   // TR_CODIGO_MAL
+    "%u special keys with their code, Enter too; nothing is left pressed",   // TR_ESPECIALES_BIEN
+    "tapping Ctrl does not set it",   // TR_CTRL_NO_SE_PUSO
+    "tapping Ctrl twice does not clear it (or sends something)",   // TR_CTRL_NO_SE_QUITO
+    "Ctrl is still set after a key",   // TR_CTRL_NO_SE_GASTO
+    "tapping Windows once already sends something",   // TR_WIN_ENVIO_ANTES
+    "Windows twice does not send the Windows key alone (or does not release it)",   // TR_WIN_SOLA_MAL
+    "Ctrl+C, Ctrl+Alt+Delete, Shift+á = Á; they last one key, another tap clears them and Windows twice = Windows alone",   // TR_MODIFICADORES_BIEN
+    "with %d pulses (speed %d) it does not move right",   // TR_PIXELES_MAL
+    "no acceleration with %d pulses (speed %d)",   // TR_SIN_ACELERACION
+    "speed %d is not faster than the previous one",   // TR_VELOCIDAD_MAL
+    "while moving, a report arrived that is not only a move",   // TR_INFORME_RATON_RARO
+    "it moved %d, %d and it should be %d, -%d (in %u reports)",   // TR_SUMA_MAL
+    "with acceleration: 1 pulse = %d px, 5 pulses = %d px (normal); split into pieces of 127 at most",   // TR_MOVER_BIEN
+    "pressing the ball does not send the left button",   // TR_CLIC_MAL
+    "turning the ball while pressed does not drag",   // TR_ARRASTRAR_MAL
+    "releasing the ball does not release the button",   // TR_CLIC_NO_SE_SOLTO
+    "with \"Right click\" the right button is not sent",   // TR_CLIC_DERECHO_MAL
+    "\"Right click\" is still on after one click",   // TR_CLIC_DERECHO_SIGUE
+    "Ctrl+click does not hold Ctrl during the click or does not release it",   // TR_CTRL_CLIC_MAL
+    "left click, drag with the ball pressed, \"Right click\" for one click and Ctrl+click",   // TR_CLIC_BIEN
+    "with \"Scroll\" the pointer moved",   // TR_DESPLAZAR_MOVIO
+    "with \"Scroll\", wheel %d and sideways %d (they should be 1 and 1)",   // TR_DESPLAZAR_MAL
+    "without \"Scroll\" the ball still moves the page",   // TR_DESPLAZAR_NO_SE_QUITO
+    "the ball moves the page up, down and sideways (one step every %d pulses) without moving the pointer",   // TR_DESPLAZAR_BIEN
+    "before releasing everything nothing was pressed",   // TR_NADA_PULSADO_ANTES
+    "\"release everything\" leaves something pressed",   // TR_NO_SOLTO_TODO
+    "with no computer something was sent (or it does not say so)",   // TR_SIN_ORDENADOR_ENVIO
+    "when the computer stops answering it does not say so",   // TR_FALLO_NO_DICHO
+    "everything is released (keys, buttons, Ctrl, \"Right click\"); with no computer it sends nothing; if it stops answering, it says so",   // TR_SOLTAR_BIEN
+    "Keyboard and mouse",   // TECLADO_Y_RATON
+    "Keyboard and mouse tests",   // PRUEBAS_DE_TECLADO_Y_RATON
+    "The T-Deck as the computer's keyboard and mouse (USB cable)",   // EL_T_DECK_COMO_TECLADO_Y_RATON
+    "Keyboard and mouse: the logic",   // TECLADO_Y_RATON_LOGICA
+    "Keyboard and mouse: the screen and the device",   // TECLADO_Y_RATON_EN_EL_T_DECK
+    "First the logic (keys, Ctrl, Alt, Shift, Windows, mouse, click, Scroll and release everything) and then the screen and the device, always with a fake computer: it never types on yours.",   // PRIMERO_LA_LOGICA_TR
+    "Connected: what you type and the ball go to the computer.",   // TR_CONECTADO_VA_AL_ORDENADOR
+    "Connect the USB cable to a computer of yours.",   // TR_CONECTA_EL_CABLE
+    "\"%s\" does not exist on the computer's %s keyboard: it was not sent.",   // TR_NO_EXISTE_EN_EL_TECLADO
+    "English (US)",   // TR_DIST_INGLES
+    "Spanish",   // TR_DIST_ESPANOL
+    "The computer is not taking the keys: everything was released. (E-USB-03)",   // TR_EL_ORDENADOR_NO_RESPONDE
+    "There is no memory for the keyboard and mouse mode. (E-USB-04)",   // TR_SIN_MEMORIA
+    "Exit",   // TR_SALIR
+    "Ctrl",   // TR_CTRL
+    "Alt",   // TR_ALT
+    "Shift",   // TR_MAYUS
+    "R-click",   // TR_CLIC_DERECHO
+    "Scroll",   // TR_DESPLAZAR
+    "Esc",   // TR_ESC
+    "Tab",   // TR_TAB
+    "Del",   // TR_SUPR
+    "More keys: Windows, Home, End, F1–F12 \xEF\x81\x94",   // TR_MAS_TECLAS
+    "Windows",   // TR_WIN
+    "Home",   // TR_INICIO
+    "End",   // TR_FIN
+    "Pg Up",   // TR_REPAG
+    "Pg Dn",   // TR_AVPAG
+    "\xEF\x81\x93" " Back to the keys",   // TR_VOLVER_A_LAS_TECLAS
+    "The ball moves the mouse; pressing it is a click, and if you turn it while pressed, you drag. \"R-click\": the next click is a right click. \"Scroll\": the ball moves the page. Ctrl, Alt, Shift and Windows last for the next key (another tap clears them); Windows twice opens the Start menu. Accents and ñ, as always. Exit: \"Exit\" or Alt+C. It may not work in the BIOS or before the system starts.",   // TR_AYUDA
+    "Keyboard and mouse: the T-Deck keys go to the computer; Alt+C exits",   // TR_P_TECLAS_AL_ORDENADOR
+    "Keyboard and mouse: the ball moves, clicks and drags",   // TR_P_LA_BOLA
+    "Keyboard and mouse: the on-screen buttons",   // TR_P_BOTONES
+    "Keyboard and mouse: exiting, locking and unplugging release everything",   // TR_P_SALIR
+    "Keyboard and mouse: what the computer sees and the memory",   // TR_P_MEMORIA
+    "the keyboard and mouse mode (or the free sending) did not turn on",   // TR_NO_SE_ENCENDIO_EL_MODO
+    "a key went to the T-Deck screen instead of the computer",   // TR_TECLA_FUE_A_LA_PANTALLA
+    "the computer received %u keys instead of %u (or without Enter and Backspace at the end, or something was left pressed)",   // TR_TECLAS_RECIBIDAS_MAL
+    "Backspace did Back on the T-Deck",   // TR_RETROCESO_FUE_ATRAS
+    "swiping would be Back (it must not exit)",   // TR_DESLIZAR_FUE_ATRAS
+    "Alt+C does not exit (or it went to the computer)",   // TR_ALT_C_NO_SALE
+    "\"hola\", ñ, Enter and Backspace reach the computer; Backspace and swiping do not exit; Alt+C exits",   // TR_TECLAS_BIEN
+    "turning the ball does not move the mouse (or moves it the wrong way)",   // TR_BOLA_NO_MUEVE
+    "with the ball pressed it does not drag",   // TR_BOLA_NO_ARRASTRA
+    "releasing the ball does not release the button",   // TR_BOLA_NO_SUELTA
+    "the pressed ball asked something of the T-Deck (menu or click)",   // TR_BOLA_FUE_AL_MENU
+    "the ball moves the mouse, pressed it clicks and drags, and it never goes to the T-Deck menu",   // TR_BOLA_BIEN
+    "the Ctrl button is not highlighted when tapped",   // TR_CTRL_NO_SE_MARCA
+    "on-screen Ctrl + c does not give Ctrl+C (or Ctrl stays highlighted)",   // TR_CTRL_C_PANTALLA_MAL
+    "on-screen \"R-click\" does not do a right click (or stays highlighted)",   // TR_CLIC_DERECHO_PANTALLA_MAL
+    "on-screen \"Scroll\" does not move the page",   // TR_DESPLAZAR_PANTALLA_MAL
+    "the on-screen ñ does not send what it should with this keyboard",   // TR_ENE_PANTALLA_MAL
+    "\"More keys\" does not show the second page",   // TR_PAGINA_2_MAL
+    "F5 on the second page does not send F5",   // TR_F5_MAL
+    "Ctrl+C, \"R-click\", \"Scroll\", the ñ and F5 on the second page work",   // TR_BOTONES_BIEN
+    "case %d (1 exit, 2 lock, 3 unplug): something was left pressed or on",   // TR_NO_SOLTO_AL_SALIR
+    "with the screen closed, the free sending still sends keys or the mouse",   // TR_LIBRE_FUERA_MAL
+    "exiting, locking and unplugging release everything; outside the screen nothing is sent (neither Enter nor the mouse)",   // TR_SALIR_BIEN
+    "the mouse was not registered when the USB started (no PSRAM)",   // TR_SIN_RATON
+    "opening and closing the mode 3 times uses %ld B of internal RAM",   // TR_RAM_INTERNA_CRECE
+    "the computer sees 1 keyboard and 1 mouse; opening and closing uses no internal RAM (state of %u B in PSRAM)",   // TR_MEMORIA_BIEN
     "",
 };
 

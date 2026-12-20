@@ -49,6 +49,7 @@ void *mem_reservar(size_t n)
     Cabecera *c = (Cabecera *)b;
     c->n = n;
     c->marca = MARCA;
+    memset(b + CAB, 0, n);   // siempre a cero: leer un campo sin rellenar no da basura (fallo de la v0.7.15)
     return b + CAB;
 }
 

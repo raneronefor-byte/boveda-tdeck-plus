@@ -1140,6 +1140,8 @@ bool t_descriptor(char *d, size_t n)
     if (i.clase != 0) return mal(d, n, TXT(CLASE_DEL_DISPOSITIVO_DEBE_SER), i.clase);
     if (i.interfaces != 1 || i.hid != 1)
         return mal(d, n, TXT(INTERFACES_DE_TECLADO_DEBE_SER_1), i.interfaces, i.hid);
+    if (i.teclados != 1 || i.ratones != 1 || i.otras != 0)
+        return mal(d, n, TXT(TECLADO_Y_RATON_DENTRO_MAL), i.teclados, i.ratones, i.otras);
     if (i.iad) return mal(d, n, TXT(LLEVA_UN_DESCRIPTOR_DE_VARIAS));
     if (i.serie_es_mac) return mal(d, n, TXT(EL_NUMERO_DE_SERIE_ES_LA_MAC_DEL));
     if (strcmp(i.serie, "0001") != 0) return mal(d, n, TXT(NUMERO_DE_SERIE_DEBE_SER_0001), i.serie);

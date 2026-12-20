@@ -181,6 +181,7 @@ static const IdTexto NOMBRE_PANTALLA[P_N] = {
     TX_GRABADORA, TX_ESCUCHAR_UNA_GRABACION, TX_PRUEBAS_DE_LA_GRABADORA,
     TX_TECLADO_USB, TX_PRUEBAS_DEL_TECLADO_USB, TX_CAMBIAR_LA_CONTRASENA, TX_CONTRASENAS_ANTIGUAS,
     TX_PANT_IDIOMA_INICIAL, TX_PANT_TECLADO_INICIAL, TX_IDIOMA_LANGUAGE, TX_PRUEBAS_DEL_IDIOMA,
+    TX_TECLADO_Y_RATON, TX_PRUEBAS_DE_TECLADO_Y_RATON,
 };
 static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
 
@@ -1166,6 +1167,8 @@ static void crear_diag()
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_GRAB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_USB, TXT(TECLADO_USB));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_USB);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, TXT(TECLADO_Y_RATON));
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TR);
     b = fila_lista(lista, p.grp, LV_SYMBOL_LIST, TXT(IDIOMA_DOS_IDIOMAS));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_IDIOMA);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, TXT(CODIGOS_DE_TECLAS_MODO_RAW));
@@ -1678,6 +1681,7 @@ static void crear_pantallas()
     crear_pantallas_ajustes(); // Configuración completa (Fase 6)
     crear_pantallas_transferir(); // Transferir por la web (Fase 7)
     crear_pantallas_usb();        // Escribir por USB: la capa de la cuenta atrás y Configuración → Teclado USB (V3)
+    crear_pantallas_tr();         // Utilidades → Teclado y ratón (V6)
 }
 
 // Cambiar el tamaño de letra, el botón Atrás, el ojo o el idioma rehace todas las pantallas

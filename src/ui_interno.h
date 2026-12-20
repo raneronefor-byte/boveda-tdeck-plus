@@ -71,6 +71,8 @@ enum PantallaId : uint8_t {
     P_IDIOMA_INICIAL, P_TECLADO_INICIAL, P_AJ_IDIOMA,
     // Diagnóstico: pruebas de los dos idiomas (V4, autoprueba_idioma.cpp).
     P_DIAG_IDIOMA,
+    // Utilidades → «Teclado y ratón» (V6, ui_teclado_raton.cpp) y sus pruebas.
+    P_UT_TR, P_DIAG_TR,
     P_N
 };
 
@@ -320,3 +322,8 @@ void crear_pantallas_usb();            // la capa y Configuración → Teclado U
 // cabecera ('titulo' = la etiqueta del título de cabecera(): se estrecha para dejarle sitio a la derecha).
 void ui_usb_boton(lv_obj_t *b);
 void ui_usb_icono_cabecera(lv_obj_t *titulo);
+
+// Utilidades → «Teclado y ratón» (V6, ui_teclado_raton.cpp): el T-Deck como teclado y ratón del ordenador.
+void crear_pantallas_tr();
+void ui_tr_al_bloquear();   // 5.7: sale del modo y suelta todo lo pulsado en el ordenador
+bool ui_tr_activo();        // la pantalla está abierta y el modo encendido

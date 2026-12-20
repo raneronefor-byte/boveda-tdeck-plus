@@ -97,4 +97,19 @@ void entrada_simular_micro();   // lo mismo que pulsarla (las pruebas)
 // Atrás o Salir: entonces está en entrada_tomar_accion()).
 uint32_t entrada_prueba_tecla(uint32_t k);
 void entrada_ultima_lectura_i2c(uint8_t bytes[5], uint8_t *n);   // última respuesta del teclado
+
+// --- «Teclado y ratón» (V6): el teclado y la bola, para el ordenador ---------------------------------------------
+// Encendido: las teclas (ya traducidas por teclado.cpp: letras, ñ, tildes, Intro, Retroceso) van a una cola propia
+// en vez de a LVGL; Alt+C sigue siendo Salir; Alt+W/S no hacen nada. La bola se lee en crudo (sin flechita, sin
+// clic ni pulsación larga del T-Deck) y deslizar el dedo no es Atrás. Apagado: todo como siempre.
+void entrada_set_hid(bool si);
+bool entrada_hid();
+uint32_t entrada_hid_tomar_tecla();   // la siguiente tecla para el ordenador (0 = ninguna)
+// La bola: pulsos desde la última vez (dx > 0 = derecha; dy > 0 = abajo) y si el botón está pulsado ahora.
+void entrada_hid_bola(int32_t *dx, int32_t *dy, bool *abajo);
+// Las pruebas: una tecla por el mismo camino (con el modo encendido, a la cola), la bola de mentira (boton: -1 la de
+// verdad, 0 suelta, 1 pulsada) y si deslizar sería Atrás.
+uint32_t entrada_prueba_tecla_hid(uint32_t k);
+void entrada_prueba_bola(int32_t dx, int32_t dy, int8_t boton);
+bool entrada_prueba_gesto_atras_hid();
 const char *entrada_nombre_tecla(uint8_t col, uint8_t fila);    // nombre de una tecla de la matriz

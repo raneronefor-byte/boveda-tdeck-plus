@@ -2671,8 +2671,8 @@ en Memory stress (takes a few seconds)
 
 # --- src/ui_usb.cpp: nombres de las pruebas ---
 @SOLO_UN_TECLADO_LO_QUE_VE_EL
-es Solo un teclado: lo que ve el ordenador
-en Only a keyboard: what the computer sees
+es Solo teclado y ratón: lo que ve el ordenador
+en Only keyboard and mouse: what the computer sees
 @NADIE_PUEDE_REINICIARLO_NI
 es Nadie puede reiniciarlo ni ponerlo en modo descarga por USB
 en Nobody can restart it or put it in download mode over USB
@@ -6079,9 +6079,12 @@ en it presents itself as %04X:%04X (it should be 303A:4004)
 @CLASE_DEL_DISPOSITIVO_DEBE_SER
 es clase del dispositivo %02X (debe ser 00: la dice la interfaz)
 en device class %02X (it should be 00: the interface states it)
+@TECLADO_Y_RATON_DENTRO_MAL
+es dentro hay %u teclados, %u ratones y %u cosas más (debe ser 1, 1 y 0)
+en inside there are %u keyboards, %u mice and %u other things (it should be 1, 1 and 0)
 @INTERFACES_DE_TECLADO_DEBE_SER_1
-es %u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado)
-en %u interfaces, %u keyboard (it should be 1 and 1: nothing but the keyboard)
+es %u interfaces, %u de teclado (debe ser 1 y 1: nada más que el teclado y el ratón)
+en %u interfaces, %u keyboard (it should be 1 and 1: nothing but the keyboard and the mouse)
 @LLEVA_UN_DESCRIPTOR_DE_VARIAS
 es lleva un descriptor de varias funciones juntas (IAD): no debe
 en it has a descriptor of several functions together (IAD): it should not
@@ -6092,8 +6095,8 @@ en the serial number is the T-Deck's MAC: it should not be
 es número de serie «%s» (debe ser «0001», fijo)
 en serial number "%s" (it should be "0001", fixed)
 @N_303A_4004_VERSION_1_INTERFAZ
-es 303A:4004, versión %X.%02X, 1 interfaz (teclado), sin puerto serie ni pendrive; n.º de serie fijo (no la MAC). Ordenador: %s
-en 303A:4004, version %X.%02X, 1 interface (keyboard), no serial port or USB drive; fixed serial number (not the MAC). Computer: %s
+es 303A:4004, versión %X.%02X, 1 interfaz (teclado y ratón), sin puerto serie ni pendrive; n.º de serie fijo (no la MAC). Ordenador: %s
+en 303A:4004, version %X.%02X, 1 interface (keyboard and mouse), no serial port or USB drive; fixed serial number (not the MAC). Computer: %s
 @NINGUNO_AHORA
 es ninguno ahora
 en none now
@@ -10267,3 +10270,322 @@ en after saving it, it still asks when leaving
 @ESCRIBE_LA_MISMA_DOS_VECES_SIN
 es escribe la misma contraseña dos veces (%u teclas cada vez, sin Intro ni Tab); al salir pregunta si guardarla; «Seguir aquí» y «Guardar» funcionan
 en types the same password twice (%u keys each time, without Enter or Tab); when leaving it asks to save it; "Stay here" and "Save" work
+
+# --- src/autoprueba_tr.cpp: pruebas de la lógica de «Teclado y ratón» (V6) ---
+@TR_P_LETRAS
+es Teclado y ratón: letras y signos (español e inglés)
+en Keyboard and mouse: letters and signs (Spanish and English)
+@TR_P_ESPECIALES
+es Teclado y ratón: Intro, Retroceso, Tab, Esc, Supr, flechas y F1–F12
+en Keyboard and mouse: Enter, Backspace, Tab, Esc, Delete, arrows and F1–F12
+@TR_P_MODIFICADORES
+es Teclado y ratón: Ctrl, Alt, Mayús y Windows, para la siguiente tecla
+en Keyboard and mouse: Ctrl, Alt, Shift and Windows, for the next key
+@TR_P_MOVER
+es Teclado y ratón: mover el ratón con aceleración
+en Keyboard and mouse: moving the mouse with acceleration
+@TR_P_CLIC
+es Teclado y ratón: clic, arrastrar, clic derecho y Ctrl+clic
+en Keyboard and mouse: click, drag, right click and Ctrl+click
+@TR_P_DESPLAZAR
+es Teclado y ratón: «Desplazar» mueve la página
+en Keyboard and mouse: "Scroll" moves the page
+@TR_P_SOLTAR
+es Teclado y ratón: soltar todo, sin ordenador y si deja de responder
+en Keyboard and mouse: release everything, no computer and if it stops answering
+@TR_SIN_MEMORIA_PRUEBA
+es no hay memoria para el ordenador de mentira
+en there is no memory for the fake computer
+@TR_TECLAS_N_DEBIAN_SER
+es %s: %u teclas pulsadas, debían ser %u
+en %s: %u keys pressed, it should be %u
+@TR_TECLA_ES_DEBIA_SER
+es %s: la tecla %u es %02X:%02X y debía ser %02X:%02X
+en %s: key %u is %02X:%02X and it should be %02X:%02X
+@TR_QUEDO_ALGO_PULSADO
+es %s: quedó algo pulsado en el ordenador
+en %s: something was left pressed on the computer
+@TR_NO_SALE_Y_ENVIO
+es U+%04X no existe en esta distribución y aun así se envió algo
+en U+%04X does not exist in this layout and something was sent anyway
+@TR_NO_SE_ENVIO
+es %s: no se envió
+en %s: it was not sent
+@TR_LETRAS_BIEN
+es 13 caracteres con las dos distribuciones: las mismas teclas que «Escribir por USB»; lo que no existe (ñ € en inglés) no se envía
+en 13 characters with both layouts: the same keys as "Type over USB"; what does not exist (ñ € in English) is not sent
+@TR_CODIGO_MAL
+es tecla especial %d: código %02X, debía ser %02X
+en special key %d: code %02X, it should be %02X
+@TR_ESPECIALES_BIEN
+es %u teclas especiales con su código, también Intro; nada queda pulsado
+en %u special keys with their code, Enter too; nothing is left pressed
+@TR_CTRL_NO_SE_PUSO
+es tocar Ctrl no lo pone
+en tapping Ctrl does not set it
+@TR_CTRL_NO_SE_QUITO
+es tocar Ctrl dos veces no lo quita (o envía algo)
+en tapping Ctrl twice does not clear it (or sends something)
+@TR_CTRL_NO_SE_GASTO
+es Ctrl sigue puesto después de una tecla
+en Ctrl is still set after a key
+@TR_WIN_ENVIO_ANTES
+es tocar Windows una vez ya envía algo
+en tapping Windows once already sends something
+@TR_WIN_SOLA_MAL
+es Windows dos veces no envía la tecla de Windows sola (o no la suelta)
+en Windows twice does not send the Windows key alone (or does not release it)
+@TR_MODIFICADORES_BIEN
+es Ctrl+C, Ctrl+Alt+Supr, Mayús+á = Á; valen para una tecla, otro toque los quita y Windows dos veces = Windows sola
+en Ctrl+C, Ctrl+Alt+Delete, Shift+á = Á; they last one key, another tap clears them and Windows twice = Windows alone
+@TR_PIXELES_MAL
+es con %d pulsos (velocidad %d) no se mueve bien
+en with %d pulses (speed %d) it does not move right
+@TR_SIN_ACELERACION
+es sin aceleración con %d pulsos (velocidad %d)
+en no acceleration with %d pulses (speed %d)
+@TR_VELOCIDAD_MAL
+es la velocidad %d no es más rápida que la anterior
+en speed %d is not faster than the previous one
+@TR_INFORME_RATON_RARO
+es al mover llegó un informe que no es solo de mover
+en while moving, a report arrived that is not only a move
+@TR_SUMA_MAL
+es se movió %d, %d y debía ser %d, -%d (en %u informes)
+en it moved %d, %d and it should be %d, -%d (in %u reports)
+@TR_MOVER_BIEN
+es con aceleración: 1 pulso = %d px, 5 pulsos = %d px (normal); partido en trozos de 127 como mucho
+en with acceleration: 1 pulse = %d px, 5 pulses = %d px (normal); split into pieces of 127 at most
+@TR_CLIC_MAL
+es al pulsar la bola no llega el botón izquierdo
+en pressing the ball does not send the left button
+@TR_ARRASTRAR_MAL
+es al girar la bola pulsada no arrastra
+en turning the ball while pressed does not drag
+@TR_CLIC_NO_SE_SOLTO
+es al soltar la bola no se suelta el botón
+en releasing the ball does not release the button
+@TR_CLIC_DERECHO_MAL
+es con «Clic derecho» no llega el botón derecho
+en with "Right click" the right button is not sent
+@TR_CLIC_DERECHO_SIGUE
+es «Clic derecho» sigue puesto después de un clic
+en "Right click" is still on after one click
+@TR_CTRL_CLIC_MAL
+es Ctrl+clic no pulsa Ctrl durante el clic o no lo suelta
+en Ctrl+click does not hold Ctrl during the click or does not release it
+@TR_CLIC_BIEN
+es clic izquierdo, arrastrar con la bola pulsada, «Clic derecho» para un clic y Ctrl+clic
+en left click, drag with the ball pressed, "Right click" for one click and Ctrl+click
+@TR_DESPLAZAR_MOVIO
+es con «Desplazar» se movió la flecha
+en with "Scroll" the pointer moved
+@TR_DESPLAZAR_MAL
+es con «Desplazar», rueda %d y a los lados %d (debían ser 1 y 1)
+en with "Scroll", wheel %d and sideways %d (they should be 1 and 1)
+@TR_DESPLAZAR_NO_SE_QUITO
+es sin «Desplazar» la bola sigue moviendo la página
+en without "Scroll" the ball still moves the page
+@TR_DESPLAZAR_BIEN
+es la bola mueve la página arriba, abajo y a los lados (un paso cada %d pulsos) sin mover la flecha
+en the ball moves the page up, down and sideways (one step every %d pulses) without moving the pointer
+@TR_NADA_PULSADO_ANTES
+es antes de soltar todo no había nada pulsado
+en before releasing everything nothing was pressed
+@TR_NO_SOLTO_TODO
+es «soltar todo» deja algo pulsado
+en "release everything" leaves something pressed
+@TR_SIN_ORDENADOR_ENVIO
+es sin ordenador se envió algo (o no lo dice)
+en with no computer something was sent (or it does not say so)
+@TR_FALLO_NO_DICHO
+es cuando el ordenador deja de responder no lo dice
+en when the computer stops answering it does not say so
+@TR_SOLTAR_BIEN
+es todo se suelta (teclas, botones, Ctrl, «Clic derecho»); sin ordenador no envía nada; si deja de responder, lo dice
+en everything is released (keys, buttons, Ctrl, "Right click"); with no computer it sends nothing; if it stops answering, it says so
+
+# --- src/ui_teclado_raton.cpp: Utilidades → «Teclado y ratón» (V6) y sus pruebas ---
+@TECLADO_Y_RATON
+es Teclado y ratón
+en Keyboard and mouse
+@PRUEBAS_DE_TECLADO_Y_RATON
+es Pruebas de teclado y ratón
+en Keyboard and mouse tests
+@EL_T_DECK_COMO_TECLADO_Y_RATON
+es El T-Deck como teclado y ratón del ordenador (cable USB)
+en The T-Deck as the computer's keyboard and mouse (USB cable)
+@TECLADO_Y_RATON_LOGICA
+es Teclado y ratón: la lógica
+en Keyboard and mouse: the logic
+@TECLADO_Y_RATON_EN_EL_T_DECK
+es Teclado y ratón: la pantalla y el aparato
+en Keyboard and mouse: the screen and the device
+@PRIMERO_LA_LOGICA_TR
+es Primero la lógica (teclas, Ctrl, Alt, Mayús, Windows, ratón, clic, Desplazar y soltar todo) y después la pantalla y el aparato, siempre con un ordenador de mentira: nunca escribe en el tuyo.
+en First the logic (keys, Ctrl, Alt, Shift, Windows, mouse, click, Scroll and release everything) and then the screen and the device, always with a fake computer: it never types on yours.
+@TR_CONECTADO_VA_AL_ORDENADOR
+es Conectado: lo que escribes y la bola van al ordenador.
+en Connected: what you type and the ball go to the computer.
+@TR_CONECTA_EL_CABLE
+es Conecta el cable USB a un ordenador tuyo.
+en Connect the USB cable to a computer of yours.
+@TR_NO_EXISTE_EN_EL_TECLADO
+es «%s» no existe en el teclado %s del ordenador: no se ha enviado.
+en "%s" does not exist on the computer's %s keyboard: it was not sent.
+@TR_DIST_INGLES
+es inglés (EE. UU.)
+en English (US)
+@TR_DIST_ESPANOL
+es español
+en Spanish
+@TR_EL_ORDENADOR_NO_RESPONDE
+es El ordenador no recoge las teclas: se ha soltado todo. (E-USB-03)
+en The computer is not taking the keys: everything was released. (E-USB-03)
+@TR_SIN_MEMORIA
+es No hay memoria para el modo teclado y ratón. (E-USB-04)
+en There is no memory for the keyboard and mouse mode. (E-USB-04)
+@TR_SALIR
+es Salir
+en Exit
+@TR_CTRL
+es Ctrl
+en Ctrl
+@TR_ALT
+es Alt
+en Alt
+@TR_MAYUS
+es Mayús
+en Shift
+@TR_CLIC_DERECHO
+es Clic dcho.
+en R-click
+@TR_DESPLAZAR
+es Desplazar
+en Scroll
+@TR_ESC
+es Esc
+en Esc
+@TR_TAB
+es Tab
+en Tab
+@TR_SUPR
+es Supr
+en Del
+@TR_MAS_TECLAS
+es Más teclas: Windows, Inicio, Fin, F1–F12 {LV_SYMBOL_RIGHT}
+en More keys: Windows, Home, End, F1–F12 {LV_SYMBOL_RIGHT}
+@TR_WIN
+es Windows
+en Windows
+@TR_INICIO
+es Inicio
+en Home
+@TR_FIN
+es Fin
+en End
+@TR_REPAG
+es Re Pág
+en Pg Up
+@TR_AVPAG
+es Av Pág
+en Pg Dn
+@TR_VOLVER_A_LAS_TECLAS
+es {LV_SYMBOL_LEFT} Volver a las teclas
+en {LV_SYMBOL_LEFT} Back to the keys
+@TR_AYUDA
+es La bola mueve el ratón; pulsarla es un clic, y si la giras pulsada, arrastras. «Clic dcho.»: el siguiente clic es derecho. «Desplazar»: la bola mueve la página. Ctrl, Alt, Mayús y Windows valen para la siguiente tecla (otro toque las quita); Windows dos veces abre el menú Inicio. Las tildes y la ñ, como siempre. Salir: «Salir» o Alt+C. Puede que no funcione en la BIOS ni antes de que arranque el sistema.
+en The ball moves the mouse; pressing it is a click, and if you turn it while pressed, you drag. "R-click": the next click is a right click. "Scroll": the ball moves the page. Ctrl, Alt, Shift and Windows last for the next key (another tap clears them); Windows twice opens the Start menu. Accents and ñ, as always. Exit: "Exit" or Alt+C. It may not work in the BIOS or before the system starts.
+@TR_P_TECLAS_AL_ORDENADOR
+es Teclado y ratón: las teclas del T-Deck van al ordenador; Alt+C sale
+en Keyboard and mouse: the T-Deck keys go to the computer; Alt+C exits
+@TR_P_LA_BOLA
+es Teclado y ratón: la bola mueve, hace clic y arrastra
+en Keyboard and mouse: the ball moves, clicks and drags
+@TR_P_BOTONES
+es Teclado y ratón: los botones de la pantalla
+en Keyboard and mouse: the on-screen buttons
+@TR_P_SALIR
+es Teclado y ratón: salir, bloquear y quitar el cable lo sueltan todo
+en Keyboard and mouse: exiting, locking and unplugging release everything
+@TR_P_MEMORIA
+es Teclado y ratón: lo que ve el ordenador y la memoria
+en Keyboard and mouse: what the computer sees and the memory
+@TR_NO_SE_ENCENDIO_EL_MODO
+es no se encendió el modo teclado y ratón (o el envío libre)
+en the keyboard and mouse mode (or the free sending) did not turn on
+@TR_TECLA_FUE_A_LA_PANTALLA
+es una tecla fue a la pantalla del T-Deck en vez de al ordenador
+en a key went to the T-Deck screen instead of the computer
+@TR_TECLAS_RECIBIDAS_MAL
+es el ordenador recibió %u teclas en vez de %u (o sin Intro y Retroceso al final, o quedó algo pulsado)
+en the computer received %u keys instead of %u (or without Enter and Backspace at the end, or something was left pressed)
+@TR_RETROCESO_FUE_ATRAS
+es Retroceso hizo Atrás en el T-Deck
+en Backspace did Back on the T-Deck
+@TR_DESLIZAR_FUE_ATRAS
+es deslizar el dedo sería Atrás (debe no salir)
+en swiping would be Back (it must not exit)
+@TR_ALT_C_NO_SALE
+es Alt+C no sale (o fue al ordenador)
+en Alt+C does not exit (or it went to the computer)
+@TR_TECLAS_BIEN
+es «hola», ñ, Intro y Retroceso llegan al ordenador; Retroceso y deslizar no salen; Alt+C sale
+en "hola", ñ, Enter and Backspace reach the computer; Backspace and swiping do not exit; Alt+C exits
+@TR_BOLA_NO_MUEVE
+es girar la bola no mueve el ratón (o hacia el lado contrario)
+en turning the ball does not move the mouse (or moves it the wrong way)
+@TR_BOLA_NO_ARRASTRA
+es con la bola pulsada no arrastra
+en with the ball pressed it does not drag
+@TR_BOLA_NO_SUELTA
+es al soltar la bola no se suelta el botón
+en releasing the ball does not release the button
+@TR_BOLA_FUE_AL_MENU
+es la bola pulsada pidió algo al T-Deck (menú o clic)
+en the pressed ball asked something of the T-Deck (menu or click)
+@TR_BOLA_BIEN
+es la bola mueve el ratón, pulsada hace clic y arrastra, y nunca va al menú del T-Deck
+en the ball moves the mouse, pressed it clicks and drags, and it never goes to the T-Deck menu
+@TR_CTRL_NO_SE_MARCA
+es el botón Ctrl no se marca al tocarlo
+en the Ctrl button is not highlighted when tapped
+@TR_CTRL_C_PANTALLA_MAL
+es Ctrl de la pantalla + c no da Ctrl+C (o Ctrl sigue marcado)
+en on-screen Ctrl + c does not give Ctrl+C (or Ctrl stays highlighted)
+@TR_CLIC_DERECHO_PANTALLA_MAL
+es «Clic dcho.» de la pantalla no hace un clic derecho (o sigue marcado)
+en on-screen "R-click" does not do a right click (or stays highlighted)
+@TR_DESPLAZAR_PANTALLA_MAL
+es «Desplazar» de la pantalla no mueve la página
+en on-screen "Scroll" does not move the page
+@TR_ENE_PANTALLA_MAL
+es la ñ de la pantalla no envía lo que debe con este teclado
+en the on-screen ñ does not send what it should with this keyboard
+@TR_PAGINA_2_MAL
+es «Más teclas» no enseña la segunda página
+en "More keys" does not show the second page
+@TR_F5_MAL
+es F5 de la segunda página no envía F5
+en F5 on the second page does not send F5
+@TR_BOTONES_BIEN
+es Ctrl+C, «Clic dcho.», «Desplazar», la ñ y F5 de la segunda página funcionan
+en Ctrl+C, "R-click", "Scroll", the ñ and F5 on the second page work
+@TR_NO_SOLTO_AL_SALIR
+es caso %d (1 salir, 2 bloquear, 3 quitar el cable): quedó algo pulsado o encendido
+en case %d (1 exit, 2 lock, 3 unplug): something was left pressed or on
+@TR_LIBRE_FUERA_MAL
+es sin la pantalla abierta, el envío libre aún manda teclas o el ratón
+en with the screen closed, the free sending still sends keys or the mouse
+@TR_SALIR_BIEN
+es salir, bloquear y quitar el cable lo sueltan todo; fuera de la pantalla no se envía nada (ni Intro ni el ratón)
+en exiting, locking and unplugging release everything; outside the screen nothing is sent (neither Enter nor the mouse)
+@TR_SIN_RATON
+es el ratón no se apuntó al encender el USB (sin PSRAM)
+en the mouse was not registered when the USB started (no PSRAM)
+@TR_RAM_INTERNA_CRECE
+es abrir y cerrar el modo 3 veces gasta %ld B de RAM interna
+en opening and closing the mode 3 times uses %ld B of internal RAM
+@TR_MEMORIA_BIEN
+es el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM interna (estado de %u B en la PSRAM)
+en the computer sees 1 keyboard and 1 mouse; opening and closing uses no internal RAM (state of %u B in PSRAM)

@@ -68,6 +68,9 @@ const Seccion S_GRAB = {TX_GRABADORA_CIFRADO_Y_CALCULOS, NO_T("GRA"), PRUEBAS_GR
 const Seccion S_GRAB_EQ = {TX_GRABADORA_EN_EL_T_DECK_AUDIO, NO_T("GRE"), PRUEBAS_GRAB_EQUIPO, &N_PRUEBAS_GRAB_EQUIPO,
                            ui_grab_prueba_limpiar};
 const Seccion S_USB = {TX_TECLADO_USB_CON_UN_ORDENADOR_DE, NO_T("USB"), PRUEBAS_USB, &N_PRUEBAS_USB, ui_usb_prueba_limpiar};
+const Seccion S_TR = {TX_TECLADO_Y_RATON_LOGICA, NO_T("TR"), PRUEBAS_TR, &N_PRUEBAS_TR, nullptr};
+const Seccion S_TR_EQ = {TX_TECLADO_Y_RATON_EN_EL_T_DECK, NO_T("TRE"), PRUEBAS_TR_EQUIPO, &N_PRUEBAS_TR_EQUIPO,
+                         ui_tr_prueba_limpiar};
 const Seccion SEC_FASE4[] = {S_FASE4};
 const Seccion SEC_UTIL[] = {S_UTIL, S_UTIL_EQ, S_FUENTES, S_PANTALLA};
 const Seccion SEC_RED[] = {S_RED, S_RED_EQ};
@@ -75,10 +78,12 @@ const Seccion SEC_WEB[] = {S_WEB, S_WEB_EQ};
 const Seccion SEC_TP[] = {S_TP};
 const Seccion SEC_GRAB[] = {S_GRAB, S_GRAB_EQ};
 const Seccion SEC_USB[] = {S_USB};
+const Seccion SEC_TR[] = {S_TR, S_TR_EQ};
 const Seccion S_IDIOMA = {TX_IDIOMA_DOS_IDIOMAS, NO_T("IDI"), PRUEBAS_IDIOMA, &N_PRUEBAS_IDIOMA, nullptr};
 const Seccion SEC_IDIOMA[] = {S_IDIOMA};
 const Seccion SEC_TODO[] = {S_MEMORIA, S_CIFRADO, S_PBKDF2, S_BOVEDA, S_FASE4, S_UTIL, S_UTIL_EQ, S_GRAB, S_GRAB_EQ,
-                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_USB, S_IDIOMA, S_FUENTES, S_PANTALLA};
+                            S_RED, S_RED_EQ, S_WEB, S_WEB_EQ, S_TP, S_USB, S_TR, S_TR_EQ, S_IDIOMA, S_FUENTES,
+                            S_PANTALLA};
 
 struct Ejecutor {
     PantallaId id;
@@ -136,6 +141,8 @@ const EjecutorFijo E_FIJO[] = {
      TX_PRIMERO_EL_CIFRADO_POR_TROZOS},
     {P_DIAG_USB, SECS(SEC_USB), LV_SYMBOL_USB, TX_TECLADO_USB,
      TX_PRIMERO_LO_QUE_EL_T_DECK_LE_DICE},
+    {P_DIAG_TR, SECS(SEC_TR), LV_SYMBOL_KEYBOARD, TX_TECLADO_Y_RATON,
+     TX_PRIMERO_LA_LOGICA_TR},
     {P_DIAG_IDIOMA, SECS(SEC_IDIOMA), LV_SYMBOL_LIST, TX_IDIOMA_DOS_IDIOMAS,
      TX_COMPRUEBA_QUE_CADA_TEXTO_ESTA_EN},
 };

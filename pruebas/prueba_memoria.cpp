@@ -296,6 +296,26 @@ int main()
     lv_mem_seguro_liberar(nullptr);
     comprobar("LVGL: liberar «nada» no hace nada", g_vivos == 0 && g_rotos == 0);
 
+    // 5) mem_reservar entrega la memoria a cero aunque el montón la dé con basura (0xCC): la v0.7.15 se
+    //    colgaba al arrancar por leer un campo de una reserva sin rellenar.
+    {
+        bool cero = true;
+        for (size_t n : {1u, 16u, 333u, 5000u}) {
+            uint8_t *b = (uint8_t *)mem_reservar(n);
+            for (size_t i = 0; b && i < n; i++) cero = cero && b[i] == 0;
+            cero = cero && b;
+            memset(b, 0xEE, n);
+            mem_liberar(b);
+        }
+        uint8_t *b = (uint8_t *)mem_reservar(64);
+        memset(b, 0xEE, 64);
+        b = (uint8_t *)mem_redimensionar(b, 200);
+        bool resto = b != nullptr;
+        for (size_t i = 64; b && i < 200; i++) resto = resto && b[i] == 0;
+        mem_liberar(b);
+        comprobar("mem_reservar entrega la memoria a cero (y al crecer, lo nuevo también)", cero && resto);
+    }
+
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
     return g_fallos ? 1 : 0;
 }

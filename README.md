@@ -51,8 +51,8 @@ keyboard.
   web page, keeps the old one.
 
 ### Typing over USB: the T-Deck as a keyboard (since v0.7.12)
-- Connect the T-Deck to the computer with a USB cable: it presents itself as a keyboard, and nothing else (no
-  serial port, no USB drive). It is meant for Windows, Linux and Android (with an OTG cable). Tested with the
+- Connect the T-Deck to the computer with a USB cable: it presents itself as a keyboard (and, since v0.7.15, a
+  mouse), and nothing else (no serial port, no USB drive). It is meant for Windows, Linux and Android (with an OTG cable). Tested with the
   T-Deck on a Raspberry Pi; on Windows and Android it has been checked against their keyboard layouts, but not yet
   with the device: if it fails for you, please report it.
 - On each saved password, three buttons: "Type username", "Type password" and "Username + Tab + password". They
@@ -84,6 +84,21 @@ keyboard.
   if a text has an ñ, an accent or a €, the T-Deck warns and types nothing.
 - **Connect the USB cable only when Bóveda is already running, and only to your own computers** (the reason is in
   "Notice", below).
+
+### Keyboard and mouse (since v0.7.15)
+Utilities → "Keyboard and mouse": the T-Deck works as the computer's keyboard and mouse over the USB cable, in case
+the computer's own breaks.
+- What you type on the T-Deck goes to the computer (Enter, Backspace, ñ and accents too), with the layout from
+  Settings → USB keyboard.
+- The ball moves the mouse; pressing it is a click, and if you turn it while pressed, you drag. "R-click" makes the
+  next click a right click, and with "Scroll" the ball moves the page.
+- On-screen buttons: Ctrl, Alt, Shift, Esc, Tab, Del, arrows, á é í ó ú ü ñ ¿ ¡ € º ª and, under "More keys",
+  Windows, Home, End, Pg Up, Pg Dn and F1 to F12. Ctrl, Alt, Shift and Windows last for the next key, so Ctrl+C is
+  tapping "Ctrl" and pressing C. Windows tapped twice opens the Start menu.
+- Exit with "Exit" (at the top) or Alt+C. When you exit, lock it or unplug the cable, the T-Deck releases anything
+  it had pressed on the computer. It locks by itself as usual if you touch nothing for the auto-lock time.
+- It may not work in the BIOS or on screens before the system starts (such as the BitLocker PIN): the T-Deck does
+  not present itself as the simple keyboard some of them use.
 
 ### Utilities
 Normal and scientific calculator, calendar with Spain's national holidays and notes for each day, GPS with saved
@@ -193,6 +208,12 @@ opens with the master password you had when you made the copy, and whatever you 
 Bóveda never formats the card. It only uses `/carpeta_segura/`, and `/boveda_diagnostico/` for the test reports
 (one folder per version). M5Launcher and everything else on the card is not touched.
 
+## If the T-Deck breaks: the reader for the computer
+
+`lector/lector_boveda.py` opens a copy of `carpeta_segura` on the computer (Linux or Windows) with your master
+password or with the recovery code, and exports your data. The export is unencrypted.
+Instructions: [lector/README.md](lector/README.md).
+
 ## Your T-Deck stays free
 Bóveda does not lock your T-Deck:
 - **It never writes eFuses.** eFuses are chip settings that cannot be undone once written. Bóveda only reads them
@@ -201,7 +222,7 @@ Bóveda does not lock your T-Deck:
 - **The `.bin` is not encrypted.**
 - **You can always erase it and install another firmware**, with M5Launcher or with any other installer.
 - **Download mode with the BOOT button works as always:** the chip itself does it at power-on, before any
-  program. With Bóveda running, over USB it is only a keyboard: a connected computer cannot restart it or put it
+  program. With Bóveda running, over USB it is only a keyboard and a mouse: a connected computer cannot restart it or put it
   in download mode (since v0.7.12; with v0.7.11 it could, through its serial port).
 
 The code includes a protection: before each build, `tools/guardia_compilacion.py` checks the project and **stops

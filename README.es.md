@@ -49,8 +49,8 @@ tus usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
   la antigua.
 
 ### Escribir por USB: el T-Deck como teclado (desde la v0.7.12)
-- Conecta el T-Deck al ordenador con un cable USB: se presenta como un teclado, y nada más (ni puerto serie ni
-  pendrive). Está pensado para Windows, Linux y Android (con un cable OTG). Probado con el T-Deck en una
+- Conecta el T-Deck al ordenador con un cable USB: se presenta como un teclado (y, desde la v0.7.15, un ratón), y
+  nada más (ni puerto serie ni pendrive). Está pensado para Windows, Linux y Android (con un cable OTG). Probado con el T-Deck en una
   Raspberry Pi; en Windows y en Android se ha comprobado con sus distribuciones de teclado, pero todavía no con
   el aparato: si te falla, avisa.
 - En cada contraseña guardada, tres botones: «Escribir usuario», «Escribir contraseña» y «Usuario + Tab +
@@ -83,6 +83,22 @@ tus usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
   si un texto lleva una ñ, una tilde o un €, el T-Deck avisa y no escribe nada.
 - **Conecta el cable USB solo cuando la Bóveda ya esté en marcha, y solo a ordenadores tuyos** (el porqué está
   en «Aviso», abajo).
+
+### Teclado y ratón (desde la v0.7.15)
+Utilidades → «Teclado y ratón»: el T-Deck hace de teclado y ratón del ordenador por el cable USB, por si se te
+rompe el del ordenador.
+- Lo que escribes en el T-Deck va al ordenador (también Intro, Retroceso, la ñ y las tildes), con la distribución
+  de Configuración → Teclado USB.
+- La bola mueve el ratón; pulsarla es un clic, y si la giras pulsada, arrastras. «Clic dcho.» hace que el
+  siguiente clic sea derecho, y con «Desplazar» la bola mueve la página.
+- Botones en la pantalla: Ctrl, Alt, Mayús, Esc, Tab, Supr, flechas, á é í ó ú ü ñ ¿ ¡ € º ª y, en «Más teclas»,
+  Windows, Inicio, Fin, Re Pág, Av Pág y F1 a F12. Ctrl, Alt, Mayús y Windows valen para la siguiente tecla, así
+  que Ctrl+C es tocar «Ctrl» y pulsar la C. Windows tocada dos veces abre el menú Inicio.
+- Se sale con «Salir» (arriba) o con Alt+C. Al salir, al bloquear o al quitar el cable, el T-Deck suelta todo lo
+  que tuviera pulsado en el ordenador. Se bloquea solo como siempre si no tocas nada durante el tiempo del bloqueo
+  automático.
+- Puede que no funcione en la BIOS ni en pantallas antes de que arranque el sistema (como el PIN de BitLocker): el
+  T-Deck no se presenta como el teclado sencillo que usan algunas de ellas.
 
 ### Utilidades
 Calculadora normal y científica, calendario con los festivos nacionales y notas para cada día, GPS con lugares
@@ -193,6 +209,12 @@ maestra que tenías al hacer la copia, y se pierde lo que hayas cambiado despué
 Bóveda nunca formatea la tarjeta. Solo usa `/carpeta_segura/`, y `/boveda_diagnostico/` para los informes de
 las pruebas (una carpeta por versión). M5Launcher y lo demás que tengas en la tarjeta no se tocan.
 
+## Si el T-Deck se estropea: el lector para el ordenador
+
+`lector/lector_boveda.py` abre en el ordenador (Linux o Windows) una copia de `carpeta_segura` con tu
+contraseña maestra o con el código de recuperación, y exporta tus datos. Lo exportado queda sin cifrar.
+Instrucciones: [lector/LEEME.md](lector/LEEME.md).
+
 ## Tu T-Deck sigue libre
 Bóveda no bloquea tu T-Deck:
 - **Nunca escribe eFuses.** Los eFuses son ajustes del chip que, una vez escritos, no se pueden deshacer. Bóveda
@@ -201,8 +223,8 @@ Bóveda no bloquea tu T-Deck:
 - **El `.bin` va sin cifrar.**
 - **Siempre puedes borrarlo e instalar otro firmware**, con M5Launcher o con cualquier otro instalador.
 - **El modo descarga con el botón BOOT funciona como siempre:** lo hace el propio chip al encender, antes de
-  cualquier programa. Con la Bóveda en marcha, por USB solo es un teclado: un ordenador conectado no puede
-  reiniciarla ni ponerla en modo descarga (desde la v0.7.12; con la v0.7.11 sí podía, por su puerto serie).
+  cualquier programa. Con la Bóveda en marcha, por USB solo es un teclado y un ratón: un ordenador conectado no
+  puede reiniciarla ni ponerla en modo descarga (desde la v0.7.12; con la v0.7.11 sí podía, por su puerto serie).
 
 El código lleva una protección: antes de cada compilación, `tools/guardia_compilacion.py` revisa el proyecto y
 **detiene la compilación** si algo intenta escribir eFuses o bloquear el chip.

@@ -557,6 +557,7 @@ static void crear_lista()
         {ICO_BATERIA, 0x90A4AE, TX_ESTADO_Y_LINTERNA, TX_BATERIA_MICROSD_Y_LINTERNA, P_UT_EQUIPO},
         {ICO_DADOS, 0xF06292, TX_DADOS_Y_MONEDA, TX_AL_AZAR_DE_VERDAD_TRNG, P_UT_AZAR},
         {"\xEF\x84\xB0", 0xEF5350, TX_GRABADORA_DE_VOZ, TX_GRABA_Y_ESCUCHA_CIFRADA_EN_LA, P_UT_GRAB},
+        {ICO_TECLADO, 0x26C6DA, TX_TECLADO_Y_RATON, TX_EL_T_DECK_COMO_TECLADO_Y_RATON, P_UT_TR},
     };
     for (const Item &it : I)
         fila(c, p.grp, it.ico, lv_color_hex(it.col), texto_de(it.titulo), texto_de(it.sub), ir_cb,
