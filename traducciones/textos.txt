@@ -10589,3 +10589,204 @@ en opening and closing the mode 3 times uses %ld B of internal RAM
 @TR_MEMORIA_BIEN
 es el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM interna (estado de %u B en la PSRAM)
 en the computer sees 1 keyboard and 1 mouse; opening and closing uses no internal RAM (state of %u B in PSRAM)
+
+# --- V7: «Utilidades sin bloqueo» (ui_auth.cpp, ui_bd.cpp, ui_util.cpp, ui_ajustes.cpp) ---
+@SB_LOGIN_CERRADA
+es La bóveda está cerrada. Sin contraseña puedes seguir en Utilidades: pulsa «Volver a Utilidades».
+en The vault is closed. Without the password you can stay in Utilities: press "Back to Utilities".
+@SB_VOLVER_A_UTILIDADES
+es Volver a Utilidades
+en Back to Utilities
+@SB_BLOQUEAR_DEL_TODO_BOTON
+es Bloquear del todo
+en Lock completely
+@SB_BLOQUEADA_DEL_TODO
+es Bloqueada del todo: Utilidades ya no se abre sin la contraseña.
+en Completely locked: Utilities no longer opens without the password.
+@SB_CERRADA_LO_GUARDADO
+es La bóveda está cerrada. Para ver lo guardado, escribe la contraseña (toca el candado de arriba).
+en The vault is closed. To see what is saved, type the password (tap the padlock at the top).
+@SB_CALC_SOLO_MEMORIA
+es Bóveda cerrada: estas cuentas no se guardan y se borran al salir de la calculadora.
+en Vault closed: these calculations are not saved and are erased when you leave the calculator.
+@SB_GEN_OCULTA
+es La contraseña de antes está oculta. Para verla, escribirla por USB o guardarla, escribe la contraseña de la bóveda. «Generar» hace otra.
+en The previous password is hidden. To see it, type it over USB or save it, type the vault password. "Generate" makes another one.
+@SB_GEN_OCULTA_ESCRITA
+es La contraseña de antes la escribiste por USB y no está guardada. ¿Guardarla? (pide la contraseña de la bóveda)
+en You typed the previous password over USB and it is not saved. Save it? (asks for the vault password)
+@SB_GEN_RECUPERADA
+es Aquí está la contraseña de antes (oculta: toca el ojo para verla).
+en Here is the previous password (hidden: tap the eye to see it).
+@SB_GEN_VER_LA_DE_ANTES
+es Ver la de antes (pide la contraseña)
+en See the previous one (asks for the password)
+@SB_OPCION_SI
+es Utilidades sin bloqueo: sí
+en Utilities without lock: yes
+@SB_OPCION_NO
+es Utilidades sin bloqueo: no
+en Utilities without lock: no
+@SB_OPCION_EXPLICACION
+es Si se cierra estando en Utilidades, sigues allí sin contraseña (calendario, Generador, Teclado y ratón…). Lo guardado la pide. Todo sigue cifrado.
+en If it closes while you are in Utilities, you stay there without the password (calendar, Generator, Keyboard and mouse…). What is saved asks for it. Everything stays encrypted.
+@SB_ENCENDIDA_AVISO
+es Encendida. Ojo: quien coja el T-Deck en Utilidades podrá usar «Teclado y ratón» en tu ordenador, generar y escribir contraseñas por USB y ver dónde está (GPS). Bloquear a mano sigue bloqueándolo todo.
+en On. Careful: whoever picks up the T-Deck in Utilities can use "Keyboard and mouse" on your computer, generate and type passwords over USB and see where it is (GPS). Locking by hand still locks everything.
+@SB_APAGADA
+es Apagada: al cerrarse, la bóveda se bloquea entera, como siempre.
+en Off: when it closes, the whole vault locks, as always.
+# --- V7: pruebas de «Utilidades sin bloqueo» (autoprueba_sb.cpp, ui_util.cpp, ui_teclado_raton.cpp, ui_cripto.cpp) ---
+@SB_PRUEBAS_TITULO
+es Utilidades sin bloqueo
+en Utilities without lock
+@SB_PRUEBAS_EXPLICACION
+es Primero las reglas (qué se abre sin contraseña, cuándo se cierra por detrás, a dónde se va y se vuelve, la opción en la bóveda). Después, en el T-Deck, como si la bóveda estuviera cerrada (sin cerrarla): calculadora, Generador, la pantalla de la contraseña y Teclado y ratón. Datos falsos; el ordenador, de mentira.
+en First the rules (what opens without the password, when it closes in the background, where it goes and comes back, the option in the vault). Then, on the T-Deck, as if the vault were closed (without closing it): calculator, Generator, the password screen and Keyboard and mouse. Fake data; a fake computer.
+@SB_SECCION_REGLAS
+es Utilidades sin bloqueo: reglas
+en Utilities without lock: rules
+@SB_SECCION_EQUIPO
+es Utilidades sin bloqueo: en el T-Deck
+en Utilities without lock: on the T-Deck
+@SB_P_LIBRES
+es Sin contraseña, solo las utilidades que no usan lo guardado
+en Without the password, only the utilities that do not use saved data
+@SB_P_CUANDO
+es Solo el bloqueo automático en Utilidades, con la opción, cierra por detrás
+en Only the automatic lock in Utilities, with the option, closes in the background
+@SB_P_DESTINOS
+es A dónde se va al cerrarse y a dónde se vuelve tras la contraseña
+en Where it goes when it closes and where it comes back after the password
+@SB_P_OPCION
+es La opción se guarda cifrada en la bóveda (y sin ella, apagada)
+en The option is saved encrypted in the vault (and without it, off)
+@SB_P_CALC_MEMORIA
+es Historial de la calculadora en memoria: el mismo límite
+en Calculator history in memory: the same limit
+@SB_P_DEBERIA_LIBRE
+es la pantalla %d debería abrirse sin contraseña
+en screen %d should open without the password
+@SB_P_NO_DEBERIA_LIBRE
+es la pantalla %d se abriría sin contraseña y no debe
+en screen %d would open without the password and must not
+@SB_P_CUANTAS_LIBRES
+es se abren %d pantallas sin contraseña (tienen que ser 11)
+en %d screens open without the password (there must be 11)
+@SB_P_LIBRES_BIEN
+es %d pantallas de Utilidades sin contraseña; Notas, Contraseñas, Configuración, Transferir, Lugares, claves de dos pasos y grabaciones la piden
+en %d Utilities screens without the password; Notes, Passwords, Settings, Transfer, Places, two-step keys and recordings ask for it
+@SB_P_NO_CIERRA_DETRAS
+es el bloqueo automático en Utilidades con la opción encendida no cierra por detrás
+en the automatic lock in Utilities with the option on does not close in the background
+@SB_P_A_MANO_DETRAS
+es bloquear a mano cerraría por detrás (tiene que bloquearlo todo)
+en locking by hand would close in the background (it must lock everything)
+@SB_P_APAGADA_DETRAS
+es con la opción apagada cerraría por detrás
+en with the option off it would close in the background
+@SB_P_FUERA_DETRAS
+es fuera de Utilidades (pantalla %d) cerraría por detrás
+en outside Utilities (screen %d) it would close in the background
+@SB_P_CUANDO_BIEN
+es solo el automático, con la opción y en Utilidades; a mano o fuera de Utilidades, se bloquea todo
+en only the automatic one, with the option and in Utilities; by hand or outside Utilities, everything locks
+@SB_P_DESTINO_MAL
+es cerrándose en la pantalla %d va a la %d
+en closing on screen %d it goes to %d
+@SB_P_VOLVER_MAL
+es tras la contraseña pedida en la pantalla %d vuelve a la %d
+en after the password asked on screen %d it goes back to %d
+@SB_P_DESTINOS_BIEN
+es la nota de un día vuelve al calendario, un lugar al GPS, las claves y grabaciones a la lista; tras la contraseña, a lo que se quería abrir
+en a day's note goes back to the calendar, a place to the GPS, keys and recordings to the list; after the password, to what was wanted
+@SB_P_SIN_MEMORIA
+es no hay memoria para la prueba
+en there is no memory for the test
+@SB_P_OPCION_NO_VUELVE
+es guardada como %d, al leerla no sale igual
+en saved as %d, it does not read back the same
+@SB_P_OPCION_JSON_MAL
+es el JSON lleva «ul» cuando está apagada o no lo lleva cuando está encendida
+en the JSON has "ul" when it is off or lacks it when it is on
+@SB_P_OPCION_VIEJA_MAL
+es una bóveda de antes (sin la opción) no sale apagada
+en a vault from before (without the option) does not come out off
+@SB_P_OPCION_VACIAR_MAL
+es al vaciar la base de datos, la opción no vuelve a apagada
+en when the database is emptied, the option does not go back to off
+@SB_P_OPCION_BIEN
+es encendida y apagada se leen igual; las bóvedas de antes la tienen apagada
+en on and off read back the same; vaults from before have it off
+@SB_P_CALC_LIMITE_MAL
+es tras 105 cuentas hay %u (o no salen las más viejas)
+en after 105 calculations there are %u (or the oldest do not leave)
+@SB_P_CALC_VACIA_MAL
+es acepta una cuenta vacía
+en it accepts an empty calculation
+@SB_P_CALC_BIEN
+es como mucho %u cuentas; las más viejas salen
+en at most %u calculations; the oldest leave
+@SB_P_E_CALC
+es Calculadora con la bóveda cerrada: solo en memoria
+en Calculator with the vault closed: only in memory
+@SB_P_E_GEN_OCULTA
+es Generador: la de antes, oculta hasta escribir la contraseña
+en Generator: the previous one, hidden until the password is typed
+@SB_P_E_GEN_USB
+es Generador con la bóveda cerrada: generar y escribir por USB
+en Generator with the vault closed: generate and type over USB
+@SB_P_E_LOGIN
+es Pantalla de la contraseña: «Volver a Utilidades» y «Bloquear del todo»
+en Password screen: "Back to Utilities" and "Lock completely"
+@SB_P_E_TR
+es Teclado y ratón: al cerrarse suelta todo y sigue
+en Keyboard and mouse: when it closes it releases everything and goes on
+@SB_P_VE_LA_BOVEDA
+es simulando la bóveda cerrada, las Utilidades aún ven lo guardado
+en simulating the closed vault, Utilities still see the saved data
+@SB_P_CALC_NO_A_MEMORIA
+es la cuenta no fue al historial de memoria (hay %u) o quiso guardarse
+en the calculation did not go to the memory history (there are %u) or tried to be saved
+@SB_P_CALC_NO_SE_BORRA
+es al salir de la calculadora, el historial de memoria no se borra
+en when leaving the calculator, the memory history is not erased
+@SB_P_CALC_A_LA_BOVEDA
+es la cuenta hecha con la bóveda cerrada llegó al historial guardado
+en the calculation made with the vault closed reached the saved history
+@SB_P_CALC_BIEN_EQUIPO
+es la cuenta va al historial de memoria, nunca a la bóveda, y se borra al salir
+en the calculation goes to the memory history, never to the vault, and is erased on leaving
+@SB_P_GEN_NO_OCULTA
+es con la bóveda cerrada, la contraseña de antes no queda oculta (o falta «Ver la de antes»)
+en with the vault closed, the previous password is not hidden (or "See the previous one" is missing)
+@SB_P_GEN_NO_VUELVE
+es al abrir la bóveda, la contraseña de antes no vuelve igual a su campo
+en when the vault opens, the previous password does not come back the same to its field
+@SB_P_GEN_OCULTA_BIEN
+es oculta mientras está cerrada; al abrirla vuelve la misma (y si se escribió por USB, se recuerda)
+en hidden while it is closed; when it opens the same one comes back (and if it was typed over USB, that is remembered)
+@SB_P_GEN_USB_MAL
+es llegaron %u teclas en vez de %u (o un Intro o un Tab)
+en %u keys arrived instead of %u (or an Enter or a Tab)
+@SB_P_GEN_USB_BIEN
+es genera y la escribe entera, sin Intro; al salir pregunta si guardarla
+en it generates and types it whole, without Enter; on leaving it asks whether to save it
+@SB_P_LOGIN_SIN_CERRAR
+es sin estar cerrada por detrás salen «Volver a Utilidades» o «Bloquear del todo»
+en without being closed in the background, "Back to Utilities" or "Lock completely" show
+@SB_P_LOGIN_CERRADA_MAL
+es cerrada por detrás no salen «Volver a Utilidades» y «Bloquear del todo»
+en closed in the background, "Back to Utilities" and "Lock completely" do not show
+@SB_P_LOGIN_BIEN
+es los dos botones solo salen con la bóveda cerrada por detrás
+en the two buttons only show with the vault closed in the background
+@SB_P_TR_NO_SUELTA
+es al cerrarse se queda algo pulsado en el ordenador
+en when it closes something stays pressed on the computer
+@SB_P_TR_NO_SIGUE
+es después de cerrarse ya no envía las teclas al ordenador
+en after closing it no longer sends keys to the computer
+@SB_P_TR_BIEN
+es suelta Ctrl y el botón, y las teclas siguen yendo al ordenador
+en it releases Ctrl and the button, and keys keep going to the computer

@@ -104,12 +104,20 @@ def probar_exportado(dest, v, avisos):
         comprobar("nota 1: título, texto (ñ, tildes, signos) y color",
                   F["VF_NOTA1_T"] in n1 and F["VF_NOTA1_X"] in n1 and "Color: rojo" in n1)
         comprobar("nota 2: título", F["VF_NOTA2_T"] in texto(notas[1]))
-    filas = leer_csv(os.path.join(dest, "contrasenas.csv"))
-    comprobar("contrasenas.csv con las columnas del de Google",
-              filas and filas[0] == ["name", "url", "username", "password", "note"])
-    comprobar("contrasenas.csv: las 2 contraseñas, exactas", filas[1:] == [
-        [F["VF_MIA_NOMBRE"], F["VF_MIA_WEB"], F["VF_MIA_USU"], F["VF_MIA_CLAVE"], F["VF_MIA_NOTA"]],
-        ["", F["VF_GOO_WEB"], F["VF_GOO_USU"], F["VF_GOO_CLAVE"], ""]])
+    mia = [F["VF_MIA_NOMBRE"], F["VF_MIA_WEB"], F["VF_MIA_USU"], F["VF_MIA_CLAVE"], F["VF_MIA_NOTA"]]
+    goo = ["", F["VF_GOO_WEB"], F["VF_GOO_USU"], F["VF_GOO_CLAVE"], ""]
+    # Hasta la base de datos v5 no había grupos: todas venían del CSV de Google.
+    mias, google = ([mia], [goo]) if v >= 5 else ([], [mia, goo])
+    m = leer_csv(os.path.join(dest, "contrasenas_mias.csv"))
+    g = leer_csv(os.path.join(dest, "contrasenas_google.csv"))
+    t = leer_csv(os.path.join(dest, "contrasenas_todas.csv"))
+    comprobar("contrasenas_mias.csv y contrasenas_google.csv con las columnas del de Google",
+              m[:1] == g[:1] == [CAB_GOOGLE])
+    comprobar("cada contraseña, exacta, en el archivo de su grupo" +
+              ("" if v >= 5 else " (esa versión no tenía grupos: todas en «Google»)"),
+              m[1:] == mias and g[1:] == google)
+    comprobar("contrasenas_todas.csv: las 2, con la columna del grupo",
+              t == [CAB_GOOGLE + ["grupo"]] + [f + ["Mías"] for f in mias] + [f + ["Google"] for f in google])
     h = leer_csv(os.path.join(dest, "contrasenas_antiguas.csv"))
     if v >= 7:
         comprobar("contraseñas antiguas y la pendiente, en su archivo aparte",
@@ -198,9 +206,12 @@ def probar_version(version, origen, tmp):
     os.mkdir(ing)
     d3, _ = b.exportar(ing, {"claves", "notas"})
     L.poner_idioma(0)
-    comprobar("en inglés: passwords.csv, notes/ y READ_ME_FIRST.txt",
-              sorted(os.listdir(d3)) == ["READ_ME_FIRST.txt", "notes", "passwords.csv"] and
-              leer_csv(os.path.join(d3, "passwords.csv"))[1][3] == F["VF_MIA_CLAVE"])
+    t3 = leer_csv(os.path.join(d3, "passwords_all.csv"))
+    comprobar("en inglés: passwords_mine/_google/_all.csv, notes/ y READ_ME_FIRST.txt; grupo «Mine»/«Google»",
+              sorted(os.listdir(d3)) == ["READ_ME_FIRST.txt", "notes", "passwords_all.csv",
+                                         "passwords_google.csv", "passwords_mine.csv"] and
+              t3[0][5] == "group" and t3[1][3] == F["VF_MIA_CLAVE"] and
+              t3[1][5] == ("Mine" if v >= 5 else "Google") and t3[2][5] == "Google")
     dek = b.dek
     b.cerrar()
     comprobar("al cerrar, la clave se borra de la memoria", not any(dek))
@@ -286,6 +297,91 @@ def probar_version(version, origen, tmp):
               error_de(lambda: L.Boveda(otra, F["VF_CONTRASENA"])) == "E_CLAVES_NUEVAS")
 
 
+CAB_GOOGLE = ["name", "url", "username", "password", "note"]
+
+
+def cifrar_bd(dek, claro):
+    """Un contenedor de bloque único como el del T-Deck (boveda.h): cabecera de 56 B (magia, versión 1, tipo, modo
+    0, sal, nonce, longitud) autenticada como AAD; subclave HKDF(DEK, sal) y AES-256-GCM de la librería
+    cryptography. Solo para preparar la bóveda falsa de la prueba de grupos."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    sal, nonce = os.urandom(32), os.urandom(12)
+    cab = L.CONT_MAGIA + bytes([1, L.CONT_BASE_DATOS, 0, 0]) + sal + nonce + len(claro).to_bytes(4, "little")
+    return cab + AESGCM(L.hkdf(dek, sal, L.INFO_CONTENEDOR)).encrypt(nonce, claro, cab)
+
+
+# Contraseñas FALSAS de la prueba de grupos: (nombre, web, usuario, contraseña, nota, de Google).
+GRUPOS_FALSOS = [
+    ("zeta falsa", "https://zeta-falsa.invalid", "z1", "Clave-Z-1", "", False),
+    ("Ábaco falso", "https://abaco-falso.invalid", "a1", "Clave-A-1", "nota, con coma", False),
+    ("banco falso", "https://banco-falso.invalid", "b1", "Clave-B-1", "", False),
+    ("Banco falso", "https://banco-falso.invalid", "a0", "Clave-B-0", "", False),
+    ("", "https://www.casa-falsa.invalid/entrar", "c1", "Clave-C-1", "", True),
+    ("Ñu falso", "https://nu-falso.invalid", "n1", 'Clave "N" 1', "", True),
+    ("Mercado falso", "http://mercado-falso.invalid", "m1", "Clave-M-1", "línea 1\nlínea 2", True),
+]
+
+
+def probar_grupos(version, origen, tmp):
+    """Una bóveda FALSA con varias contraseñas de cada grupo: un archivo por grupo y otro con todas, ordenadas
+    por grupo y por nombre (sin mirar mayúsculas ni tildes; sin nombre, por la web)."""
+    print("Contraseñas de varios grupos (bóveda falsa de la %s con 7 contraseñas más)" % version)
+    copia = os.path.join(tmp, "grupos")
+    shutil.copytree(os.path.join(origen, "tarjeta"), copia)
+    carpeta = os.path.join(copia, "carpeta_segura")
+    b = L.Boveda(carpeta, F["VF_CONTRASENA"])
+    raiz = json.loads(L.cargar_datos(carpeta, L.ARCHIVO_BD, b.dek, L.CONT_BASE_DATOS, 3, []))
+    for i, (n, w, u, p, o, gg) in enumerate(GRUPOS_FALSOS):
+        e = {"id": 900 + i, "m": 5000 + i, "w": w, "u": u, "p": p}
+        if n:
+            e["n"] = n
+        if o:
+            e["o"] = o
+        if gg:
+            e["g"] = 1
+        raiz["claves"].append(e)
+    with open(os.path.join(carpeta, L.ARCHIVO_BD), "wb") as f:
+        f.write(cifrar_bd(b.dek, json.dumps(raiz, ensure_ascii=False).encode("utf-8")))
+    b.cerrar()
+    b = L.Boveda(carpeta, F["VF_CONTRASENA"])
+    comprobar("abre la bóveda falsa con 9 contraseñas (5 mías y 4 de Google)",
+              len(b.claves) == 9 and sum(c["_google"] for c in b.claves) == 4 and b.avisos == [])
+    d = os.path.join(tmp, "grupos_exportado")
+    os.mkdir(d)
+    dest, _ = b.exportar(d, {"claves"})
+    m = leer_csv(os.path.join(dest, "contrasenas_mias.csv"))
+    g = leer_csv(os.path.join(dest, "contrasenas_google.csv"))
+    t = leer_csv(os.path.join(dest, "contrasenas_todas.csv"))
+    fila = {x[2]: list(x[:5]) for x in GRUPOS_FALSOS}
+    fila[F["VF_MIA_USU"]] = [F["VF_MIA_NOMBRE"], F["VF_MIA_WEB"], F["VF_MIA_USU"], F["VF_MIA_CLAVE"],
+                             F["VF_MIA_NOTA"]]
+    fila[F["VF_GOO_USU"]] = ["", F["VF_GOO_WEB"], F["VF_GOO_USU"], F["VF_GOO_CLAVE"], ""]
+    mias = [fila[u] for u in ("a1", "a0", "b1", F["VF_MIA_USU"], "z1")]
+    google = [fila[u] for u in ("c1", "m1", "n1", F["VF_GOO_USU"])]
+    comprobar("solo las 3 de contraseñas (mías, Google y todas) y el LEEME",
+              sorted(os.listdir(dest)) == ["LEEME_PRIMERO.txt", "contrasenas_google.csv",
+                                           "contrasenas_mias.csv", "contrasenas_todas.csv"])
+    comprobar("contrasenas_mias.csv: las 5 mías, ordenadas por nombre (Ábaco, Banco/banco por usuario, …)",
+              m == [CAB_GOOGLE] + mias)
+    comprobar("contrasenas_google.csv: las 4 de Google (sin nombre, por la web sin https:// ni www.; Ñu como N)",
+              g == [CAB_GOOGLE] + google)
+    comprobar("comas, comillas y saltos de línea dentro de un campo: se leen igual",
+              fila["a1"] in m and fila["n1"] in g and fila["m1"] in g)
+    comprobar("contrasenas_todas.csv: primero las mías y luego las de Google, con la columna «grupo»",
+              t == [CAB_GOOGLE + ["grupo"]] + [x + ["Mías"] for x in mias] + [x + ["Google"] for x in google])
+    L.poner_idioma(1)
+    d2 = os.path.join(tmp, "grupos_en")
+    os.mkdir(d2)
+    dest2, _ = b.exportar(d2, {"claves"})
+    L.poner_idioma(0)
+    t2 = leer_csv(os.path.join(dest2, "passwords_all.csv"))
+    comprobar("en inglés: passwords_all.csv con la columna «group» y «Mine»/«Google»",
+              t2 == [CAB_GOOGLE + ["group"]] + [x + ["Mine"] for x in mias] + [x + ["Google"] for x in google] and
+              leer_csv(os.path.join(dest2, "passwords_mine.csv")) == [CAB_GOOGLE] + mias and
+              leer_csv(os.path.join(dest2, "passwords_google.csv")) == [CAB_GOOGLE] + google)
+    b.cerrar()
+
+
 def probar_textos_y_ayudas():
     print("Textos y ayudas")
     codigos = {}
@@ -337,6 +433,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for v in versiones:
             probar_version(v, os.path.join(DATOS, v), tmp)
+        probar_grupos(versiones[-1], os.path.join(DATOS, versiones[-1]), tmp)
     probar_textos_y_ayudas()
     print()
     if fallos:

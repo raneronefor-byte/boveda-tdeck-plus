@@ -116,7 +116,14 @@ bool ui_usb_conectado()
     return s.conectado(s.ctx);
 }
 
-static bool bloqueada() { return s_prueba_bloqueada || !auth_sesion_abierta() || auth_dek() == nullptr; }
+// Con la bóveda bloqueada no se escribe nada. Con ella cerrada por detrás (V7), sí: solo se puede estar en
+// Utilidades, y lo único que escribe allí es el Generador (lo que se acaba de generar).
+static bool bloqueada()
+{
+    if (s_prueba_bloqueada) return true;
+    if (!auth_sesion_abierta() && ui_auth_cerrada_detras()) return false;
+    return !auth_sesion_abierta() || auth_dek() == nullptr;
+}
 
 bool ui_usb_activo() { return s_modo != CAPA_CERRADA; }
 

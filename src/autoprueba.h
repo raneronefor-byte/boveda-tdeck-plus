@@ -134,6 +134,17 @@ extern const size_t N_PRUEBAS_TR;
 extern const Prueba PRUEBAS_TR_EQUIPO[];
 extern const size_t N_PRUEBAS_TR_EQUIPO;
 void ui_tr_prueba_limpiar();   // si se interrumpen a mitad: la pantalla cerrada y el ordenador de verdad otra vez
+bool ui_tr_prueba_cerrar_detras(char *d, size_t n);   // (V7) al cerrarse por detrás suelta todo y sigue
+// «Utilidades sin bloqueo» (V7):
+//  - las reglas (autoprueba_sb.cpp, sin Arduino: también en la Pi con prueba_sin_bloqueo.sh): qué se abre sin
+//    contraseña, cuándo se cierra por detrás, a dónde se va y se vuelve, la opción en la bóveda y el historial en memoria;
+//  - en el aparato (ui_util.cpp), simulando la bóveda cerrada: calculadora, Generador (oculta y USB), la pantalla de la
+//    contraseña y «Teclado y ratón». Datos falsos y el ordenador de mentira.
+extern const Prueba PRUEBAS_SB[];
+extern const size_t N_PRUEBAS_SB;
+extern const Prueba PRUEBAS_SB_EQUIPO[];
+extern const size_t N_PRUEBAS_SB_EQUIPO;
+void ui_util_sb_prueba_limpiar();   // si se interrumpen a mitad: sin simular, el ordenador de verdad otra vez
 // Los dos idiomas (V4; sin Arduino: también en la Pi): textos, huecos, códigos, fechas y números.
 extern const Prueba PRUEBAS_IDIOMA[];
 extern const size_t N_PRUEBAS_IDIOMA;

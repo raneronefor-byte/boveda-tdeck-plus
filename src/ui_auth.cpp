@@ -21,6 +21,7 @@
 #include "iconos.h"
 #include "idioma.h"
 #include "registro.h"
+#include "sin_bloqueo.h"
 #include "storage.h"
 #include "teclado_usb.h"
 #include "textos.h"
@@ -71,6 +72,14 @@ static bool s_minusculas = false;            // respuestas: mayúsculas y minús
 static char s_msg_login[96] = "";
 static char s_msg_bienvenida[96] = "";
 static uint32_t s_t_refresco = 0;
+// «Utilidades sin bloqueo» (V7, sin_bloqueo.h): bits de s_sb y a dónde se vuelve tras escribir la contraseña.
+enum : uint8_t {
+    SB_CERRADA = 1,      // la bóveda está cerrada por detrás: se sigue en Utilidades sin contraseña
+    SB_POR_TIEMPO = 2,   // el bloqueo pedido es el automático (solo ese se hace por detrás)
+    SB_PRUEBA = 4,       // Diagnóstico: las Utilidades se portan como con la bóveda cerrada (sin cerrar nada)
+};
+static uint8_t s_sb = 0;
+static PantallaId s_sb_volver = P_INICIO;
 
 // Datos de los trabajos: estáticos (RAM interna) y borrados tras usarlos.
 static TrabajoCrear s_crear;
@@ -263,12 +272,24 @@ static void soltar_dek_pendiente()
 // Se abre la sesión y se va a la pantalla principal.
 static void entrar(const uint8_t dek[CLAVE_TAM])
 {
+    // Con la bóveda cerrada por detrás (V7), se vuelve a lo que se quería abrir; si no, a la pantalla principal.
+    PantallaId ir = (s_sb & SB_CERRADA) ? s_sb_volver : P_INICIO;
+    s_sb &= (uint8_t)~SB_CERRADA;
+    s_sb_volver = P_INICIO;
     auth_abrir_sesion(dek);
     ui_bd_abrir();   // Fase 4: leer las notas y contraseñas (en la tarea de fondo)
     soltar_dek_pendiente();
     s_raiz = P_LOGIN;
     s_msg_login[0] = 0;
-    mostrar(P_INICIO);
+    mostrar(ir);
+}
+
+// Se deja de estar «cerrada por detrás»: ya no se puede volver a Utilidades sin contraseña (V7).
+static void sb_del_todo()
+{
+    s_sb &= (uint8_t)~SB_CERRADA;
+    s_sb_volver = P_INICIO;
+    ui_util_olvidar_cerrada();   // la contraseña oculta del Generador y el historial en memoria, a cero
 }
 
 // --- Pantalla de espera (crear, guardar, borrar) -------------------------------------------
@@ -317,6 +338,7 @@ static void armar_retraso() { s_espera_hasta = millis() + auth_retraso_ms(auth_c
 
 static void autodestruir(const char *txt)
 {
+    sb_del_todo();
     s_raiz = P_ESPERA;
     espera(ICO_AVISO, C_ROJO, TXT(BORRANDO_LA_BOVEDA), txt);
     pedir(PED_AUTODESTRUIR);
@@ -324,6 +346,7 @@ static void autodestruir(const char *txt)
 
 static void ir_a_pregunta()
 {
+    sb_del_todo();   // pasado el límite de fallos, bloqueada del todo (V7)
     s_raiz = P_PREGUNTA;
     mostrar(P_PREGUNTA);
 }
@@ -890,13 +913,56 @@ static void olvidada_cb(lv_event_t *e)
     mostrar(P_RECUPERAR);
 }
 
+// La fila «Volver a Utilidades» / «Bloquear del todo» (V7): la última del cuerpo de la pantalla de la contraseña.
+static lv_obj_t *fila_sb()
+{
+    lv_obj_t *scr = pantalla(P_LOGIN).scr;
+    lv_obj_t *c = scr ? lv_obj_get_child(scr, 1) : nullptr;
+    return c ? lv_obj_get_child(c, -1) : nullptr;
+}
+
+static void ver_fila_sb(bool si)
+{
+    lv_obj_t *f = fila_sb();
+    if (!f) return;
+    // (cada botón también: el grupo de LVGL no salta los que tienen oculto solo el padre)
+    for (int32_t i = -1; i < (int32_t)lv_obj_get_child_cnt(f); i++) {
+        lv_obj_t *o = i < 0 ? f : lv_obj_get_child(f, i);
+        if (si) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void sb_volver_cb(lv_event_t *e)
+{
+    (void)e;
+    if ((s_sb & SB_CERRADA) && !ocupado_global()) mostrar(P_UTILIDADES);
+}
+
+static void sb_bloquear_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!(s_sb & SB_CERRADA) || ocupado_global()) return;
+    sb_del_todo();
+    snprintf(s_msg_login, sizeof(s_msg_login), "%s", TXT(SB_BLOQUEADA_DEL_TODO));
+    mostrar(P_LOGIN);
+    ver_fila_sb(false);
+    estado(F_LOGIN, C_AMBAR, s_msg_login);
+    lv_group_focus_obj(F_LOGIN.campo[0]);
+}
+
 static void al_mostrar_login()
 {
     Form &f = F_LOGIN;
+    ver_fila_sb((s_sb & SB_CERRADA) != 0);
     if (!ocupado_global()) {
         ocupado(f, false);
         uint16_t fallos = auth_contadores().fallos;
-        if (s_msg_login[0]) {
+        if (s_sb & SB_CERRADA) {
+            char t[200];
+            snprintf(t, sizeof(t), "%s%s%s", s_msg_login, s_msg_login[0] ? "\n" : "", TXT(SB_LOGIN_CERRADA));
+            estado(f, C_AMBAR, t);
+        } else if (s_msg_login[0]) {
             estado(f, C_AMBAR, s_msg_login);
         } else if (fallos) {
             char t[80];
@@ -924,6 +990,11 @@ static void crear_login()
     pie(f, c, p.grp, TXT(ENTRAR), login_enviar);
     lv_obj_t *fo = fila_botones(c);
     boton_texto(fo, p.grp, TXT(HE_OLVIDADO_LA_CONTRASENA), olvidada_cb);
+    // (V7) Solo con la bóveda cerrada por detrás; tiene que ser lo último del cuerpo (fila_sb).
+    lv_obj_t *fs = fila_botones(c);
+    boton_texto(fs, p.grp, TXT(SB_VOLVER_A_UTILIDADES), sb_volver_cb);
+    boton_texto(fs, p.grp, TXT(SB_BLOQUEAR_DEL_TODO_BOTON), sb_bloquear_cb);
+    ver_fila_sb(false);
     p.al_mostrar = al_mostrar_login;
     p.al_ocultar = al_ocultar_login;
 }
@@ -1428,6 +1499,12 @@ PantallaId ui_auth_entrada()
 // El bloqueo de verdad: se hace en ui_auth_loop cuando no queda nada a medias.
 static void bloquear_ya()
 {
+    // «Utilidades sin bloqueo» (V7): el automático, con la opción encendida y en Utilidades, cierra por detrás.
+    PantallaId actual = pantalla_actual();
+    bool detras = sb_cerrar_por_detras((s_sb & SB_POR_TIEMPO) != 0, ui_bd_util_libre(), actual) &&
+                  !auth_limite_superado();
+    s_sb &= (uint8_t)~SB_POR_TIEMPO;
+    if (detras) ui_util_al_cerrar_detras();   // (antes de cerrar: aparta la contraseña del Generador, oculta)
     ui_transferir_cerrar(); // Transferir (Fase 7): ya apagado; lo suyo, fuera de la RAM
     ui_ajustes_cerrar();    // Configuración (Fase 6): el Wi-Fi se apaga y lo de sus pantallas, fuera
     ui_bd_cerrar();         // notas y contraseñas fuera de la RAM
@@ -1436,6 +1513,17 @@ static void bloquear_ya()
     auth_actualizar_borrar(&s_actualizar);
     cripto_borrar(&s_preg, sizeof(s_preg));
     snprintf(s_msg_login, sizeof(s_msg_login), "%s", s_bloqueo_motivo);
+    if (detras) {
+        // Cerrada por detrás: lo mismo que al bloquear (la DEK y los datos fuera, todas las pantallas rehechas), pero
+        // se sigue en Utilidades. Lo que pida la contraseña lleva a la pantalla de siempre.
+        s_sb |= SB_CERRADA;
+        s_sb_volver = P_INICIO;
+        s_raiz = P_LOGIN;
+        armar_retraso();
+        pedir_reconstruccion(sb_destino_al_cerrar(actual), -1);
+        return;
+    }
+    sb_del_todo();
     // Si se pasó el límite de fallos (al volver a escribir la contraseña en Configuración →
     // Seguridad), toca la pregunta de seguridad (5.4); si no, el login con su retraso (5.2).
     if (auth_limite_superado()) {
@@ -1450,12 +1538,47 @@ static void bloquear_ya()
 
 bool ui_auth_bloqueo_pendiente() { return s_bloqueo_pedido; }
 
+// --- «Utilidades sin bloqueo» (V7) ----------------------------------------------------------------------------
+bool ui_auth_cerrada_detras() { return (s_sb & (SB_CERRADA | SB_PRUEBA)) != 0; }
+bool ui_auth_simulando_cerrada() { return (s_sb & SB_PRUEBA) != 0; }
+void ui_auth_prueba_cerrada(bool si)
+{
+    if (si) s_sb |= SB_PRUEBA;
+    else s_sb &= (uint8_t)~SB_PRUEBA;
+}
+
+void ui_auth_pedir_contrasena(PantallaId querida)
+{
+    if (!(s_sb & SB_CERRADA) || auth_sesion_abierta()) return;
+    s_sb_volver = sb_volver_tras_clave(querida);
+    s_raiz = P_LOGIN;
+    mostrar(P_LOGIN);
+}
+
+bool ui_auth_prueba_login(bool cerrada, bool *ver_volver, bool *ver_bloquear)
+{
+    uint8_t antes = s_sb;
+    if (cerrada) s_sb |= SB_CERRADA;
+    else s_sb &= (uint8_t)~SB_CERRADA;
+    ver_fila_sb(cerrada);
+    lv_obj_t *f = fila_sb();
+    bool ok = f && lv_obj_get_child_cnt(f) == 2;
+    if (ok) {
+        *ver_volver = !lv_obj_has_flag(lv_obj_get_child(f, 0), LV_OBJ_FLAG_HIDDEN);
+        *ver_bloquear = !lv_obj_has_flag(lv_obj_get_child(f, 1), LV_OBJ_FLAG_HIDDEN);
+    }
+    s_sb = antes;
+    ver_fila_sb((s_sb & SB_CERRADA) != 0);
+    return ok;
+}
+
 void ui_auth_bloquear(const char *motivo)
 {
     // No se bloquea a mitad de guardar: se espera a que termine (y lo que se estaba
     // escribiendo en una nota o contraseña se guarda antes, ui_bd_listo_para_bloquear).
     snprintf(s_bloqueo_motivo, sizeof(s_bloqueo_motivo), "%s", motivo ? motivo : "");
     s_bloqueo_pedido = true;
+    s_sb &= (uint8_t)~SB_POR_TIEMPO;   // (el automático lo vuelve a marcar: ui_auth_loop)
     // Escribiendo por USB (V3, 6.3): se para ya (con la bóveda bloqueada no se escribe nada).
     ui_usb_cancelar();
     // «Teclado y ratón» (V6, 6.6): sale del modo y suelta todo lo pulsado en el ordenador.
@@ -1544,6 +1667,7 @@ void ui_auth_loop()
             char m[64];
             snprintf(m, sizeof(m), TXT(BLOQUEADA_TRAS_MIN_SIN_USARLA), (unsigned)(auth_config().bloqueo_s / 60));
             ui_auth_bloquear(m);
+            s_sb |= SB_POR_TIEMPO;
         }
     }
     // 4) El bloqueo pedido (por tiempo o «Bloquear ahora»), cuando no hay nada a medias:

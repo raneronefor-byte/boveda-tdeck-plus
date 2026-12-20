@@ -77,7 +77,7 @@ El botón de arriba a la derecha cambia el idioma (español / English).
 | Casilla | Archivo |
 |---|---|
 | Notas | `notas/`: un `.txt` por nota |
-| Contraseñas | `contrasenas.csv`, con las columnas del CSV de Google (`name,url,username,password,note`): lo pueden importar otros gestores de contraseñas y los navegadores |
+| Contraseñas | Un archivo por grupo, `contrasenas_mias.csv` y `contrasenas_google.csv` (las importadas del CSV de Google), con las columnas del CSV de Google (`name,url,username,password,note`): los pueden importar otros gestores de contraseñas y los navegadores. Además, `contrasenas_todas.csv`, con todas y una columna más, `grupo` («Mías» o «Google»). Van ordenadas por grupo y por nombre |
 | Contraseñas antiguas y nuevas pendientes | `contrasenas_antiguas.csv` (aparte) |
 | Archivos de Transferir | `archivos/`, tal cual |
 | Grabaciones de voz | `grabaciones/`, en `.wav` |

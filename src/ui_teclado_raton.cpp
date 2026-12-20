@@ -540,9 +540,33 @@ bool t_memoria(char *d, size_t n)
     return true;
 }
 
+// 6. (V7, «Utilidades sin bloqueo») Al cerrarse la bóveda por detrás, suelta todo lo pulsado y se sigue usando: lo
+//    mismo que hace el T-Deck (soltar al bloquear, rehacer las pantallas y volver a abrir esta).
+bool t_cerrar_detras(char *d, size_t n)
+{
+    if (!abrir(d, n)) return false;
+    lv_event_send(s_e->mod[TRM_CTRL], LV_EVENT_CLICKED, nullptr);
+    entrada_prueba_bola(0, 0, 1);   // Ctrl + botón pulsados en el ordenador
+    paso();
+    if (!mh_algo_pulsado()) return limpiar(), mal(d, n, "%s", TXT(TR_NADA_PULSADO_ANTES));
+    ui_tr_al_bloquear();   // (al pedir el bloqueo)
+    if (mh_algo_pulsado()) return limpiar(), mal(d, n, "%s", TXT(SB_P_TR_NO_SUELTA));
+    entrar();              // (al volver a enseñar la pantalla, ya cerrada)
+    if (!s_e->activo || !entrada_hid() || !usb_hid_libre_activo()) return limpiar(), mal(d, n, "%s", TXT(SB_P_TR_NO_SIGUE));
+    uint16_t antes = mh()->n;
+    entrada_prueba_tecla_hid('a');
+    paso();
+    TeclaUsb p[4];
+    if (mh_pulsadas(p, 4, antes) != 1 || mh_algo_pulsado()) return limpiar(), mal(d, n, "%s", TXT(SB_P_TR_NO_SIGUE));
+    limpiar();
+    snprintf(d, n, "%s", TXT(SB_P_TR_BIEN));
+    return true;
+}
+
 }  // namespace
 
 void ui_tr_prueba_limpiar() { limpiar(); }
+bool ui_tr_prueba_cerrar_detras(char *d, size_t n) { return t_cerrar_detras(d, n); }
 
 const Prueba PRUEBAS_TR_EQUIPO[] = {
     {TX_TR_P_TECLAS_AL_ORDENADOR, 0, t_teclas},

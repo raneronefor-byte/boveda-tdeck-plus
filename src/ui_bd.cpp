@@ -36,6 +36,7 @@
 #include "registro.h"
 #include "storage_seguro.h"
 #include "textos.h"
+#include "sin_bloqueo.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
@@ -2140,6 +2141,8 @@ static void cargado()
     PantallaId a = pantalla_actual();
     if (!s_prueba && a == P_NOTAS) rehacer_notas();
     else if (!s_prueba && a == P_CLAVES) rehacer_claves();
+    // (V7) Tras escribir la contraseña desde una utilidad, esta se vuelve a pintar con lo guardado.
+    else if (!s_prueba && sb_es_utilidad(a) && pantalla(a).al_mostrar) pantalla(a).al_mostrar();
 }
 
 static void guardado()
@@ -3647,7 +3650,31 @@ const size_t N_PRUEBAS_FASE4 = sizeof(PRUEBAS_FASE4) / sizeof(PRUEBAS_FASE4[0]);
 // Para las Utilidades (Fase 5, ui_util.cpp): la misma base de datos, el mismo guardado cifrado y
 // atómico, y las piezas de la bóveda de prueba de Diagnóstico.
 // ============================================================================================
-BaseDatos *ui_bd_datos() { return s_estado == BD_LISTA ? &s_bd : nullptr; }
+// (Con Diagnóstico simulando la bóveda cerrada por detrás, V7, las Utilidades no la ven: como si estuviera cerrada.)
+BaseDatos *ui_bd_datos() { return (s_estado == BD_LISTA && !ui_auth_simulando_cerrada()) ? &s_bd : nullptr; }
+
+// «Utilidades sin bloqueo» (V7): la de tu bóveda (en mitad de una prueba, la tuya está apartada).
+bool ui_bd_util_libre()
+{
+    if (s_prueba) return s_bd_apartada.util_libre != 0;
+    return s_estado == BD_LISTA && s_bd.util_libre != 0;
+}
+
+static void deshacer_util_libre() { s_bd.util_libre = s_bd.util_libre ? 0 : 1; }
+
+bool ui_bd_poner_util_libre(bool si, void (*listo)(bool ok))
+{
+    if (s_estado != BD_LISTA || trabajando() || ui_auth_simulando_cerrada()) return false;
+    uint8_t antes = s_bd.util_libre;
+    s_bd.util_libre = si ? 1 : 0;
+    if (s_bd.util_libre == antes) {
+        if (listo) listo(true);
+        return true;
+    }
+    if (ui_bd_guardar_util(deshacer_util_libre, listo)) return true;
+    s_bd.util_libre = antes;
+    return false;
+}
 
 // Transferir (Fase 7): la clave y la carpeta de la bóveda EN USO (la de prueba en Diagnóstico).
 const uint8_t *ui_bd_dek() { return s_prueba ? s_dek_prueba : auth_dek(); }
@@ -3655,6 +3682,8 @@ const char *ui_bd_carpeta() { return s_prueba ? DIR_PRUEBA_F4 : CARPETA_SEGURA; 
 
 const char *ui_bd_por_que_no()
 {
+    if (ui_auth_cerrada_detras() && (s_estado == BD_CERRADA || ui_auth_simulando_cerrada()))
+        return TXT(SB_CERRADA_LO_GUARDADO);   // (V7) en Utilidades, sin contraseña
     switch (s_estado) {
     case BD_CERRADA: return TXT(LA_BOVEDA_NO_ESTA_ABIERTA_3);
     case BD_CARGANDO: return TXT(ABRIENDO_LA_BOVEDA_UN_MOMENTO);

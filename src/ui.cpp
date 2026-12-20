@@ -23,6 +23,7 @@
 #include "textos.h"
 #include "ui.h"
 #include <new>
+#include "sin_bloqueo.h"
 #include "ui_interno.h"
 #include "utf8.h"
 #include "version.h"
@@ -182,6 +183,7 @@ static const IdTexto NOMBRE_PANTALLA[P_N] = {
     TX_TECLADO_USB, TX_PRUEBAS_DEL_TECLADO_USB, TX_CAMBIAR_LA_CONTRASENA, TX_CONTRASENAS_ANTIGUAS,
     TX_PANT_IDIOMA_INICIAL, TX_PANT_TECLADO_INICIAL, TX_IDIOMA_LANGUAGE, TX_PRUEBAS_DEL_IDIOMA,
     TX_TECLADO_Y_RATON, TX_PRUEBAS_DE_TECLADO_Y_RATON,
+    TX_SB_PRUEBAS_TITULO,
 };
 static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
 
@@ -198,8 +200,16 @@ PantallaId pantalla_anterior() { return s_anterior; }
 
 void mostrar(PantallaId id)
 {
-    // Sin haber entrado, solo las pantallas del acceso: nada de la bóveda.
-    if (!auth_sesion_abierta() && !pantalla_publica(id)) id = ui_auth_raiz();
+    // Sin haber entrado, solo las pantallas del acceso: nada de la bóveda. Con la bóveda cerrada por detrás (V7),
+    // también las Utilidades que no necesitan lo guardado; lo demás pide la contraseña (y vuelve allí después).
+    if (!auth_sesion_abierta() && !pantalla_publica(id)) {
+        if (!ui_auth_cerrada_detras()) {
+            id = ui_auth_raiz();
+        } else if (!sb_pantalla_libre(id)) {
+            ui_auth_pedir_contrasena(id);
+            return;
+        }
+    }
     // Un editor con cambios sin guardar pregunta antes de dejar salir.
     if (s_actual != id && s_p[s_actual].puede_salir && !s_p[s_actual].puede_salir(id)) return;
     tp_cerrar();             // el teclado en pantalla se cierra (lo escrito se queda)
@@ -1169,6 +1179,8 @@ static void crear_diag()
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_USB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, TXT(TECLADO_Y_RATON));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_TR);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_LIST, TXT(SB_PRUEBAS_TITULO));
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_SB);
     b = fila_lista(lista, p.grp, LV_SYMBOL_LIST, TXT(IDIOMA_DOS_IDIOMAS));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_IDIOMA);
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, TXT(CODIGOS_DE_TECLAS_MODO_RAW));
@@ -1552,6 +1564,16 @@ static void indicador_cb(lv_event_t *e)
     entrada_aviso_tocado((Modificador)(uintptr_t)lv_event_get_user_data(e));
 }
 
+// El candado (V7): la bóveda está cerrada por detrás; tocarlo pide la contraseña y vuelve aquí.
+static void candado_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_auth_pedir_contrasena(s_actual);
+}
+
+// (el primer hijo de los avisos: no gasta otra variable fija)
+static lv_obj_t *candado() { return lv_obj_get_child(s_ind_cont, 0); }
+
 static void crear_indicadores()
 {
     s_ind_cont = lv_obj_create(lv_layer_top());
@@ -1562,6 +1584,25 @@ static void crear_indicadores()
     lv_obj_set_style_pad_column(s_ind_cont, 4, 0);
     lv_obj_clear_flag(s_ind_cont, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s_ind_cont, LV_OBJ_FLAG_SCROLLABLE);
+    {
+        lv_obj_t *p = lv_obj_create(s_ind_cont);
+        lv_obj_remove_style_all(p);
+        lv_obj_set_size(p, 40, 32);
+        lv_obj_set_style_radius(p, 10, 0);
+        lv_obj_set_style_border_width(p, 2, 0);
+        lv_obj_set_style_border_color(p, C_AMBAR, 0);
+        lv_obj_set_style_bg_color(p, C_FONDO, 0);
+        lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+        lv_obj_clear_flag(p, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+        lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_t *l = lv_label_create(p);
+        lv_obj_set_style_text_font(l, &font_iconos_26, 0);
+        lv_obj_set_style_text_color(l, C_AMBAR, 0);
+        lv_label_set_text(l, ICO_CANDADO);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(p, candado_cb, LV_EVENT_CLICKED, nullptr);
+    }
     for (int m = 0; m < MOD_N; m++) {
         lv_obj_t *p = lv_obj_create(s_ind_cont);
         lv_obj_remove_style_all(p);
@@ -1625,6 +1666,15 @@ bool ui_prueba_avisos(char *d, size_t n)
 
 static void actualizar_indicadores()
 {
+    // El candado (V7): solo con la bóveda cerrada de verdad por detrás y fuera de las pantallas del acceso. En
+    // «Teclado y ratón», a la izquierda de su icono USB.
+    bool ver = !auth_sesion_abierta() && ui_auth_cerrada_detras() && !pantalla_publica(s_actual);
+    if (ver == lv_obj_has_flag(candado(), LV_OBJ_FLAG_HIDDEN)) {
+        if (ver) lv_obj_clear_flag(candado(), LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(candado(), LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_coord_t x = s_actual == P_UT_TR ? -40 : -4;
+    if (lv_obj_get_style_x(s_ind_cont, LV_PART_MAIN) != x) lv_obj_align(s_ind_cont, LV_ALIGN_TOP_RIGHT, x, 4);
     for (int m = 0; m < MOD_N; m++) {
         EstadoMod e = entrada_estado_mod((Modificador)m);
         if (s_ind_visto[m] == e) continue;
@@ -1866,12 +1916,19 @@ void ui_loop()
         // Con el teclado en pantalla abierto, Atrás, Salir (Alt+C) y deslizar hacia abajo solo lo cierran (lo
         // escrito se queda). La pulsación larga de la bola lo cierra y además va al menú (abajo).
     } else {
+        // Con la bóveda cerrada por detrás (V7), en la pantalla de la contraseña, Atrás y Salir vuelven a Utilidades;
+        // fuera de ella, Salir va al menú principal, que pide la contraseña.
+        bool detras = !dentro && ui_auth_cerrada_detras();
         switch (a) {
-        case ACC_ATRAS: atras(); break;
+        case ACC_ATRAS:
+            if (detras && s_actual == P_LOGIN) mostrar(P_UTILIDADES);
+            else atras();
+            break;
         case ACC_SALIR:
         case ACC_INICIO:
             // Sin haber entrado no hay menú principal: Salir es como Atrás.
-            if (!dentro) atras();
+            if (detras) mostrar(s_actual == P_LOGIN ? P_UTILIDADES : P_INICIO);
+            else if (!dentro) atras();
             else if (s_actual != P_INICIO) mostrar(P_INICIO);
             break;
         default: break;

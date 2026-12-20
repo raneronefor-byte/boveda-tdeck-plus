@@ -16,7 +16,7 @@
 
 import sys
 
-VERSION_LECTOR = "1.0.0"
+VERSION_LECTOR = "1.1.0"
 
 if sys.version_info < (3, 9):
     sys.stderr.write("E-LEC-13 Hace falta Python 3.9 o más nuevo / Python 3.9 or newer is required\n")
@@ -204,7 +204,12 @@ TEXTOS = {
     "X_DIR_NOTAS": ("notas", "notes"),
     "X_DIR_ARCH": ("archivos", "files"),
     "X_DIR_GRAB": ("grabaciones", "recordings"),
-    "X_CLAVES": ("contrasenas.csv", "passwords.csv"),
+    "X_CLAVES_MIAS": ("contrasenas_mias.csv", "passwords_mine.csv"),
+    "X_CLAVES_GOOGLE": ("contrasenas_google.csv", "passwords_google.csv"),
+    "X_CLAVES_TODAS": ("contrasenas_todas.csv", "passwords_all.csv"),
+    "X_COL_GRUPO": ("grupo", "group"),
+    "X_GRUPO_MIAS": ("Mías", "Mine"),
+    "X_GRUPO_GOOGLE": ("Google", "Google"),
     "X_HIST": ("contrasenas_antiguas.csv", "old_passwords.csv"),
     "X_DIAS": ("calendario.txt", "calendar.txt"),
     "X_LUGARES": ("lugares.txt", "places.txt"),
@@ -704,12 +709,24 @@ class Boveda:
             self._escribir_txt(d, nombre_unico(usados, "%03d - %s" % (i, titulo), ".txt"), texto)
 
     def _exp_claves(self, destino):
-        # Las columnas del CSV de Google (name,url,username,password,note): lo importan otros gestores.
-        with self._abrir_nuevo(os.path.join(destino, tr("X_CLAVES"))) as f:
+        # Un archivo por grupo («Mías» y «Google») con las columnas del CSV de Google
+        # (name,url,username,password,note), que importan otros gestores, y otro con todas, con una columna más
+        # con el grupo. Ordenadas por grupo y por nombre.
+        cab = ["name", "url", "username", "password", "note"]
+        grupos = [(False, "X_CLAVES_MIAS", "X_GRUPO_MIAS"), (True, "X_CLAVES_GOOGLE", "X_GRUPO_GOOGLE")]
+        filas = {g: [[_txt(c.get(k)) for k in ("n", "w", "u", "p", "o")]
+                     for c in sorted((c for c in self.claves if c["_google"] == g), key=clave_orden)]
+                 for g, _, _ in grupos}
+        for g, archivo, _ in grupos:
+            with self._abrir_nuevo(os.path.join(destino, tr(archivo))) as f:
+                w = csv.writer(f, lineterminator="\r\n")
+                w.writerow(cab)
+                w.writerows(filas[g])
+        with self._abrir_nuevo(os.path.join(destino, tr("X_CLAVES_TODAS"))) as f:
             w = csv.writer(f, lineterminator="\r\n")
-            w.writerow(["name", "url", "username", "password", "note"])
-            for c in self.claves:
-                w.writerow([(_txt(c.get(k))) for k in ("n", "w", "u", "p", "o")])
+            w.writerow(cab + [tr("X_COL_GRUPO")])
+            for g, _, nombre in grupos:
+                w.writerows(fila + [tr(nombre)] for fila in filas[g])
 
     def _exp_historial(self, destino):
         with self._abrir_nuevo(os.path.join(destino, tr("X_HIST"))) as f:
@@ -805,6 +822,18 @@ class Boveda:
             partes += ["%s: %s" % (tr("X_RED"), _txt(o.get("s"))),
                        "  %s: %s" % (tr("X_CLAVE_WIFI"), _txt(o.get("k"))), ""]
         self._escribir_txt(destino, tr("X_REDES"), "\n".join(partes))
+
+
+def clave_orden(c):
+    """Orden de las contraseñas al exportarlas: por nombre (sin mirar mayúsculas ni tildes; sin nombre, por la
+    web sin «https://» ni «www.»), y luego por la web y el usuario."""
+    def plano(t):
+        t = unicodedata.normalize("NFKD", t)
+        return "".join(ch for ch in t if not unicodedata.combining(ch)).casefold().strip()
+    web = _txt(c.get("w"))
+    sin = re.sub(r"^[a-z][a-z0-9+.-]*://", "", web.strip(), flags=re.I)
+    sin = re.sub(r"^www\.", "", sin, flags=re.I)
+    return (plano(_txt(c.get("n"))) or plano(sin), plano(web), plano(_txt(c.get("u"))))
 
 
 def fecha_hora(t):

@@ -3388,6 +3388,72 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "el ratón no se apuntó al encender el USB (sin PSRAM)",   // TR_SIN_RATON
     "abrir y cerrar el modo 3 veces gasta %ld B de RAM interna",   // TR_RAM_INTERNA_CRECE
     "el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM interna (estado de %u B en la PSRAM)",   // TR_MEMORIA_BIEN
+    "La bóveda está cerrada. Sin contraseña puedes seguir en Utilidades: pulsa «Volver a Utilidades».",   // SB_LOGIN_CERRADA
+    "Volver a Utilidades",   // SB_VOLVER_A_UTILIDADES
+    "Bloquear del todo",   // SB_BLOQUEAR_DEL_TODO_BOTON
+    "Bloqueada del todo: Utilidades ya no se abre sin la contraseña.",   // SB_BLOQUEADA_DEL_TODO
+    "La bóveda está cerrada. Para ver lo guardado, escribe la contraseña (toca el candado de arriba).",   // SB_CERRADA_LO_GUARDADO
+    "Bóveda cerrada: estas cuentas no se guardan y se borran al salir de la calculadora.",   // SB_CALC_SOLO_MEMORIA
+    "La contraseña de antes está oculta. Para verla, escribirla por USB o guardarla, escribe la contraseña de la bóveda. «Generar» hace otra.",   // SB_GEN_OCULTA
+    "La contraseña de antes la escribiste por USB y no está guardada. ¿Guardarla? (pide la contraseña de la bóveda)",   // SB_GEN_OCULTA_ESCRITA
+    "Aquí está la contraseña de antes (oculta: toca el ojo para verla).",   // SB_GEN_RECUPERADA
+    "Ver la de antes (pide la contraseña)",   // SB_GEN_VER_LA_DE_ANTES
+    "Utilidades sin bloqueo: sí",   // SB_OPCION_SI
+    "Utilidades sin bloqueo: no",   // SB_OPCION_NO
+    "Si se cierra estando en Utilidades, sigues allí sin contraseña (calendario, Generador, Teclado y ratón…). Lo guardado la pide. Todo sigue cifrado.",   // SB_OPCION_EXPLICACION
+    "Encendida. Ojo: quien coja el T-Deck en Utilidades podrá usar «Teclado y ratón» en tu ordenador, generar y escribir contraseñas por USB y ver dónde está (GPS). Bloquear a mano sigue bloqueándolo todo.",   // SB_ENCENDIDA_AVISO
+    "Apagada: al cerrarse, la bóveda se bloquea entera, como siempre.",   // SB_APAGADA
+    "Utilidades sin bloqueo",   // SB_PRUEBAS_TITULO
+    "Primero las reglas (qué se abre sin contraseña, cuándo se cierra por detrás, a dónde se va y se vuelve, la opción en la bóveda). Después, en el T-Deck, como si la bóveda estuviera cerrada (sin cerrarla): calculadora, Generador, la pantalla de la contraseña y Teclado y ratón. Datos falsos; el ordenador, de mentira.",   // SB_PRUEBAS_EXPLICACION
+    "Utilidades sin bloqueo: reglas",   // SB_SECCION_REGLAS
+    "Utilidades sin bloqueo: en el T-Deck",   // SB_SECCION_EQUIPO
+    "Sin contraseña, solo las utilidades que no usan lo guardado",   // SB_P_LIBRES
+    "Solo el bloqueo automático en Utilidades, con la opción, cierra por detrás",   // SB_P_CUANDO
+    "A dónde se va al cerrarse y a dónde se vuelve tras la contraseña",   // SB_P_DESTINOS
+    "La opción se guarda cifrada en la bóveda (y sin ella, apagada)",   // SB_P_OPCION
+    "Historial de la calculadora en memoria: el mismo límite",   // SB_P_CALC_MEMORIA
+    "la pantalla %d debería abrirse sin contraseña",   // SB_P_DEBERIA_LIBRE
+    "la pantalla %d se abriría sin contraseña y no debe",   // SB_P_NO_DEBERIA_LIBRE
+    "se abren %d pantallas sin contraseña (tienen que ser 11)",   // SB_P_CUANTAS_LIBRES
+    "%d pantallas de Utilidades sin contraseña; Notas, Contraseñas, Configuración, Transferir, Lugares, claves de dos pasos y grabaciones la piden",   // SB_P_LIBRES_BIEN
+    "el bloqueo automático en Utilidades con la opción encendida no cierra por detrás",   // SB_P_NO_CIERRA_DETRAS
+    "bloquear a mano cerraría por detrás (tiene que bloquearlo todo)",   // SB_P_A_MANO_DETRAS
+    "con la opción apagada cerraría por detrás",   // SB_P_APAGADA_DETRAS
+    "fuera de Utilidades (pantalla %d) cerraría por detrás",   // SB_P_FUERA_DETRAS
+    "solo el automático, con la opción y en Utilidades; a mano o fuera de Utilidades, se bloquea todo",   // SB_P_CUANDO_BIEN
+    "cerrándose en la pantalla %d va a la %d",   // SB_P_DESTINO_MAL
+    "tras la contraseña pedida en la pantalla %d vuelve a la %d",   // SB_P_VOLVER_MAL
+    "la nota de un día vuelve al calendario, un lugar al GPS, las claves y grabaciones a la lista; tras la contraseña, a lo que se quería abrir",   // SB_P_DESTINOS_BIEN
+    "no hay memoria para la prueba",   // SB_P_SIN_MEMORIA
+    "guardada como %d, al leerla no sale igual",   // SB_P_OPCION_NO_VUELVE
+    "el JSON lleva «ul» cuando está apagada o no lo lleva cuando está encendida",   // SB_P_OPCION_JSON_MAL
+    "una bóveda de antes (sin la opción) no sale apagada",   // SB_P_OPCION_VIEJA_MAL
+    "al vaciar la base de datos, la opción no vuelve a apagada",   // SB_P_OPCION_VACIAR_MAL
+    "encendida y apagada se leen igual; las bóvedas de antes la tienen apagada",   // SB_P_OPCION_BIEN
+    "tras 105 cuentas hay %u (o no salen las más viejas)",   // SB_P_CALC_LIMITE_MAL
+    "acepta una cuenta vacía",   // SB_P_CALC_VACIA_MAL
+    "como mucho %u cuentas; las más viejas salen",   // SB_P_CALC_BIEN
+    "Calculadora con la bóveda cerrada: solo en memoria",   // SB_P_E_CALC
+    "Generador: la de antes, oculta hasta escribir la contraseña",   // SB_P_E_GEN_OCULTA
+    "Generador con la bóveda cerrada: generar y escribir por USB",   // SB_P_E_GEN_USB
+    "Pantalla de la contraseña: «Volver a Utilidades» y «Bloquear del todo»",   // SB_P_E_LOGIN
+    "Teclado y ratón: al cerrarse suelta todo y sigue",   // SB_P_E_TR
+    "simulando la bóveda cerrada, las Utilidades aún ven lo guardado",   // SB_P_VE_LA_BOVEDA
+    "la cuenta no fue al historial de memoria (hay %u) o quiso guardarse",   // SB_P_CALC_NO_A_MEMORIA
+    "al salir de la calculadora, el historial de memoria no se borra",   // SB_P_CALC_NO_SE_BORRA
+    "la cuenta hecha con la bóveda cerrada llegó al historial guardado",   // SB_P_CALC_A_LA_BOVEDA
+    "la cuenta va al historial de memoria, nunca a la bóveda, y se borra al salir",   // SB_P_CALC_BIEN_EQUIPO
+    "con la bóveda cerrada, la contraseña de antes no queda oculta (o falta «Ver la de antes»)",   // SB_P_GEN_NO_OCULTA
+    "al abrir la bóveda, la contraseña de antes no vuelve igual a su campo",   // SB_P_GEN_NO_VUELVE
+    "oculta mientras está cerrada; al abrirla vuelve la misma (y si se escribió por USB, se recuerda)",   // SB_P_GEN_OCULTA_BIEN
+    "llegaron %u teclas en vez de %u (o un Intro o un Tab)",   // SB_P_GEN_USB_MAL
+    "genera y la escribe entera, sin Intro; al salir pregunta si guardarla",   // SB_P_GEN_USB_BIEN
+    "sin estar cerrada por detrás salen «Volver a Utilidades» o «Bloquear del todo»",   // SB_P_LOGIN_SIN_CERRAR
+    "cerrada por detrás no salen «Volver a Utilidades» y «Bloquear del todo»",   // SB_P_LOGIN_CERRADA_MAL
+    "los dos botones solo salen con la bóveda cerrada por detrás",   // SB_P_LOGIN_BIEN
+    "al cerrarse se queda algo pulsado en el ordenador",   // SB_P_TR_NO_SUELTA
+    "después de cerrarse ya no envía las teclas al ordenador",   // SB_P_TR_NO_SIGUE
+    "suelta Ctrl y el botón, y las teclas siguen yendo al ordenador",   // SB_P_TR_BIEN
     "",
 };
 
@@ -6776,6 +6842,72 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "the mouse was not registered when the USB started (no PSRAM)",   // TR_SIN_RATON
     "opening and closing the mode 3 times uses %ld B of internal RAM",   // TR_RAM_INTERNA_CRECE
     "the computer sees 1 keyboard and 1 mouse; opening and closing uses no internal RAM (state of %u B in PSRAM)",   // TR_MEMORIA_BIEN
+    "The vault is closed. Without the password you can stay in Utilities: press \"Back to Utilities\".",   // SB_LOGIN_CERRADA
+    "Back to Utilities",   // SB_VOLVER_A_UTILIDADES
+    "Lock completely",   // SB_BLOQUEAR_DEL_TODO_BOTON
+    "Completely locked: Utilities no longer opens without the password.",   // SB_BLOQUEADA_DEL_TODO
+    "The vault is closed. To see what is saved, type the password (tap the padlock at the top).",   // SB_CERRADA_LO_GUARDADO
+    "Vault closed: these calculations are not saved and are erased when you leave the calculator.",   // SB_CALC_SOLO_MEMORIA
+    "The previous password is hidden. To see it, type it over USB or save it, type the vault password. \"Generate\" makes another one.",   // SB_GEN_OCULTA
+    "You typed the previous password over USB and it is not saved. Save it? (asks for the vault password)",   // SB_GEN_OCULTA_ESCRITA
+    "Here is the previous password (hidden: tap the eye to see it).",   // SB_GEN_RECUPERADA
+    "See the previous one (asks for the password)",   // SB_GEN_VER_LA_DE_ANTES
+    "Utilities without lock: yes",   // SB_OPCION_SI
+    "Utilities without lock: no",   // SB_OPCION_NO
+    "If it closes while you are in Utilities, you stay there without the password (calendar, Generator, Keyboard and mouse…). What is saved asks for it. Everything stays encrypted.",   // SB_OPCION_EXPLICACION
+    "On. Careful: whoever picks up the T-Deck in Utilities can use \"Keyboard and mouse\" on your computer, generate and type passwords over USB and see where it is (GPS). Locking by hand still locks everything.",   // SB_ENCENDIDA_AVISO
+    "Off: when it closes, the whole vault locks, as always.",   // SB_APAGADA
+    "Utilities without lock",   // SB_PRUEBAS_TITULO
+    "First the rules (what opens without the password, when it closes in the background, where it goes and comes back, the option in the vault). Then, on the T-Deck, as if the vault were closed (without closing it): calculator, Generator, the password screen and Keyboard and mouse. Fake data; a fake computer.",   // SB_PRUEBAS_EXPLICACION
+    "Utilities without lock: rules",   // SB_SECCION_REGLAS
+    "Utilities without lock: on the T-Deck",   // SB_SECCION_EQUIPO
+    "Without the password, only the utilities that do not use saved data",   // SB_P_LIBRES
+    "Only the automatic lock in Utilities, with the option, closes in the background",   // SB_P_CUANDO
+    "Where it goes when it closes and where it comes back after the password",   // SB_P_DESTINOS
+    "The option is saved encrypted in the vault (and without it, off)",   // SB_P_OPCION
+    "Calculator history in memory: the same limit",   // SB_P_CALC_MEMORIA
+    "screen %d should open without the password",   // SB_P_DEBERIA_LIBRE
+    "screen %d would open without the password and must not",   // SB_P_NO_DEBERIA_LIBRE
+    "%d screens open without the password (there must be 11)",   // SB_P_CUANTAS_LIBRES
+    "%d Utilities screens without the password; Notes, Passwords, Settings, Transfer, Places, two-step keys and recordings ask for it",   // SB_P_LIBRES_BIEN
+    "the automatic lock in Utilities with the option on does not close in the background",   // SB_P_NO_CIERRA_DETRAS
+    "locking by hand would close in the background (it must lock everything)",   // SB_P_A_MANO_DETRAS
+    "with the option off it would close in the background",   // SB_P_APAGADA_DETRAS
+    "outside Utilities (screen %d) it would close in the background",   // SB_P_FUERA_DETRAS
+    "only the automatic one, with the option and in Utilities; by hand or outside Utilities, everything locks",   // SB_P_CUANDO_BIEN
+    "closing on screen %d it goes to %d",   // SB_P_DESTINO_MAL
+    "after the password asked on screen %d it goes back to %d",   // SB_P_VOLVER_MAL
+    "a day's note goes back to the calendar, a place to the GPS, keys and recordings to the list; after the password, to what was wanted",   // SB_P_DESTINOS_BIEN
+    "there is no memory for the test",   // SB_P_SIN_MEMORIA
+    "saved as %d, it does not read back the same",   // SB_P_OPCION_NO_VUELVE
+    "the JSON has \"ul\" when it is off or lacks it when it is on",   // SB_P_OPCION_JSON_MAL
+    "a vault from before (without the option) does not come out off",   // SB_P_OPCION_VIEJA_MAL
+    "when the database is emptied, the option does not go back to off",   // SB_P_OPCION_VACIAR_MAL
+    "on and off read back the same; vaults from before have it off",   // SB_P_OPCION_BIEN
+    "after 105 calculations there are %u (or the oldest do not leave)",   // SB_P_CALC_LIMITE_MAL
+    "it accepts an empty calculation",   // SB_P_CALC_VACIA_MAL
+    "at most %u calculations; the oldest leave",   // SB_P_CALC_BIEN
+    "Calculator with the vault closed: only in memory",   // SB_P_E_CALC
+    "Generator: the previous one, hidden until the password is typed",   // SB_P_E_GEN_OCULTA
+    "Generator with the vault closed: generate and type over USB",   // SB_P_E_GEN_USB
+    "Password screen: \"Back to Utilities\" and \"Lock completely\"",   // SB_P_E_LOGIN
+    "Keyboard and mouse: when it closes it releases everything and goes on",   // SB_P_E_TR
+    "simulating the closed vault, Utilities still see the saved data",   // SB_P_VE_LA_BOVEDA
+    "the calculation did not go to the memory history (there are %u) or tried to be saved",   // SB_P_CALC_NO_A_MEMORIA
+    "when leaving the calculator, the memory history is not erased",   // SB_P_CALC_NO_SE_BORRA
+    "the calculation made with the vault closed reached the saved history",   // SB_P_CALC_A_LA_BOVEDA
+    "the calculation goes to the memory history, never to the vault, and is erased on leaving",   // SB_P_CALC_BIEN_EQUIPO
+    "with the vault closed, the previous password is not hidden (or \"See the previous one\" is missing)",   // SB_P_GEN_NO_OCULTA
+    "when the vault opens, the previous password does not come back the same to its field",   // SB_P_GEN_NO_VUELVE
+    "hidden while it is closed; when it opens the same one comes back (and if it was typed over USB, that is remembered)",   // SB_P_GEN_OCULTA_BIEN
+    "%u keys arrived instead of %u (or an Enter or a Tab)",   // SB_P_GEN_USB_MAL
+    "it generates and types it whole, without Enter; on leaving it asks whether to save it",   // SB_P_GEN_USB_BIEN
+    "without being closed in the background, \"Back to Utilities\" or \"Lock completely\" show",   // SB_P_LOGIN_SIN_CERRAR
+    "closed in the background, \"Back to Utilities\" and \"Lock completely\" do not show",   // SB_P_LOGIN_CERRADA_MAL
+    "the two buttons only show with the vault closed in the background",   // SB_P_LOGIN_BIEN
+    "when it closes something stays pressed on the computer",   // SB_P_TR_NO_SUELTA
+    "after closing it no longer sends keys to the computer",   // SB_P_TR_NO_SIGUE
+    "it releases Ctrl and the button, and keys keep going to the computer",   // SB_P_TR_BIEN
     "",
 };
 

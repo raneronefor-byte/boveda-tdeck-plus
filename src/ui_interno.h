@@ -73,6 +73,8 @@ enum PantallaId : uint8_t {
     P_DIAG_IDIOMA,
     // Utilidades → «Teclado y ratón» (V6, ui_teclado_raton.cpp) y sus pruebas.
     P_UT_TR, P_DIAG_TR,
+    // Diagnóstico: pruebas de «Utilidades sin bloqueo» (V7).
+    P_DIAG_SB,
     P_N
 };
 
@@ -180,6 +182,16 @@ PantallaId ui_auth_raiz();              // la pantalla de entrada actual (sin le
 bool pantalla_publica(PantallaId id);   // se puede ver sin haber entrado
 void ui_auth_bloquear(const char *motivo);   // borra la DEK y vuelve al login (5.7)
 bool ui_auth_bloqueo_pendiente();            // se pidió bloquear y aún no se ha hecho (espera a guardados)
+// «Utilidades sin bloqueo» (V7, sin_bloqueo.h): con la opción encendida, el bloqueo automático en Utilidades cierra
+// la bóveda «por detrás» (la DEK y los datos fuera de la RAM) y se sigue allí sin contraseña.
+bool ui_auth_cerrada_detras();               // cerrada por detrás (o simulándolo en Diagnóstico)
+bool ui_auth_simulando_cerrada();            // Diagnóstico: las Utilidades se portan como cerrada (nada se cierra)
+void ui_auth_prueba_cerrada(bool si);        // (pruebas) empezar o acabar la simulación
+// Se quiere abrir 'querida' (o algo de ella que necesita lo guardado): la pantalla de la contraseña de siempre, con
+// «Volver a Utilidades»; al acertar, se vuelve allí (sb_volver_tras_clave). Sin efecto si no está cerrada por detrás.
+void ui_auth_pedir_contrasena(PantallaId querida);
+// (pruebas) ¿la pantalla de la contraseña enseña «Volver a Utilidades» y «Bloquear del todo»? Lo deja como estaba.
+bool ui_auth_prueba_login(bool cerrada, bool *ver_volver, bool *ver_bloquear);
 
 // Notas y Contraseñas, Fase 4 (ui_bd.cpp)
 void crear_pantallas_bd();
@@ -187,12 +199,16 @@ void ui_bd_loop();                   // trabajos (cargar, guardar), búsqueda y 
 void ui_bd_abrir();                  // tras entrar: lee la base de datos de la tarjeta
 void ui_bd_cerrar();                 // al bloquear: todo fuera de la RAM
 bool ui_bd_listo_para_bloquear();    // false mientras guarda (también lo que se editaba)
+bool ui_bd_util_libre();             // «Utilidades sin bloqueo» encendida (la de tu bóveda, también en las pruebas)
+bool ui_bd_poner_util_libre(bool si, void (*listo)(bool ok));   // cambiarla y guardarla (cifrada)
 
 // Utilidades, Fase 5 (ui_util.cpp)
 void crear_pantallas_util();
 void ui_util_loop();                 // relojes, avisos del temporizador, altavoz, refrescos
 bool ui_util_listo_para_bloquear();  // false mientras guarda lo que se escribía en una utilidad
 void ui_util_cerrar();               // al bloquear: lo de las utilidades fuera de la RAM
+void ui_util_al_cerrar_detras();     // (V7) antes de cerrar por detrás: aparta, oculta, la contraseña del Generador
+void ui_util_olvidar_cerrada();      // (V7) bloqueada del todo: la contraseña apartada y el historial en memoria, a cero
 bool ui_prueba_avisos(char *d, size_t n);   // (ui.cpp) tocar los avisos Mayús/Alt/Sym los fija y los quita
 // «Sugerir contraseña» del editor de contraseñas (ui_bd.cpp) y «Otro tipo» de «Cambiar la contraseña» (V3): el
 // panel del generador de Utilidades dentro de otra pantalla, en el contenedor 'c'. «Usar esta» llama a 'usar' con

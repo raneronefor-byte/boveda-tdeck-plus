@@ -100,6 +100,24 @@ the computer's own breaks.
 - It may not work in the BIOS or on screens before the system starts (such as the BitLocker PIN): the T-Deck does
   not present itself as the simple keyboard some of them use.
 
+### Utilities without lock (since v0.7.16)
+An option in Settings → Security, off at first. Getting in always needs the master password.
+- With the option on, if the auto-lock kicks in while you are in Utilities, the vault closes in the background
+  (the keys and the data leave memory), but you stay in Utilities, with a padlock at the top. Tapping the padlock
+  asks for the password.
+- Without the password you can use: the calendar (without the day notes), the Generator (generate and type over
+  USB), "Keyboard and mouse", the calculator, the stopwatch and timer, the GPS and the sun (without the places),
+  the device status, the flashlight and the dice.
+- These ask for the password: places, calendar notes, recordings, two-step keys, the calculator's saved history
+  and saving from the Generator. Leaving Utilities too. The password screen is the usual one (with its attempts and
+  waits), with "Back to Utilities" and "Lock completely".
+- With the vault closed, new calculator results are only kept while you stay in it, and any password left in the
+  Generator is hidden: seeing, typing or saving it asks for the password.
+- In "Keyboard and mouse", when the vault closes the T-Deck releases anything pressed on the computer and you can
+  carry on.
+- Locking by hand, turning the T-Deck on or going over the attempt limit lock it completely, as always. Everything
+  stays encrypted: with the vault closed nothing is saved to the microSD.
+
 ### Utilities
 Normal and scientific calculator, calendar with Spain's national holidays and notes for each day, GPS with saved
 places (distance and direction to them), password and phrase generator, two-step verification codes (TOTP),

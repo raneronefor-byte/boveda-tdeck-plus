@@ -3391,6 +3391,72 @@ enum IdTexto : uint16_t {
     TX_TR_SIN_RATON,   // el ratón no se apuntó al encender el USB (sin PSRAM)
     TX_TR_RAM_INTERNA_CRECE,   // abrir y cerrar el modo 3 veces gasta %ld B de RAM interna
     TX_TR_MEMORIA_BIEN,   // el ordenador ve 1 teclado y 1 ratón; abrir y cerrar no gasta RAM in...
+    TX_SB_LOGIN_CERRADA,   // La bóveda está cerrada. Sin contraseña puedes seguir en Utilidades:...
+    TX_SB_VOLVER_A_UTILIDADES,   // Volver a Utilidades
+    TX_SB_BLOQUEAR_DEL_TODO_BOTON,   // Bloquear del todo
+    TX_SB_BLOQUEADA_DEL_TODO,   // Bloqueada del todo: Utilidades ya no se abre sin la contraseña.
+    TX_SB_CERRADA_LO_GUARDADO,   // La bóveda está cerrada. Para ver lo guardado, escribe la contraseña...
+    TX_SB_CALC_SOLO_MEMORIA,   // Bóveda cerrada: estas cuentas no se guardan y se borran al salir de...
+    TX_SB_GEN_OCULTA,   // La contraseña de antes está oculta. Para verla, escribirla por USB ...
+    TX_SB_GEN_OCULTA_ESCRITA,   // La contraseña de antes la escribiste por USB y no está guardada. ¿G...
+    TX_SB_GEN_RECUPERADA,   // Aquí está la contraseña de antes (oculta: toca el ojo para verla).
+    TX_SB_GEN_VER_LA_DE_ANTES,   // Ver la de antes (pide la contraseña)
+    TX_SB_OPCION_SI,   // Utilidades sin bloqueo: sí
+    TX_SB_OPCION_NO,   // Utilidades sin bloqueo: no
+    TX_SB_OPCION_EXPLICACION,   // Si se cierra estando en Utilidades, sigues allí sin contraseña (cal...
+    TX_SB_ENCENDIDA_AVISO,   // Encendida. Ojo: quien coja el T-Deck en Utilidades podrá usar «Tecl...
+    TX_SB_APAGADA,   // Apagada: al cerrarse, la bóveda se bloquea entera, como siempre.
+    TX_SB_PRUEBAS_TITULO,   // Utilidades sin bloqueo
+    TX_SB_PRUEBAS_EXPLICACION,   // Primero las reglas (qué se abre sin contraseña, cuándo se cierra po...
+    TX_SB_SECCION_REGLAS,   // Utilidades sin bloqueo: reglas
+    TX_SB_SECCION_EQUIPO,   // Utilidades sin bloqueo: en el T-Deck
+    TX_SB_P_LIBRES,   // Sin contraseña, solo las utilidades que no usan lo guardado
+    TX_SB_P_CUANDO,   // Solo el bloqueo automático en Utilidades, con la opción, cierra por...
+    TX_SB_P_DESTINOS,   // A dónde se va al cerrarse y a dónde se vuelve tras la contraseña
+    TX_SB_P_OPCION,   // La opción se guarda cifrada en la bóveda (y sin ella, apagada)
+    TX_SB_P_CALC_MEMORIA,   // Historial de la calculadora en memoria: el mismo límite
+    TX_SB_P_DEBERIA_LIBRE,   // la pantalla %d debería abrirse sin contraseña
+    TX_SB_P_NO_DEBERIA_LIBRE,   // la pantalla %d se abriría sin contraseña y no debe
+    TX_SB_P_CUANTAS_LIBRES,   // se abren %d pantallas sin contraseña (tienen que ser 11)
+    TX_SB_P_LIBRES_BIEN,   // %d pantallas de Utilidades sin contraseña; Notas, Contraseñas, Conf...
+    TX_SB_P_NO_CIERRA_DETRAS,   // el bloqueo automático en Utilidades con la opción encendida no cier...
+    TX_SB_P_A_MANO_DETRAS,   // bloquear a mano cerraría por detrás (tiene que bloquearlo todo)
+    TX_SB_P_APAGADA_DETRAS,   // con la opción apagada cerraría por detrás
+    TX_SB_P_FUERA_DETRAS,   // fuera de Utilidades (pantalla %d) cerraría por detrás
+    TX_SB_P_CUANDO_BIEN,   // solo el automático, con la opción y en Utilidades; a mano o fuera d...
+    TX_SB_P_DESTINO_MAL,   // cerrándose en la pantalla %d va a la %d
+    TX_SB_P_VOLVER_MAL,   // tras la contraseña pedida en la pantalla %d vuelve a la %d
+    TX_SB_P_DESTINOS_BIEN,   // la nota de un día vuelve al calendario, un lugar al GPS, las claves...
+    TX_SB_P_SIN_MEMORIA,   // no hay memoria para la prueba
+    TX_SB_P_OPCION_NO_VUELVE,   // guardada como %d, al leerla no sale igual
+    TX_SB_P_OPCION_JSON_MAL,   // el JSON lleva «ul» cuando está apagada o no lo lleva cuando está en...
+    TX_SB_P_OPCION_VIEJA_MAL,   // una bóveda de antes (sin la opción) no sale apagada
+    TX_SB_P_OPCION_VACIAR_MAL,   // al vaciar la base de datos, la opción no vuelve a apagada
+    TX_SB_P_OPCION_BIEN,   // encendida y apagada se leen igual; las bóvedas de antes la tienen a...
+    TX_SB_P_CALC_LIMITE_MAL,   // tras 105 cuentas hay %u (o no salen las más viejas)
+    TX_SB_P_CALC_VACIA_MAL,   // acepta una cuenta vacía
+    TX_SB_P_CALC_BIEN,   // como mucho %u cuentas; las más viejas salen
+    TX_SB_P_E_CALC,   // Calculadora con la bóveda cerrada: solo en memoria
+    TX_SB_P_E_GEN_OCULTA,   // Generador: la de antes, oculta hasta escribir la contraseña
+    TX_SB_P_E_GEN_USB,   // Generador con la bóveda cerrada: generar y escribir por USB
+    TX_SB_P_E_LOGIN,   // Pantalla de la contraseña: «Volver a Utilidades» y «Bloquear del todo»
+    TX_SB_P_E_TR,   // Teclado y ratón: al cerrarse suelta todo y sigue
+    TX_SB_P_VE_LA_BOVEDA,   // simulando la bóveda cerrada, las Utilidades aún ven lo guardado
+    TX_SB_P_CALC_NO_A_MEMORIA,   // la cuenta no fue al historial de memoria (hay %u) o quiso guardarse
+    TX_SB_P_CALC_NO_SE_BORRA,   // al salir de la calculadora, el historial de memoria no se borra
+    TX_SB_P_CALC_A_LA_BOVEDA,   // la cuenta hecha con la bóveda cerrada llegó al historial guardado
+    TX_SB_P_CALC_BIEN_EQUIPO,   // la cuenta va al historial de memoria, nunca a la bóveda, y se borra...
+    TX_SB_P_GEN_NO_OCULTA,   // con la bóveda cerrada, la contraseña de antes no queda oculta (o fa...
+    TX_SB_P_GEN_NO_VUELVE,   // al abrir la bóveda, la contraseña de antes no vuelve igual a su campo
+    TX_SB_P_GEN_OCULTA_BIEN,   // oculta mientras está cerrada; al abrirla vuelve la misma (y si se e...
+    TX_SB_P_GEN_USB_MAL,   // llegaron %u teclas en vez de %u (o un Intro o un Tab)
+    TX_SB_P_GEN_USB_BIEN,   // genera y la escribe entera, sin Intro; al salir pregunta si guardarla
+    TX_SB_P_LOGIN_SIN_CERRAR,   // sin estar cerrada por detrás salen «Volver a Utilidades» o «Bloquea...
+    TX_SB_P_LOGIN_CERRADA_MAL,   // cerrada por detrás no salen «Volver a Utilidades» y «Bloquear del t...
+    TX_SB_P_LOGIN_BIEN,   // los dos botones solo salen con la bóveda cerrada por detrás
+    TX_SB_P_TR_NO_SUELTA,   // al cerrarse se queda algo pulsado en el ordenador
+    TX_SB_P_TR_NO_SIGUE,   // después de cerrarse ya no envía las teclas al ordenador
+    TX_SB_P_TR_BIEN,   // suelta Ctrl y el botón, y las teclas siguen yendo al ordenador
     TX_N
 };
 

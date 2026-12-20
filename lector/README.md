@@ -78,7 +78,7 @@ The button at the top right changes the language (Español / English).
 | Option | File |
 |---|---|
 | Notes | `notes/`: one `.txt` per note |
-| Passwords | `passwords.csv`, with the columns of Google's CSV (`name,url,username,password,note`): other password managers and browsers can import it |
+| Passwords | One file per group, `passwords_mine.csv` and `passwords_google.csv` (the ones imported from Google's CSV), with the columns of Google's CSV (`name,url,username,password,note`): other password managers and browsers can import them. Also `passwords_all.csv`, with all of them and one more column, `group` ("Mine" or "Google"). They are sorted by group and by name |
 | Old passwords and pending new ones | `old_passwords.csv` (separate) |
 | Transfer files | `files/`, as they are |
 | Voice recordings | `recordings/`, as `.wav` |

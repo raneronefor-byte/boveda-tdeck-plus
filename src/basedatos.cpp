@@ -143,6 +143,7 @@ void BaseDatos::vaciar()
     wifi_preguntar = 0;
     web_https = 0;
     web_aprobar = 0;
+    util_libre = 0;
     tiempo_lugar = 0;
     gen = OpcionesGen();
     siguiente = 1;
@@ -241,15 +242,17 @@ static bool es_base64(const char *s)
     return true;
 }
 
-bool bd_anadir_calc(BaseDatos &bd, const char *expr, const char *res)
+bool bd_anadir_calc_en(VectorSeguro<OperacionCalc> &v, const char *expr, const char *res)
 {
     if (!expr || !res || !expr[0] || !res[0]) return false;
     OperacionCalc x;
     if (!x.expr.poner(expr, BD_MAX_EXPR) || !x.res.poner(res, BD_MAX_RESULTADO)) return false;
-    if (bd.calc.size() >= BD_MAX_CALC) bd.calc.erase(bd.calc.begin(), bd.calc.begin() + (bd.calc.size() - BD_MAX_CALC + 1));
-    bd.calc.push_back(std::move(x));
+    if (v.size() >= BD_MAX_CALC) v.erase(v.begin(), v.begin() + (v.size() - BD_MAX_CALC + 1));
+    v.push_back(std::move(x));
     return true;
 }
+
+bool bd_anadir_calc(BaseDatos &bd, const char *expr, const char *res) { return bd_anadir_calc_en(bd.calc, expr, res); }
 
 // Ids 0 o repetidos (no debería pasar: el archivo va autenticado) -> ids nuevos.
 static void arreglar_ids(BaseDatos &bd)
@@ -478,6 +481,8 @@ ResultadoBd bd_desde_json(BaseDatos &bd, const char *json, size_t n)
     bd.web_https = wh ? 1 : 0;
     int wa = aj["wa"] | 0;
     bd.web_aprobar = wa ? 1 : 0;
+    int ul = aj["ul"] | 0;   // (V7, opcional)
+    bd.util_libre = ul ? 1 : 0;
     bd.tiempo_lugar = aj["tl"] | 0u;
     int gv = aj["gv"] | 6, gs = aj["gs"] | 1;
     bd.grab_vol = (uint8_t)(gv < 0 ? 0 : gv > 10 ? 10 : gv);
@@ -588,6 +593,7 @@ char *bd_a_json(const BaseDatos &bd, size_t *n)
     if (bd.tiempo_lugar) aj["tl"] = bd.tiempo_lugar;
     if (bd.web_https) aj["wh"] = 1;   // (sin él: http, lo de por defecto)
     if (bd.web_aprobar) aj["wa"] = 1;   // (sin él: con contraseña, lo de por defecto)
+    if (bd.util_libre) aj["ul"] = 1;    // (sin él: «Utilidades sin bloqueo» apagada)
     aj["gv"] = bd.grab_vol;
     aj["gs"] = bd.grab_sens;
     JsonObject ge = doc["gen"].to<JsonObject>();

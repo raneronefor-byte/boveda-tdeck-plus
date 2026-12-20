@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <algorithm>
+#include <new>
 #include "auth.h"
 #include "autoprueba.h"
 #include "basedatos.h"
@@ -27,6 +28,7 @@
 #include "idioma.h"
 #include "memoria.h"
 #include "storage.h"
+#include "sin_bloqueo.h"
 #include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
@@ -47,6 +49,44 @@ static bool s_estilos = false;
 static void ir(PantallaId id)
 {
     if (!ui_bd_en_prueba()) mostrar(id);
+}
+
+// --- «Utilidades sin bloqueo» (V7) ---------------------------------------------------------------------------
+// Con la bóveda cerrada por detrás se sigue en Utilidades sin contraseña. Lo de aquí va en la PSRAM (se reserva la
+// primera vez; aquí solo queda el puntero) y sobrevive a que se rehagan las pantallas:
+//  - el historial de la calculadora de mientras está cerrada (solo en memoria: se borra al salir de ella);
+//  - la contraseña que había en el Generador al cerrarse, oculta (verla, escribirla o guardarla pide la contraseña).
+enum : uint8_t { GO_NADA = 0, GO_OCULTA, GO_GUARDAR };   // GO_GUARDAR: al entrar, al editor de una contraseña nueva
+struct UtCerrada {
+    VectorSeguro<OperacionCalc> calc;
+    char gen[GEN_SALIDA_MAX];
+    uint8_t gen_estado;
+    bool gen_escrita;   // se escribió por USB y no se guardó
+    // (Diagnóstico: la de verdad, apartada mientras dura la prueba; vuelve al terminar)
+    char aparte[GEN_SALIDA_MAX];
+    uint8_t aparte_estado;
+    bool aparte_escrita;
+};
+static UtCerrada *s_uc = nullptr;
+
+static UtCerrada *uc()
+{
+    if (!s_uc) {
+        void *m = mem_reservar(sizeof(UtCerrada));   // (a cero)
+        if (m) s_uc = new (m) UtCerrada();
+    }
+    return s_uc;
+}
+
+static bool cerrada() { return ui_auth_cerrada_detras(); }
+
+// Con la bóveda cerrada por detrás, lo que necesita lo guardado pide la contraseña (y luego se vuelve a 'volver').
+// true = se ha pedido (quien llama no sigue). En Diagnóstico (simulando) no se cambia de pantalla.
+static bool pide_clave(PantallaId volver)
+{
+    if (!cerrada() || auth_sesion_abierta()) return false;
+    ui_auth_pedir_contrasena(volver);
+    return true;
 }
 
 static bool en_blanco(const char *s)
@@ -596,22 +636,36 @@ static void calc_aviso(lv_color_t col, const char *t, bool error = false)
     else lv_obj_add_flag(s_ca_aviso, LV_OBJ_FLAG_HIDDEN);
 }
 
+// El historial que se ve: el de la bóveda o, con ella cerrada por detrás (V7), el de memoria.
+static VectorSeguro<OperacionCalc> *calc_lista()
+{
+    BaseDatos *bd = ui_bd_datos();
+    if (bd) return &bd->calc;
+    return (cerrada() && uc()) ? &s_uc->calc : nullptr;
+}
+
+static void calc_olvidar_memoria()
+{
+    if (s_uc) VectorSeguro<OperacionCalc>().swap(s_uc->calc);   // cada texto se borra de la RAM al soltarse
+}
+
 static void calc_pintar_hist()
 {
     if (!s_ca_hist) return;
     lv_obj_clean(s_ca_hist);
-    BaseDatos *bd = ui_bd_datos();
-    if (!bd) {
+    VectorSeguro<OperacionCalc> *v = calc_lista();
+    if (!v) {
         parrafo(s_ca_hist, T_PEQ, C_TEXTO2, ui_bd_por_que_no());
         return;
     }
-    if (bd->calc.empty()) {
+    if (!ui_bd_datos()) parrafo(s_ca_hist, T_PEQ, C_AMBAR, TXT(SB_CALC_SOLO_MEMORIA));
+    if (v->empty()) {
         parrafo(s_ca_hist, T_PEQ, C_TEXTO2, TXT(VACIO_LOS_RESULTADOS_SALEN_AQUI));
         return;
     }
-    for (size_t i = bd->calc.size(); i-- > 0;) {   // la más nueva arriba
+    for (size_t i = v->size(); i-- > 0;) {   // la más nueva arriba
         char t[BD_MAX_EXPR * 4 + BD_MAX_RESULTADO + 8];
-        snprintf(t, sizeof(t), "%s = %s", bd->calc[i].expr.c(), bd->calc[i].res.c());
+        snprintf(t, sizeof(t), "%s = %s", (*v)[i].expr.c(), (*v)[i].res.c());
         parrafo(s_ca_hist, T_NORMAL, C_TEXTO, t);
     }
 }
@@ -669,7 +723,12 @@ static bool calc_igual()
     pintar(s_ca_res, C_TEXTO, t);
     snprintf(s_ca_ans, sizeof(s_ca_ans), "%s", res);
     BaseDatos *bd = ui_bd_datos();
-    if (!bd) {
+    VectorSeguro<OperacionCalc> *mem = (!bd && cerrada() && uc()) ? &s_uc->calc : nullptr;
+    if (mem) {
+        // Bóveda cerrada por detrás (V7): al historial de memoria, que nunca se guarda.
+        bool repetida = !mem->empty() && !strcmp(mem->back().expr.c(), e) && !strcmp(mem->back().res.c(), res);
+        if (!repetida && !bd_anadir_calc_en(*mem, e, res)) calc_aviso(C_ROJO, TXT(NO_HAY_MEMORIA_PARA_EL_HISTORIAL), true);
+    } else if (!bd) {
         calc_aviso(C_AMBAR, TXT(ESTA_OPERACION_NO_VA_AL));
     } else if (!bd->calc.empty() && !strcmp(bd->calc.back().expr.c(), e) && !strcmp(bd->calc.back().res.c(), res)) {
         // la misma operación otra vez (p. ej. Intro dos veces): no se repite
@@ -809,6 +868,7 @@ static void calc_borrar_si()
 static void calc_borrar_hist_cb(lv_event_t *e)
 {
     (void)e;
+    if (pide_clave(P_UT_CALC)) return;   // (V7) el historial guardado pide la contraseña
     BaseDatos *bd = ui_bd_datos();
     if (!bd) {
         calc_aviso(C_ROJO, ui_bd_por_que_no(), true);
@@ -835,12 +895,17 @@ static bool calc_puede_salir(PantallaId destino)
 static void al_mostrar_calc()
 {
     calc_pintar_hist();
-    BaseDatos *bd = ui_bd_datos();
-    if (!s_ca_ans[0] && bd && !bd->calc.empty()) snprintf(s_ca_ans, sizeof(s_ca_ans), "%s", bd->calc.back().res.c());
+    VectorSeguro<OperacionCalc> *v = calc_lista();
+    if (!s_ca_ans[0] && v && !v->empty()) snprintf(s_ca_ans, sizeof(s_ca_ans), "%s", v->back().res.c());
 }
 
 static void al_ocultar_calc()
 {
+    // (V7) Lo calculado con la bóveda cerrada por detrás se borra al salir de la calculadora: nunca se guarda.
+    if (s_uc && !s_uc->calc.empty()) {
+        calc_olvidar_memoria();
+        if (!ui_bd_datos()) cripto_borrar(s_ca_ans, sizeof(s_ca_ans));
+    }
     if (s_ca_sin_guardar) {   // falló antes: se reintenta al salir
         s_ca_fallo = false;
         calc_intentar_guardar();
@@ -990,6 +1055,7 @@ static void abrir_dia(uint32_t fecha);
 static void cal_nota_cb(lv_event_t *e)
 {
     (void)e;
+    if (pide_clave(P_UT_CAL)) return;   // (V7) las notas de los días piden la contraseña
     abrir_dia(cal_fecha(s_cal_y, s_cal_m, s_cal_sel));
 }
 
@@ -1184,7 +1250,11 @@ static void texto_lugar(const Lugar &x, const PosicionGps &p, char *out, size_t 
 }
 
 static void abrir_lugar(uint32_t id, bool aqui);
-static void lugar_fila_cb(lv_event_t *e) { abrir_lugar((uint32_t)(uintptr_t)lv_event_get_user_data(e), false); }
+static void lugar_fila_cb(lv_event_t *e)
+{
+    if (pide_clave(P_UT_GPS)) return;   // (V7) los lugares piden la contraseña
+    abrir_lugar((uint32_t)(uintptr_t)lv_event_get_user_data(e), false);
+}
 
 static void gps_pintar_lista()
 {
@@ -1278,12 +1348,14 @@ static void al_mostrar_gps() { gps_refrescar(true); }
 static void gps_aqui_cb(lv_event_t *e)
 {
     (void)e;
+    if (pide_clave(P_UT_GPS)) return;
     abrir_lugar(0, true);
 }
 
 static void gps_nuevo_cb(lv_event_t *e)
 {
     (void)e;
+    if (pide_clave(P_UT_GPS)) return;
     abrir_lugar(0, false);
 }
 
@@ -1661,6 +1733,7 @@ struct GenUsb {
     PantallaId destino;       // a dónde se iba al salir
     bool escrita;             // se escribió por USB lo que hay en el campo y aún no se ha guardado
     bool generar;             // la pregunta salió al pulsar «Generar» (no al salir)
+    lv_obj_t *ver_oculta;     // (V7) «Ver la de antes»: con la bóveda cerrada por detrás y una contraseña oculta
 };
 static GenUsb *s_gu = nullptr;
 #define D_GEN (s_gu->dlg)
@@ -1668,6 +1741,49 @@ static GenUsb *s_gu = nullptr;
 #define s_gen_escrita (s_gu->escrita)
 #define s_gen_destino (s_gu->destino)
 #define s_gen_generar (s_gu->generar)
+
+// --- La contraseña oculta (V7) --------------------------------------------------------------------------------
+static bool gen_hay_oculta() { return s_uc && s_uc->gen_estado != GO_NADA; }
+
+static void gen_olvidar_oculta()
+{
+    if (!s_uc) return;
+    cripto_borrar(s_uc->gen, sizeof(s_uc->gen));
+    s_uc->gen_estado = GO_NADA;
+    s_uc->gen_escrita = false;
+}
+
+// «Ver la de antes» y su aviso: solo con la bóveda cerrada y una contraseña oculta.
+static void gen_pintar_oculta()
+{
+    bool hay = gen_hay_oculta() && cerrada();
+    if (s_gu && s_gu->ver_oculta) {
+        if (hay) lv_obj_clear_flag(s_gu->ver_oculta, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_gu->ver_oculta, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (hay && s_pg[0].info) pintar(s_pg[0].info, C_AMBAR, TXT(SB_GEN_OCULTA));
+}
+
+static void gen_ver_oculta_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!pide_clave(P_UT_GEN)) gen_pintar_oculta();
+}
+
+// Aparta lo que hay en el campo (para guardarlo tras escribir la contraseña) y la pide.
+static void gen_apartar_y_pedir(bool escrita)
+{
+    PanelGen &g = s_pg[0];
+    if (!uc()) return;
+    if (!gen_hay_oculta()) {
+        strlcpy(s_uc->gen, txt(g.campo), sizeof(s_uc->gen));
+        s_uc->gen_escrita = escrita;
+    }
+    s_uc->gen_estado = GO_GUARDAR;
+    if (s_gu) s_gen_escrita = false;   // (queda apartada: ya no se pregunta al salir)
+    borrar_campo(g.campo);
+    if (!pide_clave(P_UT_GEN)) gen_pintar_oculta();
+}
 
 static void gen_usb_fin(ResUsb r, const char *t)
 {
@@ -1680,6 +1796,10 @@ static void gen_usb_cb(lv_event_t *e)
     (void)e;
     PanelGen &g = s_pg[0];
     if (!s_gu || ui_usb_activo()) return;
+    if (en_blanco(txt(g.campo)) && gen_hay_oculta()) {   // (V7) escribir la de antes pide la contraseña
+        if (!pide_clave(P_UT_GEN)) gen_pintar_oculta();
+        return;
+    }
     if (en_blanco(txt(g.campo))) {
         pintar(g.info, C_AMBAR, TXT(PRIMERO_PULSA_GENERAR));
         return;
@@ -1711,15 +1831,33 @@ static bool gen_puede_salir(PantallaId destino)
         dlg_cerrar(D_GEN);
         return false;
     }
-    if (!s_gen_escrita || !auth_sesion_abierta() || en_blanco(txt(s_pg[0].campo))) return true;
+    if (!s_gen_escrita || (!auth_sesion_abierta() && !cerrada()) || en_blanco(txt(s_pg[0].campo))) return true;
     gen_preguntar(false, destino);
     return false;
+}
+
+static void gen_oculta_guardar() { gen_apartar_y_pedir(false); }
+static void gen_oculta_descartar()
+{
+    gen_olvidar_oculta();
+    gen_pintar_oculta();
+    gen_generar(s_pg[0]);
 }
 
 static void gen_cb(lv_event_t *e)
 {
     PanelGen &g = panel_de(e);
     if (&g == &s_pg[0] && s_gu && s_gen_escrita && !en_blanco(txt(g.campo))) return gen_preguntar(true, P_UT_GEN);
+    if (&g == &s_pg[0] && gen_hay_oculta()) {
+        // (V7) Generar otra deja atrás la oculta. Si se escribió por USB y no se guardó, antes se pregunta.
+        if (s_gu && s_uc->gen_escrita) {
+            dlg_abrir(D_GEN, TXT(SB_GEN_OCULTA_ESCRITA), TXT(GUARDAR), gen_oculta_guardar, TXT(DESCARTAR_2),
+                      gen_oculta_descartar, TXT(SEGUIR_EN_EL_GENERADOR), nullptr);
+            return;
+        }
+        gen_olvidar_oculta();
+        gen_pintar_oculta();
+    }
     gen_generar(g);
 }
 
@@ -1727,6 +1865,15 @@ static void gen_guardar_cb(lv_event_t *e)
 {
     (void)e;
     PanelGen &g = s_pg[0];
+    if (cerrada() && !auth_sesion_abierta()) {
+        // (V7) Con la bóveda cerrada por detrás, guardar pide la contraseña; al entrar, se abre el editor con ella.
+        if (en_blanco(txt(g.campo)) && !gen_hay_oculta()) {
+            pintar(g.info, C_AMBAR, TXT(PRIMERO_PULSA_GENERAR));
+            return;
+        }
+        gen_apartar_y_pedir(s_gu && s_gen_escrita);
+        return;
+    }
     if (en_blanco(txt(g.campo))) {
         pintar(g.info, C_AMBAR, TXT(PRIMERO_PULSA_GENERAR));
         return;
@@ -1739,6 +1886,23 @@ static void gen_guardar_cb(lv_event_t *e)
         s_gen_al_gestor = false;
         pintar(g.info, C_ROJO, ui_bd_por_que_no());
     }
+}
+
+// (V7) Con la bóveda abierta otra vez: la oculta vuelve al campo (oculta, con el ojo) o, si se iba a guardar, al
+// editor de una contraseña nueva. Hace falta lo guardado (las opciones y el editor): si aún se está abriendo, se
+// vuelve a intentar al terminar (ui_bd la repinta). true = hecho.
+static bool gen_recuperar_oculta()
+{
+    if (!gen_hay_oculta() || cerrada() || !ui_bd_datos() || !s_pg[0].campo) return false;
+    PanelGen &g = s_pg[0];
+    uint8_t estado = s_uc->gen_estado;
+    poner_en_campo(g.campo, s_uc->gen);
+    if (s_gu) s_gen_escrita = s_uc->gen_escrita;
+    gen_olvidar_oculta();
+    gen_pintar_oculta();
+    if (estado == GO_GUARDAR) gen_guardar_cb(nullptr);
+    else pintar(g.info, C_TEXTO2, TXT(SB_GEN_RECUPERADA));
+    return true;
 }
 
 static void gen_usar_cb(lv_event_t *e)
@@ -1804,6 +1968,7 @@ static void al_mostrar_gen()
     s_gen_al_entrar = opg();
     mios_al_campo(s_pg[0].mios);
     gen_pintar_opciones(s_pg[0]);
+    if (!gen_recuperar_oculta()) gen_pintar_oculta();   // (V7)
 }
 
 static void al_ocultar_gen()
@@ -1849,6 +2014,9 @@ static void crear_gen()
         lv_obj_t *fu = fila_botones(c);
         s_gen_usb = boton(fu, p.grp, TXT(ESCRIBIR_POR_USB), gen_usb_cb, nullptr);
         ui_usb_boton(s_gen_usb);   // en gris sin ordenador, en color con él
+        lv_obj_t *fo = fila_botones(c);   // (V7) solo con la bóveda cerrada por detrás y una contraseña oculta
+        s_gu->ver_oculta = boton(fo, p.grp, TXT(SB_GEN_VER_LA_DE_ANTES), gen_ver_oculta_cb, nullptr);
+        lv_obj_add_flag(s_gu->ver_oculta, LV_OBJ_FLAG_HIDDEN);
     }
     gen_pintar_opciones(g);
     lv_group_add_obj(p.grp, atras);
@@ -2506,6 +2674,7 @@ static void sol_dia_cb(lv_event_t *e)
 static void sol_lugar_cb(lv_event_t *e)
 {
     (void)e;
+    if (pide_clave(P_UT_SOL)) return;   // (V7) los lugares guardados piden la contraseña
     BaseDatos *bd = ui_bd_datos();
     int n = bd ? (int)bd->lugares.size() : 0;
     s_so_lugar = (s_so_lugar + 1 < n) ? s_so_lugar + 1 : -1;   // GPS -> lugar 1 -> lugar 2 … -> GPS
@@ -2885,6 +3054,27 @@ static void cerrar_editores_ut()
     s_eu_autoguardado = false;
 }
 
+void ui_util_al_cerrar_detras()
+{
+    // Las opciones del Generador siguen valiendo sin la bóveda (una copia, sin nada secreto).
+    BaseDatos *bd = ui_bd_datos();
+    if (bd) s_gen_suelta = bd->gen;
+    // Lo que hubiera en el Generador se aparta, oculto: verlo, escribirlo o guardarlo pedirá la contraseña.
+    PanelGen &g = s_pg[0];
+    if (g.campo && lv_obj_is_valid(g.campo) && !en_blanco(txt(g.campo)) && uc()) {
+        strlcpy(s_uc->gen, txt(g.campo), sizeof(s_uc->gen));
+        s_uc->gen_estado = GO_OCULTA;
+        s_uc->gen_escrita = s_gu && s_gen_escrita;
+    }
+    calc_olvidar_memoria();
+}
+
+void ui_util_olvidar_cerrada()
+{
+    gen_olvidar_oculta();
+    calc_olvidar_memoria();
+}
+
 void ui_util_cerrar()
 {
     // Al bloquear: fuera de la RAM lo de las utilidades (las pantallas se rehacen después).
@@ -2897,6 +3087,7 @@ void ui_util_cerrar()
     if (s_ca_hist && lv_obj_is_valid(s_ca_hist)) lv_obj_clean(s_ca_hist);
     s_ca_sin_guardar = s_ca_guardando = s_ca_fallo = s_ca_autoguardado = false;
     cripto_borrar(s_ca_ans, sizeof(s_ca_ans));
+    calc_olvidar_memoria();   // (V7) (la contraseña oculta del Generador no: ui_util_olvidar_cerrada)
     cripto_borrar(s_az_lineas, sizeof(s_az_lineas));
     if (s_ca_campo) borrar_campo(s_ca_campo);
     for (PanelGen &g : s_pg)
@@ -3666,6 +3857,158 @@ static bool ut_sd(char *d, size_t n)
     snprintf(d, n, TXT(EN_TOTAL_LIBRES), a, b);
     return true;
 }
+
+// =====================================================================================================
+// «Utilidades sin bloqueo» en el aparato (V7, Diagnóstico → «Utilidades sin bloqueo» y «Probarlo todo»). Se simula la
+// bóveda cerrada por detrás (las Utilidades no ven lo guardado) sin cerrar nada, sin cambiar de pantalla y sin
+// escribir en la tarjeta. Datos FALSOS; el ordenador, siempre el de mentira.
+// =====================================================================================================
+static const char SB_FALSA[] = NO_T("Falsa.Prueba.Cerrada.42");
+
+// Lo de verdad que pudiera haber (una contraseña oculta), apartado mientras dura la prueba.
+static void sb_apartar()
+{
+    if (!uc() || s_uc->aparte_estado != GO_NADA || s_uc->gen_estado == GO_NADA) return;
+    memcpy(s_uc->aparte, s_uc->gen, sizeof(s_uc->aparte));
+    s_uc->aparte_estado = s_uc->gen_estado;
+    s_uc->aparte_escrita = s_uc->gen_escrita;
+    gen_olvidar_oculta();
+}
+
+void ui_util_sb_prueba_limpiar()
+{
+    ui_auth_prueba_cerrada(false);
+    ui_usb_prueba_mentira(false);
+    calc_olvidar_memoria();
+    if (s_pg[0].campo) borrar_campo(s_pg[0].campo);
+    if (s_gu) s_gen_escrita = false;
+    gen_olvidar_oculta();
+    if (s_uc && s_uc->aparte_estado != GO_NADA) {   // vuelve la de verdad
+        memcpy(s_uc->gen, s_uc->aparte, sizeof(s_uc->gen));
+        s_uc->gen_estado = s_uc->aparte_estado;
+        s_uc->gen_escrita = s_uc->aparte_escrita;
+        cripto_borrar(s_uc->aparte, sizeof(s_uc->aparte));
+        s_uc->aparte_estado = GO_NADA;
+        s_uc->aparte_escrita = false;
+    }
+    gen_pintar_oculta();
+    entrada_tomar_accion();
+}
+
+// 1. Calculadora: con la bóveda cerrada, la cuenta va al historial de memoria (nunca a la bóveda) y se borra al salir.
+static bool sb_calc(char *d, size_t n)
+{
+    if (!s_ca_campo || !uc()) return mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    BaseDatos *bd = ui_bd_datos();
+    size_t antes = bd ? bd->calc.size() : 0;
+    bool sin_guardar = s_ca_sin_guardar;
+    char ans[sizeof(s_ca_ans)];
+    memcpy(ans, s_ca_ans, sizeof(ans));
+    ui_auth_prueba_cerrada(true);
+    bool ok = true;
+    if (ui_bd_datos()) ok = mal_ut(d, n, "%s", TXT(SB_P_VE_LA_BOVEDA));
+    if (ok) {
+        poner_en_campo(s_ca_campo, "40+2");
+        calc_igual();
+        if (s_uc->calc.size() != 1 || strcmp(s_uc->calc.back().res.c(), "42") || s_ca_sin_guardar != sin_guardar)
+            ok = mal_ut(d, n, TXT(SB_P_CALC_NO_A_MEMORIA), (unsigned)s_uc->calc.size());
+    }
+    if (ok) {
+        al_ocultar_calc();   // salir de la calculadora
+        if (!s_uc->calc.empty()) ok = mal_ut(d, n, "%s", TXT(SB_P_CALC_NO_SE_BORRA));
+    }
+    ui_auth_prueba_cerrada(false);
+    bd = ui_bd_datos();
+    if (ok && (bd ? bd->calc.size() : 0) != antes) ok = mal_ut(d, n, "%s", TXT(SB_P_CALC_A_LA_BOVEDA));
+    calc_limpiar();
+    calc_olvidar_memoria();
+    memcpy(s_ca_ans, ans, sizeof(ans));
+    cripto_borrar(ans, sizeof(ans));
+    calc_pintar_hist();
+    if (ok) snprintf(d, n, "%s", TXT(SB_P_CALC_BIEN_EQUIPO));
+    return ok;
+}
+
+// 2. Generador: la contraseña de antes queda oculta (fuera del campo) con la bóveda cerrada y vuelve, la misma, al
+//    abrirla; «Ver la de antes» solo se ve mientras está cerrada.
+static bool sb_gen_oculta(char *d, size_t n)
+{
+    PanelGen &g = s_pg[0];
+    if (!g.campo || !s_gu || !uc()) return mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    sb_apartar();
+    poner_en_campo(g.campo, SB_FALSA);
+    s_gen_escrita = true;
+    ui_auth_prueba_cerrada(true);
+    ui_util_al_cerrar_detras();   // lo que se hace al cerrarse
+    borrar_campo(g.campo);        // (y las pantallas se rehacen)
+    s_gen_escrita = false;
+    al_mostrar_gen();
+    bool ok = true;
+    bool boton = !lv_obj_has_flag(s_gu->ver_oculta, LV_OBJ_FLAG_HIDDEN);
+    if (!en_blanco(txt(g.campo)) || !gen_hay_oculta() || !s_uc->gen_escrita || !boton)
+        ok = mal_ut(d, n, "%s", TXT(SB_P_GEN_NO_OCULTA));
+    ui_auth_prueba_cerrada(false);   // como al escribir la contraseña
+    if (ok && !ui_bd_datos()) ok = mal_ut(d, n, "%s", ui_bd_por_que_no());
+    if (ok) {
+        al_mostrar_gen();
+        boton = !lv_obj_has_flag(s_gu->ver_oculta, LV_OBJ_FLAG_HIDDEN);
+        if (strcmp(txt(g.campo), SB_FALSA) || gen_hay_oculta() || !s_gen_escrita || boton)
+            ok = mal_ut(d, n, "%s", TXT(SB_P_GEN_NO_VUELVE));
+    }
+    ui_util_sb_prueba_limpiar();
+    if (ok) snprintf(d, n, "%s", TXT(SB_P_GEN_OCULTA_BIEN));
+    return ok;
+}
+
+// 3. Generador: con la bóveda cerrada, se genera y se escribe por USB (al ordenador de mentira), sin Intro.
+static bool sb_gen_usb(char *d, size_t n)
+{
+    PanelGen &g = s_pg[0];
+    if (!g.campo || !s_gu || !uc()) return mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    sb_apartar();
+    ui_auth_prueba_cerrada(true);
+    bool ok = true;
+    char c[GEN_SALIDA_MAX];
+    c[0] = 0;
+    if (!ui_usb_prueba_mentira(true)) ok = mal_ut(d, n, TXT(NO_HAY_MEMORIA_PSRAM_PARA_EL));
+    else if (!gen_generar(g)) ok = mal_ut(d, n, "%s", TXT(NO_GENERA_TRNG));
+    if (ok) {
+        snprintf(c, sizeof(c), "%s", txt(g.campo));
+        lv_event_send(s_gen_usb, LV_EVENT_CLICKED, nullptr);
+        int pos = -1;
+        uint8_t tabs = 0;
+        bool intro = false;
+        unsigned k = 0;
+        if (ui_usb_activo() && ui_usb_prueba_terminar(15000)) k = ui_usb_prueba_recibido(&pos, &tabs, &intro);
+        if (k != strlen(c) || intro || tabs) ok = mal_ut(d, n, TXT(SB_P_GEN_USB_MAL), k, (unsigned)strlen(c));
+        else if (!s_gen_escrita || gen_puede_salir(P_UTILIDADES) || !D_GEN.abierto)
+            ok = mal_ut(d, n, "%s", TXT(AL_SALIR_NO_PREGUNTA_SI_GUARDARLA));
+        if (D_GEN.abierto) dlg_cerrar(D_GEN);
+    }
+    cripto_borrar(c, sizeof(c));
+    ui_util_sb_prueba_limpiar();
+    if (ok) snprintf(d, n, "%s", TXT(SB_P_GEN_USB_BIEN));
+    return ok;
+}
+
+// 4. La pantalla de la contraseña: «Volver a Utilidades» y «Bloquear del todo», solo con la bóveda cerrada por detrás.
+static bool sb_login(char *d, size_t n)
+{
+    bool v = true, b = true;
+    if (!ui_auth_prueba_login(false, &v, &b) || v || b) return mal_ut(d, n, "%s", TXT(SB_P_LOGIN_SIN_CERRAR));
+    if (!ui_auth_prueba_login(true, &v, &b) || !v || !b) return mal_ut(d, n, "%s", TXT(SB_P_LOGIN_CERRADA_MAL));
+    snprintf(d, n, "%s", TXT(SB_P_LOGIN_BIEN));
+    return true;
+}
+
+const Prueba PRUEBAS_SB_EQUIPO[] = {
+    {TX_SB_P_E_CALC, 0, sb_calc},
+    {TX_SB_P_E_GEN_OCULTA, 0, sb_gen_oculta},
+    {TX_SB_P_E_GEN_USB, 0, sb_gen_usb},
+    {TX_SB_P_E_LOGIN, 0, sb_login},
+    {TX_SB_P_E_TR, 0, ui_tr_prueba_cerrar_detras},
+};
+const size_t N_PRUEBAS_SB_EQUIPO = sizeof(PRUEBAS_SB_EQUIPO) / sizeof(PRUEBAS_SB_EQUIPO[0]);
 
 const Prueba PRUEBAS_UTIL_EQUIPO[] = {
     {TX_APARTAR_TUS_DATOS_Y_PREPARAR_LA, PR_CRITICA, ut_preparar},

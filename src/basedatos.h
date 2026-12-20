@@ -226,6 +226,9 @@ struct BaseDatos {
     // Va en "aj" como "wa" (opcional: sin él, con contraseña). No sube la versión: un firmware anterior lo ignora y,
     // si guarda, solo vuelve a «con contraseña».
     uint8_t web_aprobar = 0;
+    // «Utilidades sin bloqueo» (V7): 1 = pasado el bloqueo automático en Utilidades, la bóveda se cierra por detrás
+    // y se sigue allí sin contraseña. En "aj" como "ul" (opcional: sin él, apagada; no sube la versión).
+    uint8_t util_libre = 0;
     uint8_t wifi_preguntar = 0;         // 1 = preguntar antes de conectarse (si no, se conecta solo)
     uint32_t tiempo_lugar = 0;          // 0 = la posición del GPS; si no, el id de un lugar guardado
     // Opciones del generador (Utilidades, «Sugerir» y la web): se guardan con
@@ -250,6 +253,8 @@ struct BaseDatos {
 // Añade una operación al final del historial de la calculadora; si ya había BD_MAX_CALC, sale la
 // más vieja. false si falta algo o no hay memoria (entonces no cambia nada).
 bool bd_anadir_calc(BaseDatos &bd, const char *expr, const char *res);
+// Lo mismo en cualquier lista (V7: el historial solo en memoria, con la bóveda cerrada por detrás).
+bool bd_anadir_calc_en(VectorSeguro<OperacionCalc> &v, const char *expr, const char *res);
 
 enum ResultadoBd : uint8_t { BD_OK = 0, BD_JSON_MAL, BD_VERSION_NUEVA, BD_SIN_MEMORIA, BD_DEMASIADOS };
 // Reemplaza lo que haya en 'bd' (si falla, 'bd' queda vacía).

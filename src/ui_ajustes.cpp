@@ -1403,7 +1403,7 @@ static AccionSeg s_accion = AS_NADA;
 static bool s_permiso = false;           // la contraseña actual se acaba de comprobar
 static char s_seg_msg[128] = "";
 static lv_color_t s_seg_color;
-static lv_obj_t *s_se_tit[4], *s_se_info;
+static lv_obj_t *s_se_tit[5], *s_se_info;   // (el 5.º: «Utilidades sin bloqueo», V7)
 
 // Trabajos de la tarea de fondo (PBKDF2): en la PSRAM y borrados al terminar.
 enum PedidoSeg : uint8_t { PS_NADA = 0, PS_COMPROBAR, PS_ACTUALIZAR };
@@ -1438,6 +1438,16 @@ static void texto_opciones_seg()
     lv_label_set_text(s_se_tit[2], t);
     snprintf(t, sizeof(t), TXT(BLOQUEO_AUTOMATICO_MIN_SIN), c.bloqueo_s / 60);
     lv_label_set_text(s_se_tit[3], t);
+    lv_label_set_text(s_se_tit[4], ui_bd_util_libre() ? TXT(SB_OPCION_SI) : TXT(SB_OPCION_NO));
+}
+
+// «Utilidades sin bloqueo» (V7): se guarda cifrada en la bóveda.
+static void util_libre_guardada(bool ok)
+{
+    texto_opciones_seg();
+    if (!ok) mensaje(s_se_info, C_ROJO, TXT(NO_SE_PUDO_GUARDAR_EN_LA_MICROSD));
+    else mensaje(s_se_info, ui_bd_util_libre() ? C_AMBAR : C_TEXTO2,
+                 ui_bd_util_libre() ? TXT(SB_ENCENDIDA_AVISO) : TXT(SB_APAGADA));
 }
 
 template <class T> static T siguiente_opc(const T *opc, size_t n, T actual)
@@ -1450,6 +1460,14 @@ template <class T> static T siguiente_opc(const T *opc, size_t n, T actual)
 static void se_opcion_cb(lv_event_t *e)
 {
     int i = (int)(uintptr_t)lv_event_get_user_data(e);
+    if (i == 4) {
+        if (s_guardando || ui_bd_ocupada()) mensaje(s_se_info, C_AMBAR, TXT(GUARDANDO_LO_ANTERIOR_UN_MOMENTO));
+        else if (!ui_bd_datos()) mensaje(s_se_info, C_ROJO, ui_bd_por_que_no());
+        else if (!ui_bd_poner_util_libre(!ui_bd_util_libre(), util_libre_guardada))
+            mensaje(s_se_info, C_ROJO, TXT(NO_HAY_MEMORIA_PARA_GUARDAR_O_LA));
+        else mensaje(s_se_info, C_TEXTO2, TXT(GUARDANDO_2));
+        return;
+    }
     AuthConfig c = auth_config();
     switch (i) {
     case 0: c.limite_fallos = siguiente_opc(AUTH_OPC_LIMITE, AUTH_N_OPC_LIMITE, c.limite_fallos); break;
@@ -1495,15 +1513,16 @@ static void crear_seguridad()
     lv_obj_t *c = cuerpo(p, false);
     parrafo(c, T_PEQ, C_TEXTO2, TXT(TOCA_UNA_OPCION_PARA_CAMBIARLA));
     lv_obj_t *k = columna(c);
-    const char *SUB[4] = {
+    const char *SUB[5] = {
         TXT(DESPUES_UNA_PREGUNTA_DE),
         TXT(EN_ESA_PREGUNTA_FINAL),
         TXT(TRAS_CADA_FALLO_HAY_QUE_ESPERAR),
         TXT(SIN_TOCAR_NADA_SE_CIERRA_Y),
+        TXT(SB_OPCION_EXPLICACION),
     };
-    for (int i = 0; i < 4; i++)
-        fila(k, p.grp, i == 3 ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_WARNING, C_AMBAR, "", SUB[i], se_opcion_cb,
-             (void *)(uintptr_t)i, &s_se_tit[i]);
+    for (int i = 0; i < 5; i++)
+        fila(k, p.grp, i == 4 ? LV_SYMBOL_LIST : i == 3 ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_WARNING, i == 4 ? C_VERDE : C_AMBAR,
+             "", SUB[i], se_opcion_cb, (void *)(uintptr_t)i, &s_se_tit[i]);
     s_se_info = parrafo(c, T_NORMAL, C_TEXTO2, "");
     seccion(c, TXT(CAMBIOS_QUE_PIDEN_TU_CONTRASENA));
     lv_obj_t *k2 = columna(c);

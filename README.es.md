@@ -100,6 +100,23 @@ rompe el del ordenador.
 - Puede que no funcione en la BIOS ni en pantallas antes de que arranque el sistema (como el PIN de BitLocker): el
   T-Deck no se presenta como el teclado sencillo que usan algunas de ellas.
 
+### Utilidades sin bloqueo (desde la v0.7.16)
+Opción de Configuración → Seguridad, apagada al principio. Para entrar hace falta siempre la contraseña maestra.
+- Con la opción encendida, si el bloqueo automático salta mientras estás en Utilidades, la bóveda se cierra por
+  detrás (las claves y los datos salen de la memoria), pero sigues en Utilidades, con un candado arriba. Tocar el
+  candado pide la contraseña.
+- Sin contraseña puedes usar: el calendario (sin las notas de los días), el Generador (generar y escribir por USB),
+  «Teclado y ratón», la calculadora, el cronómetro y el temporizador, el GPS y el sol (sin los lugares), el estado
+  del equipo, la linterna y los dados.
+- Piden la contraseña: los lugares, las notas del calendario, las grabaciones, las claves de dos pasos, el
+  historial guardado de la calculadora y guardar desde el Generador. Salir de Utilidades también. La pantalla de
+  la contraseña es la de siempre (con sus intentos y esperas), con «Volver a Utilidades» y «Bloquear del todo».
+- Con la bóveda cerrada, las cuentas nuevas de la calculadora solo se recuerdan mientras sigues en ella, y la
+  contraseña que hubiera en el Generador queda oculta: verla, escribirla o guardarla pide la contraseña.
+- En «Teclado y ratón», al cerrarse la bóveda el T-Deck suelta todo lo pulsado en el ordenador y puedes seguir.
+- Bloquear a mano, encender el T-Deck o pasarse del límite de intentos lo bloquean del todo, como siempre. Todo
+  sigue cifrado: con la bóveda cerrada no se guarda nada en la microSD.
+
 ### Utilidades
 Calculadora normal y científica, calendario con los festivos nacionales y notas para cada día, GPS con lugares
 guardados (distancia y dirección hasta ellos), generador de contraseñas y de frases, códigos de verificación en

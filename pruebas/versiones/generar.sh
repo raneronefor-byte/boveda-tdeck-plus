@@ -15,6 +15,7 @@ v0.7.11 6ff7d56
 v0.7.12 cee7dda
 v0.7.13 71db12f
 v0.7.14 4fa6076
+v0.7.15 0ac8a6a
 "
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
