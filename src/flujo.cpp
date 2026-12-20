@@ -8,6 +8,11 @@
 
 static const uint8_t MAGIA[4] = {'B', 'V', 'D', 'A'};
 static const char INFO_FLUJO[] = NO_T("BVDA v1 flujo");
+static const char INFO_FLUJO_X25519[] = NO_T("BVDA v1 flujo x25519");
+static const FlujoAyuda *s_ayuda = nullptr;
+
+void flujo_fijar_ayuda(const FlujoAyuda *a) { s_ayuda = a; }
+const FlujoAyuda *flujo_ayuda() { return s_ayuda; }
 enum : size_t { O_SAL = 8, O_PREFIJO = 40, O_CEROS = 47, O_BLOQUE = 52, PREFIJO = 7 };
 
 static void poner32(uint8_t *p, uint32_t v)   // como en boveda.cpp (little-endian)
@@ -56,13 +61,87 @@ bool flujo_nuevo(Flujo *f, const uint8_t dek[CLAVE_TAM], uint8_t tipo)
     return true;
 }
 
+// Modo 2: subclave = HKDF(X25519(privada, pública del otro), sal = efímera pública ‖ pública de la bóveda).
+static bool subclave_x25519(Flujo *f, const uint8_t priv[X25519_TAM], const uint8_t otra[X25519_TAM],
+                            const uint8_t pub_boveda[X25519_TAM])
+{
+    uint8_t secreto[X25519_TAM], sal[2 * X25519_TAM];
+    memcpy(sal, f->cab + O_SAL, X25519_TAM);
+    memcpy(sal + X25519_TAM, pub_boveda, X25519_TAM);
+    bool ok = x25519(priv, otra, secreto) &&
+              hkdf_sha256(sal, sizeof(sal), secreto, X25519_TAM, INFO_FLUJO_X25519, sizeof(INFO_FLUJO_X25519) - 1,
+                          f->k, CLAVE_TAM);
+    cripto_borrar(secreto, sizeof(secreto));
+    return ok;
+}
+
+static void cabecera_nueva(Flujo *f, uint8_t tipo, uint8_t modo)
+{
+    memset(f, 0, sizeof(*f));
+    memcpy(f->cab, MAGIA, 4);
+    f->cab[4] = 1;
+    f->cab[5] = tipo;
+    f->cab[6] = modo;
+    f->cab[7] = 0;
+    poner32(f->cab + O_BLOQUE, FLUJO_BLOQUE);
+}
+
+bool flujo_nuevo_publica(Flujo *f, const uint8_t pub[X25519_TAM], uint8_t tipo)
+{
+    cabecera_nueva(f, tipo, FLUJO_MODO_PUBLICA);
+    uint8_t efimera[X25519_TAM];
+    // Efímera y prefijo nuevos del TRNG; la pública efímera va en el sitio de la sal.
+    bool ok = trng_llenar(efimera, sizeof(efimera)) && trng_llenar(f->cab + O_PREFIJO, PREFIJO) &&
+              x25519_publica(efimera, f->cab + O_SAL) && subclave_x25519(f, efimera, pub, pub);
+    cripto_borrar(efimera, sizeof(efimera));
+    if (!ok) flujo_borrar(f);
+    return ok;
+}
+
+// La cabecera es de un archivo en flujo de esta versión (modo 1 o 2).
+static bool cabecera_valida(const uint8_t cab[CONT_CAB])
+{
+    if (memcmp(cab, MAGIA, 4) != 0 || cab[4] != 1 || (cab[6] != FLUJO_MODO_DEK && cab[6] != FLUJO_MODO_PUBLICA) ||
+        cab[7] != 0)
+        return false;
+    for (size_t i = O_CEROS; i < O_BLOQUE; i++)
+        if (cab[i]) return false;
+    return leer32(cab + O_BLOQUE) == FLUJO_BLOQUE;
+}
+
+bool flujo_abrir_privada(Flujo *f, const uint8_t priv[X25519_TAM], const uint8_t pub[X25519_TAM],
+                         const uint8_t cab[CONT_CAB], uint8_t *tipo)
+{
+    memset(f, 0, sizeof(*f));
+    if (!cabecera_valida(cab) || cab[6] != FLUJO_MODO_PUBLICA) return false;
+    memcpy(f->cab, cab, CONT_CAB);
+    if (!subclave_x25519(f, priv, f->cab + O_SAL, pub)) {
+        flujo_borrar(f);
+        return false;
+    }
+    if (tipo) *tipo = cab[5];
+    return true;
+}
+
 bool flujo_abrir(Flujo *f, const uint8_t dek[CLAVE_TAM], const uint8_t cab[CONT_CAB], uint8_t *tipo)
 {
     memset(f, 0, sizeof(*f));
-    if (memcmp(cab, MAGIA, 4) != 0 || cab[4] != 1 || cab[6] != 1 || cab[7] != 0) return false;
-    for (size_t i = O_CEROS; i < O_BLOQUE; i++)
-        if (cab[i]) return false;
-    if (leer32(cab + O_BLOQUE) != FLUJO_BLOQUE) return false;
+    if (!cabecera_valida(cab)) return false;
+    if (cab[6] == FLUJO_MODO_PUBLICA) {
+        const Flujo *r = s_ayuda ? s_ayuda->recordado : nullptr;
+        if (r && memcmp(r->cab, cab, CONT_CAB) == 0) {   // el que se acaba de grabar (solo ese archivo)
+            memcpy(f->cab, cab, CONT_CAB);
+            memcpy(f->k, r->k, CLAVE_TAM);
+            if (tipo) *tipo = cab[5];
+            return true;
+        }
+        uint8_t priv[X25519_TAM], pub[X25519_TAM];
+        bool ok = dek && s_ayuda && s_ayuda->privada && s_ayuda->privada(dek, priv, pub) &&
+                  flujo_abrir_privada(f, priv, pub, cab, tipo);
+        cripto_borrar(priv, sizeof(priv));
+        return ok;
+    }
+    if (!dek) return false;
     memcpy(f->cab, cab, CONT_CAB);
     if (!subclave(f, dek)) {
         flujo_borrar(f);
@@ -70,6 +149,19 @@ bool flujo_abrir(Flujo *f, const uint8_t dek[CLAVE_TAM], const uint8_t cab[CONT_
     }
     if (tipo) *tipo = cab[5];
     return true;
+}
+
+bool flujo_abrir_memo(Flujo *f, const uint8_t dek[CLAVE_TAM], const uint8_t cab[CONT_CAB], uint8_t *tipo,
+                      const Flujo *memo)
+{
+    if (memo && cabecera_valida(cab) && memcmp(memo->cab, cab, CONT_CAB) == 0) {   // (a cero nunca es válida)
+        memset(f, 0, sizeof(*f));
+        memcpy(f->cab, cab, CONT_CAB);
+        memcpy(f->k, memo->k, CLAVE_TAM);
+        if (tipo) *tipo = cab[5];
+        return true;
+    }
+    return flujo_abrir(f, dek, cab, tipo);
 }
 
 bool flujo_cifrar(Flujo *f, const uint8_t *claro, size_t n, bool ultimo, uint8_t *out)

@@ -266,7 +266,7 @@ uint32_t entrada_prueba_tecla(uint32_t k) { return traducir_tecla(k); }
 
 static void registrar(uint8_t origen, uint8_t col, uint8_t fila, uint8_t mods, uint8_t byte, uint32_t res)
 {
-    if (res == RES_MICRO) entrada_simular_micro();
+    if (res == RES_MICRO && !luz_tragar(LUZ_TECLA, true)) entrada_simular_micro();
     if (!s_captura) return;
     uint8_t sig = (s_ev_fin + 1) % 16;
     if (sig == s_ev_ini) s_ev_ini = (s_ev_ini + 1) % 16;   // lleno: se pierde el más viejo
@@ -441,6 +441,7 @@ static void leer_teclado(lv_indev_drv_t *drv, lv_indev_data_t *data)
     while (!s_cola_kb.vacia()) {
         uint32_t k = s_cola_kb.sacar();
         actividad();
+        if (luz_tragar(LUZ_TECLA, true)) continue;   // (V8) con la luz apagada al grabar, solo la enciende
         if (s_captura) {                        // prueba de teclado: las teclas no actúan
             if (k == LV_KEY_ESC) pedir_accion(ACC_SALIR);
             continue;
@@ -489,12 +490,17 @@ static void bola_sondear()
     if (ar || ab || iz || de) {
         s_ult_mov_ms = millis();
         actividad();
+        if (luz_tragar(LUZ_MOVER, true)) ar = ab = iz = de = 0;   // (V8) solo enciende la luz
     }
     s_acc_x += de - iz;
     s_acc_y += ab - ar;
 
     uint32_t ahora = millis();
     bool abajo = digitalRead(BOARD_BOOT_PIN) == LOW;
+    if (!s_btn_abajo && luz_tragar(LUZ_BOTON, abajo)) {   // (V8) la pulsación entera solo enciende la luz
+        if (abajo) actividad();
+        return;
+    }
     if (abajo && !s_btn_abajo) {
         s_btn_abajo = true;
         s_btn_largo = false;
@@ -688,6 +694,11 @@ static void leer_tactil(lv_indev_drv_t *drv, lv_indev_data_t *data)
     }
     data->point.x = ux;
     data->point.y = uy;
+    // (V8) Con la luz apagada al grabar, el toque entero (hasta soltar) solo la enciende.
+    if (!tocando && luz_tragar(LUZ_TOQUE, ahora)) {
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
 
     if (ahora && !tocando) {
         tocando = true;

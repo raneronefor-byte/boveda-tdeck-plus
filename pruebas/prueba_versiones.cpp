@@ -210,6 +210,18 @@ static void probar(const char *version, const char *carpeta)
     uint8_t dek[CLAVE_TAM];
     memcpy(dek, te.dek, CLAVE_TAM);
     cripto_borrar(&te, sizeof(te));
+    // V8: al entrar, la cabecera pasa a la versión 2, con el par X25519 de las grabaciones (firmado con la DEK).
+    {
+        uint8_t priv[X25519_TAM];
+        CabeceraClaves enla;
+        bool v2 = cab_tiene_x25519(auth_cabecera()) && cab_x25519_privada(auth_cabecera(), dek, priv);
+        bool tarjeta = cab_cargar(CARPETA_SEGURA, &enla, nullptr) && enla.version == CAB_VERSION_X25519 &&
+                       cab_comprobar_hmac(enla, dek) &&
+                       cripto_iguales(enla.x_pub, auth_cabecera().x_pub, X25519_TAM);
+        cripto_borrar(priv, sizeof(priv));
+        comprobar("V8: la cabecera pasa a la versión 2 con el par de las grabaciones (también en la tarjeta)",
+                  v2 && tarjeta);
+    }
     TrabajoRecuperar tr;
     memset(&tr, 0, sizeof(tr));
     snprintf(tr.codigo, sizeof(tr.codigo), "%s", codigo);

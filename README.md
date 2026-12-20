@@ -36,6 +36,8 @@ keyboard.
 - Longer and longer waits after each failed attempt, and a limit of failed attempts. Past the limit, it asks a
   security question: if that also fails, the vault is erased.
 - Duress code (optional): a fake password that erases the vault and shows an empty one, as if nothing happened.
+- Recordings with a public key (X25519, since v0.7.17): they can be encrypted without the password, but only opened
+  with it.
 - Automatic lock after a few minutes without use.
 - Encrypted backups (the last 3) and saving that survives battery cuts.
 - Bluetooth and LoRa are off. So is Wi-Fi, except when it is needed.
@@ -118,6 +120,20 @@ An option in Settings → Security, off at first. Getting in always needs the ma
 - Locking by hand, turning the T-Deck on or going over the attempt limit lock it completely, as always. Everything
   stays encrypted: with the vault closed nothing is saved to the microSD.
 
+### Recording and "Keyboard and mouse" without the password (since v0.7.17)
+On the password screen, without typing it (like the camera on a locked phone), there are two buttons and nothing
+else: "Record" and "Keyboard and mouse".
+- "Record" opens "Quick recording": a big button to record and stop, the time and the level. When you stop, you can
+  play it right after (only without leaving that screen, and for 2 minutes without touching anything) or discard it
+  (it deletes only that one). After that, playing it asks for the master password.
+- Without logging in with the password you can make at most 10 quick recordings or 2 hours in total. When you log in
+  with the password they move by themselves to the Recorder's list, with their name, date and length.
+- They are encrypted with the vault's public key: the T-Deck can encrypt them without knowing your password, but
+  it only opens them with it. If someone changes that key on the microSD card, the T-Deck notices and does not record.
+- "Keyboard and mouse" works the same as inside the Vault, with a big warning: what you type goes to the computer
+  (don't type your master password there). It closes by itself after 5 minutes without use.
+- In older vaults, the buttons appear after logging in once with v0.7.17.
+
 ### Utilities
 Normal and scientific calculator, calendar with Spain's national holidays and notes for each day, GPS with saved
 places (distance and direction to them), password and phrase generator, two-step verification codes (TOTP),
@@ -133,7 +149,7 @@ over USB, like saved passwords; if you leave the Generator without saving it, it
 ### Voice recorder
 - It records with the T-Deck Plus's microphone (16 kHz, mono): the microphone key (or a big button) starts and
   stops it. While it records, a red banner shows the time and the sound level.
-- Up to 2 minutes per recording (about 3.8 MB). Before starting it checks the space on the microSD card: if the
+- Up to 2 hours per recording (about 230 MB; since v0.7.17). Before starting it checks the space on the microSD card: if the
   whole recording does not fit, it warns and records what fits; if there is very little space, it does not start.
 - It uses one pair of microphones at a time and, if no sound comes from one, it switches to the other by itself.
   It removes the bass below 80 Hz (hum and knocks).
@@ -144,13 +160,19 @@ over USB, like saved passwords; if you leave the Generator without saving it, it
 - The sound is never stored unencrypted: it is encrypted in 8 KB pieces while it records, inside
   `/carpeta_segura/`. On the card only a random name can be seen; the real name, the date and the length are in the
   encrypted database.
-- If the T-Deck is locked, you leave the screen or the battery runs out while it records, what was recorded up to
-  that moment is kept (after a power cut, at most the last second is lost).
+- Since v0.7.17, new recordings are encrypted with the vault's public key: if the T-Deck locks while recording (by
+  hand or by time), it keeps recording in "Quick recording", and when you log in it is in the list.
+- While recording, the screen light turns off after 30 s to save battery; any key, touch or trackball movement turns
+  it back on (that press only turns on the light).
+- If you leave the screen or the battery runs out while it records, what was recorded up to that moment is kept
+  (after a power cut, at most the last second is lost).
 - A list with date and length. Each recording can be played on the speaker (with pause, ±10 s and volume), renamed
   and deleted with secure erasing.
 - Playback starts right away: meanwhile, the T-Deck decrypts the rest into its PSRAM memory. When it finishes,
   pausing and jumping are instant. That copy is zeroed when playback ends, when you leave, when it locks and when
   you delete. The volume adapts to the level of each recording (a quiet one plays louder).
+- Recordings longer than 2 minutes are played by reading the microSD card: the T-Deck reads large chunks ahead (up
+  to 32 s) and does not start playing until it has a few seconds, so there are no dropouts.
 - From the Transfer web page they can be played on the phone and downloaded as `.wav`.
 
 ### Settings
@@ -212,8 +234,9 @@ over USB, like saved passwords; if you leave the Generator without saving it, it
 Leave the microSD card in: your data is there, encrypted. To update Bóveda, install the new `.bin` the same way;
 your data stays on the microSD card.
 
-**Before updating, make a copy of your vault**, especially from v0.7.11 to v0.7.12: v0.7.12 stores the data in a
-new format, and as soon as it saves something, v0.7.11 will no longer be able to open it. To make the copy:
+**Before updating, make a copy of your vault**, especially from v0.7.11 to v0.7.12 and from v0.7.16 to v0.7.17:
+the newer one stores the data in a new format, and as soon as it opens the vault, the older one will no longer be
+able to open it. To make the copy:
 1. With the earlier version still installed, turn off the T-Deck and take out the microSD card.
 2. On the computer, copy the whole `carpeta_segura` folder (it is at the root of the microSD card) to a folder on
    the computer. It is encrypted: without your master password it cannot be read.
@@ -222,6 +245,11 @@ new format, and as soon as it saves something, v0.7.11 will no longer be able to
 To go back to the earlier version: install it from M5Launcher and, on the microSD card, replace the
 `carpeta_segura` folder with your copy (delete the one that is there and put the copy with the same name). It
 opens with the master password you had when you made the copy, and whatever you changed afterwards is lost.
+
+If you go back without the copy, nothing is deleted, but the older version can't open the vault. Since v0.7.17 it
+says so clearly ("Vault from a newer version", E-BOV-13). v0.7.16 and earlier say instead that the key header is
+missing or damaged (E-BOV-01) and offer "Start from scratch": **don't press it** (it would delete the whole vault);
+install the newer version again or put back your copy.
 
 Bóveda never formats the card. It only uses `/carpeta_segura/`, and `/boveda_diagnostico/` for the test reports
 (one folder per version). M5Launcher and everything else on the card is not touched.

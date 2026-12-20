@@ -423,6 +423,70 @@ int ss_contar_entradas(const char *ruta, const char *const *ignorar, size_t n_ig
     return n;
 }
 
+// (V8) Los nombres de los archivos de una carpeta (no las subcarpetas), uno tras otro, para quien llama. Para cuando
+// 'cada' devuelve false. -1 si la carpeta no se puede abrir; si no, cuántos se han visto.
+int ss_listar(const char *ruta, bool (*cada)(const char *nombre, void *ctx), void *ctx)
+{
+    char abs[ABS_MAX], f[ABS_MAX + 256];
+    int n = 0;
+    if (!absoluta(ruta, abs, sizeof(abs))) return -1;
+    // Los nombres se copian primero (el cerrojo del bus no se tiene mientras quien llama hace su trabajo): hasta 64
+    // por vez, en la PSRAM; con más, se vuelve a leer la carpeta saltando los ya dados.
+    int saltar = 0;
+    for (;;) {
+        const int MAXN = 64;
+        char(*nombres)[64] = (char(*)[64])mem_datos(MAXN * 64);
+        if (!nombres) return -1;
+        int k = 0, vistos = 0;
+        bool mas = false;
+        {
+            Cerrojo c;
+            DIR *d = opendir(abs);
+            if (!d) {
+                free(nombres);
+                return -1;
+            }
+            struct dirent *e;
+            while ((e = readdir(d)) != nullptr) {
+                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strlen(e->d_name) >= 64) continue;
+                int m = snprintf(f, sizeof(f), "%s/%s", abs, e->d_name);
+                struct stat st;
+                if (m <= 0 || (size_t)m >= sizeof(f) || stat(f, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+                if (vistos++ < saltar) continue;
+                if (k == MAXN) {
+                    mas = true;
+                    break;
+                }
+                snprintf(nombres[k++], 64, "%s", e->d_name);
+            }
+            closedir(d);
+        }
+        bool seguir = true;
+        for (int i = 0; i < k && seguir; i++) {
+            n++;
+            seguir = cada(nombres[i], ctx);
+        }
+        free(nombres);
+        if (!seguir || !mas) break;
+        saltar += k;
+    }
+    return n;
+}
+
+// (V8) Mueve un archivo dentro de /carpeta_segura (renombrar: no se copia nada). No pisa: false si 'a' ya existe.
+bool ss_mover(const char *de, const char *a)
+{
+    Cerrojo c;
+    char x[ABS_MAX], y[ABS_MAX];
+    struct stat st;
+    if (!absoluta(de, x, sizeof(x)) || !absoluta(a, y, sizeof(y)) || stat(y, &st) == 0) return false;
+    if (rename(x, y) != 0) {
+        err_apuntar(ERR_ERRNO, TX_SD_MOVER_UN_ARCHIVO, errno);
+        return false;
+    }
+    return true;
+}
+
 bool ss_apartar(const char *ruta, const char *destino)
 {
     char base[ABS_MAX], rdest[SS_RUTA_MAX], dst[ABS_MAX];
@@ -503,6 +567,25 @@ static bool escribir_fd(int fd, const void *d, size_t n)
 // --- Borrado seguro con ceros (7.5) -------------------------------------------------------------------------------
 // Por trozos de 8 KB (en la PSRAM), soltando el bus entre trozo y trozo: un archivo de varios MB no congela la
 // pantalla. Los archivos de la grabadora ya van cifrados: los ceros bastan (y son más rápidos que el TRNG).
+// (V8) Si la tarjeta falla en un trozo (un EIO suelto, como el de la v0.7.10), se cierra, se vuelve a abrir y se repite
+// ese trozo (hasta SOBRE_REPETIR veces): en una grabación de una hora son miles de trozos, y uno solo que fallara
+// hacía que «Descartar» dijera «No se pudo borrar» (E-AUD-16) aunque la tarjeta estuviera bien.
+#define SOBRE_REPETIR 3
+static uint32_t s_fallar = 0;   // (pruebas) ss_prueba_fallar: las próximas escrituras fallan
+static bool escribir_o_fallar(int fd, const void *d, size_t n);
+
+// Vuelve a abrir 'abs' para escribir y se pone en 'pos' (sin el cerrojo: lo pone quien llama).
+static int reabrir_en(int fd, const char *abs, uint64_t pos)
+{
+    if (fd >= 0) close(fd);
+    fd = open(abs, O_RDWR);
+    if (fd >= 0 && lseek(fd, (off_t)pos, SEEK_SET) != (off_t)pos) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
 bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso)
 {
     char abs[ABS_MAX];
@@ -524,18 +607,33 @@ bool ss_sobrescribir_ceros(const char *ruta, volatile uint8_t *progreso)
     uint64_t total = (uint64_t)st.st_size, hecho = 0;
     while (ok && hecho < total) {
         size_t k = total - hecho < TROZO ? (size_t)(total - hecho) : TROZO;
-        {
+        for (int vez = 0;; vez++) {
+            {
+                Cerrojo c;
+                // (Tras un fallo, el trozo se escribe otra vez en su sitio: lo que llegara a medias se pisa.)
+                ok = fd >= 0 && escribir_o_fallar(fd, ceros, k);
+                if (ok) break;
+                err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_CEROS, errno);
+                if (vez >= SOBRE_REPETIR || errno == ENOSPC) break;
+            }
+            usleep(20000);   // (un momento, soltando el bus)
             Cerrojo c;
-            ok = escribir_fd(fd, ceros, k);
-            if (!ok) err_apuntar(ERR_ERRNO, TX_SD_ESCRIBIR_CEROS, errno);
+            fd = reabrir_en(fd, abs, hecho);
         }
         hecho += k;
         if (progreso) *progreso = (uint8_t)(hecho * 100 / total);
     }
     {
         Cerrojo c;
-        ok = fsync(fd) == 0 && ok;
-        ok = close(fd) == 0 && ok;
+        bool sync = fd >= 0 && fsync(fd) == 0;
+        if (fd >= 0) sync = close(fd) == 0 && sync;
+        if (!sync && ok) {
+            // Al cerrar, FatFs intenta otra vez llevar a la tarjeta lo pendiente; el tamaño dice si llegó todo.
+            err_apuntar(ERR_ERRNO, TX_SD_SINCRONIZAR_POR_TROZOS, errno);
+            struct stat st2;
+            sync = stat(abs, &st2) == 0 && st2.st_size == st.st_size;
+        }
+        ok = sync && ok;
     }
     free(ceros);
     if (progreso) *progreso = 100;
@@ -587,7 +685,6 @@ static bool ir_a(int fd, uint64_t pos) { return lseek(fd, (off_t)pos, SEEK_SET) 
 // En la v0.7.10, «Probarlo todo» vio un EIO suelto al escribir (el único error de la tarjeta en toda la pasada). FatFs
 // deja el error pegado al archivo abierto: para repetir hay que cerrarlo, abrirlo otra vez y volver a escribir donde
 // tocaba. Son los mismos bytes, ya cifrados: ningún nonce se repite.
-static uint32_t s_fallar = 0;
 void ss_prueba_fallar(uint32_t veces) { s_fallar = veces; }
 
 static bool escribir_o_fallar(int fd, const void *d, size_t n)

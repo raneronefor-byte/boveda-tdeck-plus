@@ -7,12 +7,14 @@
 #include "memoria.h"
 #include "storage_seguro.h"
 #include "textos.h"
+#include "version.h"
 
 static const uint8_t CAB_MAGIA[4] = {'B', 'V', 'D', 'K'};
 static const uint8_t CONT_MAGIA[4] = {'B', 'V', 'D', 'A'};
 static const char ETIQ_COACCION[] = "coaccion";
 static const char INFO_CABECERA[] = NO_T("BVDK v1 cabecera");
 static const char INFO_CONTENEDOR[] = NO_T("BVDA v1");
+static const char INFO_X25519[] = NO_T("BVDK v2 x25519");
 
 static void poner32(uint8_t *p, uint32_t v)
 {
@@ -27,21 +29,31 @@ static uint32_t leer32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// Posiciones dentro de la cabecera de claves (904 bytes).
+// Posiciones dentro de la cabecera de claves (904 bytes la versión 1; 996 la 2).
 enum : size_t {
     O_MAGIA = 0, O_VERSION = 4, O_KDF = 5, O_OPCIONES = 6, O_NPREG = 7, O_ITER = 8, O_GEN = 12,
     O_SAL_M = 16, O_NONCE_M = 48, O_DEK_M = 60, O_TAG_M = 92,
     O_SAL_R = 108, O_NONCE_R = 140, O_DEK_R = 172, O_TAG_R = 204,
     O_COACCION = 220, O_MAC = 252, O_PREG = 264, PREG_TAM = CAB_TXT_PREGUNTA + SAL_TAM + HASH_TAM,
-    O_HMAC = O_PREG + CAB_MAX_PREGUNTAS * PREG_TAM, O_SUMA = O_HMAC + HASH_TAM,
+    O_FIN_V1 = O_PREG + CAB_MAX_PREGUNTAS * PREG_TAM,   // 840: v1, aquí empiezan el HMAC y la suma
+    // Versión 2 (V8): el par X25519 va entre las preguntas y el HMAC.
+    O_XPUB = O_FIN_V1, O_XNONCE = O_XPUB + X25519_TAM, O_XPRIV = O_XNONCE + NONCE_TAM, O_XTAG = O_XPRIV + X25519_TAM,
+    O_FIN_V2 = O_XTAG + TAG_TAM,                          // 932
 };
-static_assert(O_HMAC == 840 && O_SUMA + HASH_TAM == CAB_TAM, "formato de la cabecera");
+static_assert(O_FIN_V1 == 840 && O_FIN_V1 + 2 * HASH_TAM == CAB_TAM, "formato de la cabecera v1");
+static_assert(O_FIN_V2 == 932 && O_FIN_V2 + 2 * HASH_TAM == CAB_TAM_V2, "formato de la cabecera v2");
+// Dónde va el HMAC (y detrás la suma) según la versión.
+static size_t o_hmac(uint8_t version) { return version >= CAB_VERSION_X25519 ? O_FIN_V2 : O_FIN_V1; }
 
-// AAD de una ranura: magia, versión, KDF, N, ranura ('M'/'R') y su sal.
+size_t cab_tam(const CabeceraClaves &c) { return o_hmac(c.version) + 2 * HASH_TAM; }
+
+// AAD de una ranura: magia, versión de las ranuras (siempre 1: pasar la cabecera a la versión 2 no obliga a
+// volver a envolver la DEK, para lo que haría falta la contraseña y el código de recuperación), KDF, N,
+// ranura ('M'/'R') y su sal. (La cabecera entera va además en el HMAC.)
 static size_t aad_ranura(const CabeceraClaves &c, char ranura, const uint8_t sal[SAL_TAM], uint8_t out[48])
 {
     memcpy(out, CAB_MAGIA, 4);
-    out[4] = c.version;
+    out[4] = 1;
     out[5] = c.kdf;
     poner32(out + 6, c.iteraciones);
     out[10] = (uint8_t)ranura;
@@ -154,10 +166,60 @@ bool cab_comprobar_respuesta(const CabeceraClaves &c, uint8_t i, const uint8_t h
 
 void cab_poner_mac(CabeceraClaves *c, const uint8_t mac[6]) { memcpy(c->mac, mac, 6); }
 
-// Bytes 0..O_HMAC sin el HMAC ni la suma.
-static void serializar_cuerpo(const CabeceraClaves &c, uint8_t b[CAB_TAM])
+// --- Par X25519 (versión 2) ---
+// Clave que envuelve la privada = HKDF(DEK, "BVDK v2 x25519"); AAD = magia ‖ 'X' ‖ la pública.
+static bool clave_x25519(const uint8_t dek[CLAVE_TAM], uint8_t k[CLAVE_TAM])
 {
-    memset(b, 0, CAB_TAM);
+    return hkdf_sha256(nullptr, 0, dek, CLAVE_TAM, INFO_X25519, sizeof(INFO_X25519) - 1, k, CLAVE_TAM);
+}
+
+static void aad_x25519(const uint8_t pub[X25519_TAM], uint8_t out[5 + X25519_TAM])
+{
+    memcpy(out, CAB_MAGIA, 4);
+    out[4] = 'X';
+    memcpy(out + 5, pub, X25519_TAM);
+}
+
+bool cab_poner_x25519(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM])
+{
+    uint8_t priv[X25519_TAM], pub[X25519_TAM], k[CLAVE_TAM], nonce[NONCE_TAM], env[X25519_TAM], tag[TAG_TAM];
+    uint8_t aad[5 + X25519_TAM];
+    bool ok = trng_llenar(priv, sizeof(priv)) && x25519_publica(priv, pub) && clave_x25519(dek, k) &&
+              trng_llenar(nonce, sizeof(nonce));
+    if (ok) {
+        aad_x25519(pub, aad);
+        ok = gcm_cifrar(k, nonce, aad, sizeof(aad), priv, X25519_TAM, env, tag);
+    }
+    if (ok) {
+        memcpy(c->x_pub, pub, X25519_TAM);
+        memcpy(c->x_nonce, nonce, NONCE_TAM);
+        memcpy(c->x_priv, env, X25519_TAM);
+        memcpy(c->x_tag, tag, TAG_TAM);
+        c->version = CAB_VERSION_X25519;
+    }
+    cripto_borrar(priv, sizeof(priv));
+    cripto_borrar(k, sizeof(k));
+    return ok;
+}
+
+bool cab_x25519_privada(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], bool comprobar)
+{
+    uint8_t k[CLAVE_TAM], pub[X25519_TAM], aad[5 + X25519_TAM];
+    bool ok = cab_tiene_x25519(c) && clave_x25519(dek, k);
+    if (ok) {
+        aad_x25519(c.x_pub, aad);
+        ok = gcm_descifrar(k, c.x_nonce, aad, sizeof(aad), c.x_priv, X25519_TAM, c.x_tag, priv) &&
+             (!comprobar || (x25519_publica(priv, pub) && cripto_iguales(pub, c.x_pub, X25519_TAM)));
+    }
+    cripto_borrar(k, sizeof(k));
+    if (!ok) cripto_borrar(priv, X25519_TAM);
+    return ok;
+}
+
+// Bytes 0..o_hmac sin el HMAC ni la suma.
+static void serializar_cuerpo(const CabeceraClaves &c, uint8_t b[CAB_TAM_MAX])
+{
+    memset(b, 0, CAB_TAM_MAX);
     memcpy(b + O_MAGIA, CAB_MAGIA, 4);
     b[O_VERSION] = c.version;
     b[O_KDF] = c.kdf;
@@ -182,33 +244,42 @@ static void serializar_cuerpo(const CabeceraClaves &c, uint8_t b[CAB_TAM])
         memcpy(p + CAB_TXT_PREGUNTA, c.pregunta[i].sal, SAL_TAM);
         memcpy(p + CAB_TXT_PREGUNTA + SAL_TAM, c.pregunta[i].hash, HASH_TAM);
     }
+    if (cab_tiene_x25519(c)) {
+        memcpy(b + O_XPUB, c.x_pub, X25519_TAM);
+        memcpy(b + O_XNONCE, c.x_nonce, NONCE_TAM);
+        memcpy(b + O_XPRIV, c.x_priv, X25519_TAM);
+        memcpy(b + O_XTAG, c.x_tag, TAG_TAM);
+    }
 }
 
-static bool hmac_cabecera(const uint8_t cuerpo[CAB_TAM], const uint8_t dek[CLAVE_TAM], uint8_t out[HASH_TAM])
+static bool hmac_cabecera(const uint8_t cuerpo[CAB_TAM_MAX], const uint8_t dek[CLAVE_TAM], uint8_t out[HASH_TAM])
 {
     uint8_t k[CLAVE_TAM];
     bool ok = hkdf_sha256(nullptr, 0, dek, CLAVE_TAM, INFO_CABECERA, sizeof(INFO_CABECERA) - 1, k, sizeof(k)) &&
-              hmac_sha256(k, sizeof(k), cuerpo, O_HMAC, out);
+              hmac_sha256(k, sizeof(k), cuerpo, o_hmac(cuerpo[O_VERSION]), out);
     cripto_borrar(k, sizeof(k));
     return ok;
 }
 
-bool cab_serializar(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM], uint8_t out[CAB_TAM])
+bool cab_serializar(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM], uint8_t out[CAB_TAM_MAX])
 {
     serializar_cuerpo(*c, out);
     if (!hmac_cabecera(out, dek, c->hmac)) return false;
-    memcpy(out + O_HMAC, c->hmac, HASH_TAM);
-    return sha256(out, O_SUMA, out + O_SUMA);
+    size_t oh = o_hmac(c->version);
+    memcpy(out + oh, c->hmac, HASH_TAM);
+    return sha256(out, oh + HASH_TAM, out + oh + HASH_TAM);
 }
 
 bool cab_desde_bytes(const uint8_t *b, size_t n, CabeceraClaves *c)
 {
     uint8_t suma[HASH_TAM];
-    if (!b || n != CAB_TAM || memcmp(b + O_MAGIA, CAB_MAGIA, 4) != 0) return false;
-    if (!sha256(b, O_SUMA, suma) || !cripto_iguales(suma, b + O_SUMA, HASH_TAM)) return false;
+    if (!b || n < CAB_TAM || memcmp(b + O_MAGIA, CAB_MAGIA, 4) != 0) return false;
+    uint8_t v = b[O_VERSION];
+    if ((v != CAB_VERSION && v != CAB_VERSION_X25519) || n != o_hmac(v) + 2 * HASH_TAM) return false;
+    size_t oh = o_hmac(v), os = oh + HASH_TAM;
+    if (!sha256(b, os, suma) || !cripto_iguales(suma, b + os, HASH_TAM)) return false;
     uint32_t it = leer32(b + O_ITER);
-    if (b[O_VERSION] != CAB_VERSION || b[O_KDF] != CAB_KDF_PBKDF2 || b[O_NPREG] > CAB_MAX_PREGUNTAS ||
-        it < CAB_MIN_ITER || it > PBKDF2_MAX_ITER)
+    if (b[O_KDF] != CAB_KDF_PBKDF2 || b[O_NPREG] > CAB_MAX_PREGUNTAS || it < CAB_MIN_ITER || it > PBKDF2_MAX_ITER)
         return false;
     memset(c, 0, sizeof(*c));
     c->version = b[O_VERSION];
@@ -234,13 +305,19 @@ bool cab_desde_bytes(const uint8_t *b, size_t n, CabeceraClaves *c)
         memcpy(c->pregunta[i].sal, p + CAB_TXT_PREGUNTA, SAL_TAM);
         memcpy(c->pregunta[i].hash, p + CAB_TXT_PREGUNTA + SAL_TAM, HASH_TAM);
     }
-    memcpy(c->hmac, b + O_HMAC, HASH_TAM);
+    if (v >= CAB_VERSION_X25519) {
+        memcpy(c->x_pub, b + O_XPUB, X25519_TAM);
+        memcpy(c->x_nonce, b + O_XNONCE, NONCE_TAM);
+        memcpy(c->x_priv, b + O_XPRIV, X25519_TAM);
+        memcpy(c->x_tag, b + O_XTAG, TAG_TAM);
+    }
+    memcpy(c->hmac, b + oh, HASH_TAM);
     return true;
 }
 
 bool cab_comprobar_hmac(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM])
 {
-    uint8_t cuerpo[CAB_TAM], h[HASH_TAM];
+    uint8_t cuerpo[CAB_TAM_MAX], h[HASH_TAM];
     serializar_cuerpo(c, cuerpo);
     bool ok = hmac_cabecera(cuerpo, dek, h) && cripto_iguales(h, c.hmac, HASH_TAM);
     cripto_borrar(h, sizeof(h));
@@ -263,13 +340,14 @@ static bool verificar_cabecera(const uint8_t *d, size_t n, void *)
 bool cab_guardar(const char *dir, CabeceraClaves *c, const uint8_t dek[CLAVE_TAM])
 {
     char p[SS_RUTA_MAX], s[SS_RUTA_MAX];
-    uint8_t b[CAB_TAM];
+    uint8_t b[CAB_TAM_MAX];
     if (!ruta_en(dir, ARCHIVO_CLAVES, p, sizeof(p)) || !ruta_en(dir, ARCHIVO_CLAVES_COPIA, s, sizeof(s)))
         return false;
     c->generacion++;
+    size_t n = cab_tam(*c);
     bool ok = cab_serializar(c, dek, b) &&
-              ss_escribir_atomico(p, b, CAB_TAM, verificar_cabecera, nullptr, 0) &&
-              ss_escribir_atomico(s, b, CAB_TAM, verificar_cabecera, nullptr, 0);
+              ss_escribir_atomico(p, b, n, verificar_cabecera, nullptr, 0) &&
+              ss_escribir_atomico(s, b, n, verificar_cabecera, nullptr, 0);
     cripto_borrar(b, sizeof(b));
     return ok;
 }
@@ -280,8 +358,8 @@ bool cab_cargar(const char *dir, CabeceraClaves *c, uint8_t *origen)
     if (!ruta_en(dir, ARCHIVO_CLAVES, p, sizeof(p)) || !ruta_en(dir, ARCHIVO_CLAVES_COPIA, s, sizeof(s)))
         return false;
     size_t np = 0, ns = 0;
-    uint8_t *bp = ss_leer_verificado(p, &np, CAB_TAM, verificar_cabecera, nullptr, 0, nullptr);
-    uint8_t *bs = ss_leer_verificado(s, &ns, CAB_TAM, verificar_cabecera, nullptr, 0, nullptr);
+    uint8_t *bp = ss_leer_verificado(p, &np, CAB_TAM_MAX, verificar_cabecera, nullptr, 0, nullptr);
+    uint8_t *bs = ss_leer_verificado(s, &ns, CAB_TAM_MAX, verificar_cabecera, nullptr, 0, nullptr);
     bool ok = false;
     if (bp) {
         // La principal manda (se escribe primero). Si la copia falta o es distinta
@@ -298,6 +376,73 @@ bool cab_cargar(const char *dir, CabeceraClaves *c, uint8_t *origen)
     free(bp);
     free(bs);
     return ok;
+}
+
+// --- La versión del formato (V8) ----------------------------------------------------------------------------------
+uint8_t cab_version_en_tarjeta(const char *dir)
+{
+    uint8_t v = 0;
+    const char *nombres[2] = {ARCHIVO_CLAVES, ARCHIVO_CLAVES_COPIA};
+    for (int i = 0; i < 2; i++) {
+        char r[SS_RUTA_MAX];
+        uint8_t b[5];
+        SsArchivo *a = ruta_en(dir, nombres[i], r, sizeof(r)) ? ss_abrir(r, SS_LEER) : nullptr;
+        if (a && ss_leer_en(a, 0, b, sizeof(b)) == sizeof(b) && memcmp(b, CAB_MAGIA, 4) == 0 && b[4] > v) v = b[4];
+        ss_cerrar(a);
+    }
+    return v;
+}
+
+// formato.txt: «BOVEDA-FORMATO», «cabecera N», «datos N» y la versión del firmware que lo escribió (solo informa).
+static const char FORMATO_MAGIA[] = NO_T("BOVEDA-FORMATO");
+
+size_t formato_texto(uint8_t cab, uint8_t datos, char *out, size_t n)
+{
+    int k = snprintf(out, n, NO_T("%s\ncabecera %u\ndatos %u\nfirmware %s\n"), FORMATO_MAGIA, (unsigned)cab,
+                     (unsigned)datos, BOVEDA_VERSION);
+    return (k > 0 && (size_t)k < n) ? (size_t)k : 0;
+}
+
+bool formato_entender(const char *txt, size_t n, uint8_t *cab, uint8_t *datos)
+{
+    char b[FORMATO_TAM_MAX + 1];
+    if (!txt || n == 0 || n > FORMATO_TAM_MAX) return false;
+    memcpy(b, txt, n);
+    b[n] = 0;
+    if (strncmp(b, FORMATO_MAGIA, sizeof(FORMATO_MAGIA) - 1) != 0) return false;
+    int c = -1, d = -1;
+    for (char *l = strchr(b, '\n'); l; l = strchr(l + 1, '\n')) {
+        unsigned v = 0;
+        if (sscanf(l + 1, NO_T("cabecera %u"), &v) == 1 && v <= 255) c = (int)v;
+        else if (sscanf(l + 1, NO_T("datos %u"), &v) == 1 && v <= 255) d = (int)v;
+    }
+    if (c < 0 || d < 0) return false;
+    *cab = (uint8_t)c;
+    *datos = (uint8_t)d;
+    return true;
+}
+
+bool formato_leer(const char *dir, uint8_t *cab, uint8_t *datos)
+{
+    char r[SS_RUTA_MAX];
+    if (!ruta_en(dir, ARCHIVO_FORMATO, r, sizeof(r)) || !ss_existe(r)) return false;
+    size_t n = 0;
+    uint8_t *t = ss_leer(r, &n, FORMATO_TAM_MAX);
+    bool ok = t && formato_entender((const char *)t, n, cab, datos);
+    free(t);
+    return ok;
+}
+
+bool formato_guardar(const char *dir, uint8_t cab, uint8_t datos)
+{
+    char r[SS_RUTA_MAX], t[FORMATO_TAM_MAX];
+    size_t n = formato_texto(cab, datos, t, sizeof(t));
+    if (!n || !ruta_en(dir, ARCHIVO_FORMATO, r, sizeof(r))) return false;
+    size_t m = 0;
+    uint8_t *ya = ss_existe(r) ? ss_leer(r, &m, FORMATO_TAM_MAX) : nullptr;
+    bool igual = ya && m == n && memcmp(ya, t, n) == 0;
+    free(ya);
+    return igual || ss_escribir_atomico(r, t, n, nullptr, nullptr, 0);
 }
 
 bool cab_destruir(const char *dir)

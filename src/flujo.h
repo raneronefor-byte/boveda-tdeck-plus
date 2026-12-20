@@ -12,6 +12,12 @@
 //   - Marca 2: el último bloque, vacío, con el que se cierra una grabación cortada por un corte de luz (la
 //     única excepción a «no se pueden truncar»). Así nunca coincide con el nonce de un último
 //     bloque normal que se quedase a medio escribir.
+// Modo 2 (V8): con clave pública (X25519, RFC 7748), para grabar sin la DEK (la bóveda puede estar bloqueada):
+//   6 modo 2 · 8 la pública efímera (32 B, en el sitio de la sal) · lo demás, igual.
+//   secreto = X25519(efímera privada, pública de la bóveda) = X25519(privada de la bóveda, efímera pública)
+//   subclave = HKDF-SHA256(secreto, sal = pública efímera ‖ pública de la bóveda, "BVDA v1 flujo x25519")
+//   La efímera es nueva en cada archivo (del TRNG) y su privada y el secreto se borran en cuanto sale la subclave.
+//   Abrirlo pide la privada de la bóveda, que va envuelta con la DEK en la cabecera de claves (boveda.h).
 // Ningún nonce se repite: cada archivo tiene su sal (y por tanto su subclave) y cada bloque su número y marca.
 // No se pueden reordenar, cambiar de archivo, quitar ni añadir bloques: el número va en el nonce, la cabecera
 // en la AAD, y solo el último descifra con la marca 1 (si se corta el final, el que queda último no descifra).
@@ -27,6 +33,7 @@
 #define FLUJO_BLOQUE_CIF (FLUJO_BLOQUE + TAG_TAM)    // en la tarjeta
 #define FLUJO_MAX_BLOQUES 0x40000u                   // 2 GB: mucho más de lo que hace falta
 
+enum ModoFlujo : uint8_t { FLUJO_MODO_DEK = 1, FLUJO_MODO_PUBLICA = 2 };
 enum MarcaFlujo : uint8_t { FLUJO_SIGUE = 0, FLUJO_ULTIMO = 1, FLUJO_CERRADO_TRAS_CORTE = 2 };
 
 struct Flujo {
@@ -38,8 +45,34 @@ struct Flujo {
 
 // Archivo nuevo: sal y prefijo nuevos del TRNG. 'f->cab' es lo primero que se escribe en la tarjeta.
 bool flujo_nuevo(Flujo *f, const uint8_t dek[CLAVE_TAM], uint8_t tipo);
+// Archivo nuevo con la clave pública de la bóveda (modo 2): no hace falta la DEK.
+bool flujo_nuevo_publica(Flujo *f, const uint8_t pub[X25519_TAM], uint8_t tipo);
 // Abre la cabecera de un archivo que ya existe (false si no es un archivo en flujo válido). 'tipo' opcional.
+// Modo 1, con la DEK. Modo 2, con la privada que corresponde a esa DEK (la da quien se apuntó con
+// flujo_fijar_privada; sin él, false).
 bool flujo_abrir(Flujo *f, const uint8_t dek[CLAVE_TAM], const uint8_t cab[CONT_CAB], uint8_t *tipo);
+// Igual, pero si 'memo' (opcional) es ESE archivo (la misma cabecera), se usa su subclave sin calcular nada: abrir una
+// grabación con clave pública cuesta un X25519 (~170 ms en el T-Deck), y así se calcula una sola vez, al abrir su
+// pantalla, y no cada vez que empieza a sonar o salta. 'memo' lo guarda quien lo pide (en la PSRAM) y lo borra.
+bool flujo_abrir_memo(Flujo *f, const uint8_t dek[CLAVE_TAM], const uint8_t cab[CONT_CAB], uint8_t *tipo,
+                      const Flujo *memo);
+// Modo 2, con la privada y la pública de la bóveda (las pruebas y la grabación rápida).
+bool flujo_abrir_privada(Flujo *f, const uint8_t priv[X25519_TAM], const uint8_t pub[X25519_TAM],
+                         const uint8_t cab[CONT_CAB], uint8_t *tipo);
+inline uint8_t flujo_modo(const uint8_t cab[CONT_CAB]) { return cab[6]; }
+// (V8) Ayuda para abrir los archivos con clave pública (modo 2). La guarda quien la da (en el T-Deck, en la PSRAM:
+// aquí solo queda un puntero fijo, sección 2).
+//  - privada: saca la privada (y la pública) X25519 de la bóveda a la que pertenece una DEK (la cabecera de la
+//    bóveda abierta o la de prueba). Borra 'priv' si devuelve false.
+//  - recordado: un archivo que se acaba de grabar sin la DEK (la grabación rápida, para oírla justo después): si la
+//    cabecera es la suya, se usa su subclave (con cualquier DEK, también nullptr). Solo abre ESE archivo.
+typedef bool (*FlujoPrivada)(const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], uint8_t pub[X25519_TAM]);
+struct FlujoAyuda {
+    FlujoPrivada privada;
+    const Flujo *recordado;
+};
+void flujo_fijar_ayuda(const FlujoAyuda *a);   // nullptr: ninguna
+const FlujoAyuda *flujo_ayuda();               // (las pruebas la cambian un momento y la devuelven)
 // Cifra el bloque siguiente: 'n' = FLUJO_BLOQUE si no es el último; < FLUJO_BLOQUE si lo es.
 // 'out' recibe n + TAG_TAM bytes. Tras el último no se puede cifrar nada más.
 bool flujo_cifrar(Flujo *f, const uint8_t *claro, size_t n, bool ultimo, uint8_t *out);

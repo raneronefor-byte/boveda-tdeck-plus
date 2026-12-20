@@ -1,6 +1,7 @@
 // crypto.cpp — Envoltorios de mbedTLS para la Bóveda (ver crypto.h).
 // Sin Arduino: se compila igual en el T-Deck y en la Raspberry Pi.
 #include <string.h>
+#include "mbedtls/ecp.h"
 #include "mbedtls/gcm.h"
 #include "mbedtls/md.h"
 #include "mbedtls/pkcs5.h"
@@ -228,6 +229,52 @@ bool codigo_rec_normalizar(const char *e, char out[CODIGO_REC_NORM])
     out[ok ? 25 : 0] = 0;
     if (!ok) cripto_borrar(out, CODIGO_REC_NORM);
     return ok;
+}
+
+// --- X25519 (RFC 7748) ------------------------------------------------------------
+bool x25519(const uint8_t escalar[X25519_TAM], const uint8_t u[X25519_TAM], uint8_t out[X25519_TAM])
+{
+    uint8_t k[X25519_TAM], x[X25519_TAM];
+    memcpy(k, escalar, X25519_TAM);
+    k[0] &= 248;   // RFC 7748 §5: «decodeScalar25519»
+    k[31] &= 127;
+    k[31] |= 64;
+    memcpy(x, u, X25519_TAM);
+    x[31] &= 127;   // «decodeUCoordinate»: el bit 255 no cuenta
+    mbedtls_ecp_group g;
+    mbedtls_ecp_point p, r;
+    mbedtls_mpi d;
+    mbedtls_ecp_group_init(&g);
+    mbedtls_ecp_point_init(&p);
+    mbedtls_ecp_point_init(&r);
+    mbedtls_mpi_init(&d);
+    bool ok = apuntar_si_falla(TX_X25519_MBEDTLS_ECP_GROUP_LOAD, mbedtls_ecp_group_load(&g, MBEDTLS_ECP_DP_CURVE25519)) == 0 &&
+              apuntar_si_falla(TX_X25519_MBEDTLS_MPI, mbedtls_mpi_read_binary_le(&d, k, X25519_TAM)) == 0 &&
+              apuntar_si_falla(TX_X25519_MBEDTLS_MPI, mbedtls_mpi_read_binary_le(&p.X, x, X25519_TAM)) == 0 &&
+              apuntar_si_falla(TX_X25519_MBEDTLS_MPI, mbedtls_mpi_lset(&p.Z, 1)) == 0 &&
+              apuntar_si_falla(TX_X25519_MBEDTLS_ECP_MUL, mbedtls_ecp_mul(&g, &r, &d, &p, nullptr, nullptr)) == 0 &&
+              apuntar_si_falla(TX_X25519_MBEDTLS_MPI, mbedtls_mpi_write_binary_le(&r.X, out, X25519_TAM)) == 0;
+    mbedtls_mpi_free(&d);   // (mbedTLS pone a cero lo que suelta)
+    mbedtls_ecp_point_free(&r);
+    mbedtls_ecp_point_free(&p);
+    mbedtls_ecp_group_free(&g);
+    cripto_borrar(k, sizeof(k));
+    if (ok) {
+        uint8_t o = 0;
+        for (int i = 0; i < X25519_TAM; i++) o |= out[i];
+        if (!o) {
+            err_apuntar(ERR_MBEDTLS, TX_X25519_SECRETO_CERO, 0);
+            ok = false;
+        }
+    }
+    if (!ok) cripto_borrar(out, X25519_TAM);
+    return ok;
+}
+
+bool x25519_publica(const uint8_t privada[X25519_TAM], uint8_t publica[X25519_TAM])
+{
+    static const uint8_t NUEVE[X25519_TAM] = {9};
+    return x25519(privada, NUEVE, publica);
 }
 
 // --- Calibración ----------------------------------------------------------------

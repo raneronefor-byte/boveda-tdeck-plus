@@ -134,6 +134,10 @@ const lv_font_t *fuente(RolTexto r)
 lv_coord_t alto_fila() { return s_acc.letra_grande ? 46 : 40; }
 static Pantalla s_p[P_N];
 Pantalla &pantalla(PantallaId id) { return s_p[id]; }
+static PantallaId s_actual = P_UT_TR;
+void mostrar(PantallaId id) { s_actual = id; }
+PantallaId pantalla_actual() { return s_actual; }
+bool pantalla_publica(PantallaId id) { return id == P_UT_TR && ui_tr_desde_login(); }   // como en ui_auth.cpp
 Pantalla &nueva_pantalla(PantallaId id, PantallaId padre)
 {
     Pantalla &p = s_p[id];

@@ -9,8 +9,10 @@
 
 #define GRAB_HZ          16000u                       // 16 kHz, mono, 16 bits (no hace falta gran calidad)
 #define GRAB_BYTES_S     (GRAB_HZ * 2u)               // 32 000 bytes por segundo
-#define GRAB_MAX_S       120u                         // 2 minutos por grabación
-#define GRAB_MAX_BYTES   (GRAB_MAX_S * GRAB_BYTES_S)  // 3 840 000 bytes (las de antes, de hasta 5 min, se oyen igual)
+#define GRAB_MAX_S       7200u                        // 2 horas por grabación (desde la V8; antes, 2 minutos)
+#define GRAB_MAX_BYTES   (GRAB_MAX_S * GRAB_BYTES_S)  // 230 400 000 bytes
+#define COPIA_MAX_S      120u                         // la copia para oír enseguida: solo las de hasta 2 minutos
+#define COPIA_MAX_BYTES  (COPIA_MAX_S * GRAB_BYTES_S) // 3 840 000 bytes (las más largas se oyen leyendo la microSD)
 #define GRAB_MIN_S       10u                          // si caben menos segundos, no empieza
 #define GRAB_MARGEN_SD   (4ull * 1024 * 1024)         // lo que se deja libre en la microSD (base de datos, copias…)
 #define GRAB_WAV_CAB     44u
@@ -125,10 +127,11 @@ void grab_a_estereo(const int16_t *mono, size_t n, uint8_t vol, int16_t *estereo
 // lo que suena): empieza enseguida y, al terminar, la tiene entera (la pausa y ±10 s van al momento y la microSD ya
 // no se toca). Siempre descifra primero el bloque por el que va el sonido y los siguientes; después, los de antes.
 // Cada bloque hecho se marca en 'hechos' (después de escribirlo). Al terminar de escuchar, al salir, al bloquear o
-// al borrar, la copia se pone a cero y se suelta. Solo grabaciones de hasta 2 min (las de antes, más largas, se oyen
-// descifrando por trozos, como antes).
-#define COPIA_BLOQUE      8192u                                // = FLUJO_BLOQUE (flujo.h)
-#define COPIA_MAX_BLOQUES (GRAB_MAX_BYTES / COPIA_BLOQUE + 2u)   // 470: el último (a medias) y uno de margen
+// al borrar, la copia se pone a cero y se suelta. Solo grabaciones de hasta 2 min (COPIA_MAX_BYTES): las más largas
+// se oyen descifrando por trozos de la microSD, con mucho margen por adelantado. Así esta tabla (en la RAM interna)
+// no depende de lo larga que pueda ser una grabación.
+#define COPIA_BLOQUE      8192u                                 // = FLUJO_BLOQUE (flujo.h)
+#define COPIA_MAX_BLOQUES (COPIA_MAX_BYTES / COPIA_BLOQUE + 2u)   // 470: el último (a medias) y uno de margen
 struct CopiaAudio {
     uint8_t *datos = nullptr;                                  // PSRAM: 'n' bytes de audio (mono, 16 kHz)
     uint32_t n = 0;                                            // bytes de audio
@@ -177,7 +180,9 @@ void wav_cerrar(LectorWav *l);   // borra de la RAM la subclave y lo descifrado 
 // abierta entre un trabajo y otro de la tarea de fondo (cede el turno cuando hay que guardar la base de datos).
 // nullptr si no se puede abrir o no está completa.
 struct LlenadoCopia;
-LlenadoCopia *llenado_abrir(const char *ruta, const uint8_t dek[32], uint32_t *bytes_audio);
+struct Flujo;   // (flujo.h)
+LlenadoCopia *llenado_abrir(const char *ruta, const uint8_t dek[32], uint32_t *bytes_audio,
+                           const Flujo *memo = nullptr);   // memo: flujo_abrir_memo
 // Descifra en la copia el bloque que toca (copia_siguiente) y lo marca como hecho. 1 = uno más; 0 = ya estaba
 // entera; -1 = no descifra o falla la tarjeta (7.3: se aborta; ese bloque no se marca y queda a cero).
 int llenado_paso(LlenadoCopia *l, CopiaAudio *c);

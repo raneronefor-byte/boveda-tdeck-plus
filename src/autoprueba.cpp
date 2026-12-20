@@ -286,6 +286,66 @@ static bool t_hkdf_3(char *, size_t)
                        "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8");
 }
 
+// X25519 (RFC 7748), para las grabaciones con clave pública (V8). Las 1 000 vueltas de §5.2 tardarían demasiado
+// aquí: se hacen en la Pi (pruebas/prueba_cripto.cpp).
+static bool probar_x25519(const char *k, const char *u, const char *esperado, char *d, size_t n)
+{
+    uint8_t kk[X25519_TAM], uu[X25519_TAM], e[X25519_TAM], o[X25519_TAM];
+    bool ok = hex(k, kk, sizeof(kk)) == X25519_TAM && hex(u, uu, sizeof(uu)) == X25519_TAM &&
+              hex(esperado, e, sizeof(e)) == X25519_TAM;
+    uint32_t t0 = cripto_ms();
+    ok = ok && x25519(kk, uu, o) && memcmp(o, e, X25519_TAM) == 0;
+    if (ok) snprintf(d, n, NO_T("%lu ms"), (unsigned long)(cripto_ms() - t0));
+    return ok;
+}
+
+static bool t_x25519_1(char *d, size_t n)
+{
+    return probar_x25519("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+                         "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+                         "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", d, n);
+}
+
+static bool t_x25519_2(char *d, size_t n)
+{
+    return probar_x25519("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
+                         "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493",
+                         "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957", d, n);
+}
+
+static bool t_x25519_6_1(char *, size_t)
+{
+    uint8_t a[X25519_TAM], b[X25519_TAM], pa[X25519_TAM], pb[X25519_TAM], ea[X25519_TAM], eb[X25519_TAM],
+        es[X25519_TAM], s1[X25519_TAM], s2[X25519_TAM];
+    bool ok = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", a, 32) == 32 &&
+              hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb", b, 32) == 32 &&
+              hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", ea, 32) == 32 &&
+              hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", eb, 32) == 32 &&
+              hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742", es, 32) == 32;
+    ok = ok && x25519_publica(a, pa) && memcmp(pa, ea, 32) == 0 && x25519_publica(b, pb) && memcmp(pb, eb, 32) == 0 &&
+         x25519(a, pb, s1) && x25519(b, pa, s2) && memcmp(s1, es, 32) == 0 && memcmp(s2, es, 32) == 0;
+    return ok;
+}
+
+static bool t_x25519_vuelta(char *d, size_t n)
+{
+    return probar_x25519("0900000000000000000000000000000000000000000000000000000000000000",
+                         "0900000000000000000000000000000000000000000000000000000000000000",
+                         "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079", d, n);
+}
+
+// Una pública de orden pequeño (u = 0): el secreto saldría todo ceros. x25519 tiene que negarse (y dejar 'o' a 0).
+static bool t_x25519_orden_pequeno(char *, size_t)
+{
+    uint8_t k[X25519_TAM], u[X25519_TAM] = {0}, o[X25519_TAM];
+    memset(k, 0x77, sizeof(k));
+    memset(o, 0xAA, sizeof(o));
+    bool ok = !x25519(k, u, o);
+    uint8_t x = 0;
+    for (int i = 0; i < X25519_TAM; i++) x |= o[i];
+    return ok && x == 0;
+}
+
 // Código de recuperación: base32 RFC 4648 (comprobado con base64.b32encode de Python).
 static bool t_codigo_rec(char *, size_t)
 {
@@ -429,6 +489,11 @@ const Prueba PRUEBAS_CIFRADO[] = {
     {TX_HKDF_SHA256_RFC_5869_CASO_1, 0, t_hkdf_1},
     {TX_HKDF_SHA256_RFC_5869_CASO_2, 0, t_hkdf_2},
     {TX_HKDF_SHA256_RFC_5869_CASO_3, 0, t_hkdf_3},
+    {TX_X25519_RFC_7748_5_2_CASO_1, 0, t_x25519_1},
+    {TX_X25519_RFC_7748_5_2_CASO_2, 0, t_x25519_2},
+    {TX_X25519_RFC_7748_6_1_ALICIA_Y_BEATRIZ, 0, t_x25519_6_1},
+    {TX_X25519_RFC_7748_5_2_UNA_VUELTA, 0, t_x25519_vuelta},
+    {TX_X25519_RECHAZA_PUNTO_DE_ORDEN_PEQUENO, 0, t_x25519_orden_pequeno},
     {TX_CODIGO_DE_RECUPERACION_BASE32, 0, t_codigo_rec},
     {TX_TRNG_MONOBIT_FIPS_140_2, 0, t_trng_monobit},
     {TX_TRNG_POKER_FIPS_140_2, 0, t_trng_poker},

@@ -45,5 +45,24 @@ int mbedtls_gcm_auth_decrypt(mbedtls_gcm_context *ctx, size_t length, const unsi
                              const unsigned char *add, size_t add_len, const unsigned char *tag, size_t tag_len,
                              const unsigned char *input, unsigned char *output);
 
+// --- ecp.h / bignum.h (solo lo que usa x25519 de src/crypto.cpp: Curve25519) -------------
+// Un «mpi» aquí son 32 bytes en little-endian. mbedtls_ecp_mul hace X25519 con OpenSSL (EVP_PKEY_X25519).
+typedef enum { MBEDTLS_ECP_DP_NONE = 0, MBEDTLS_ECP_DP_CURVE25519 = 9 } mbedtls_ecp_group_id;
+typedef struct { unsigned char le[32]; } mbedtls_mpi;
+typedef struct { mbedtls_mpi X, Y, Z; } mbedtls_ecp_point;
+typedef struct { mbedtls_ecp_group_id id; } mbedtls_ecp_group;
+void mbedtls_ecp_group_init(mbedtls_ecp_group *g);
+void mbedtls_ecp_group_free(mbedtls_ecp_group *g);
+int mbedtls_ecp_group_load(mbedtls_ecp_group *g, mbedtls_ecp_group_id id);
+void mbedtls_ecp_point_init(mbedtls_ecp_point *p);
+void mbedtls_ecp_point_free(mbedtls_ecp_point *p);
+void mbedtls_mpi_init(mbedtls_mpi *x);
+void mbedtls_mpi_free(mbedtls_mpi *x);
+int mbedtls_mpi_read_binary_le(mbedtls_mpi *x, const unsigned char *b, size_t n);
+int mbedtls_mpi_write_binary_le(const mbedtls_mpi *x, unsigned char *b, size_t n);
+int mbedtls_mpi_lset(mbedtls_mpi *x, int z);
+int mbedtls_ecp_mul(mbedtls_ecp_group *g, mbedtls_ecp_point *r, const mbedtls_mpi *m, const mbedtls_ecp_point *p,
+                    int (*f_rng)(void *, unsigned char *, size_t), void *p_rng);
+
 // --- platform_util.h ----------------------------------------------------------------
 void mbedtls_platform_zeroize(void *p, size_t n);

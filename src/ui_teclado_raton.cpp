@@ -47,6 +47,11 @@ struct EstadoTr {
     lv_timer_t *timer;
     lv_obj_t *estado, *pag1, *pag2, *salir;
     lv_obj_t *mod[TRM_N], *clic_der, *desplazar;
+    // (V8, 5.9) Abierto desde la pantalla de la contraseña, sin escribirla: aviso grande y se cierra solo a los
+    // 5 minutos sin usar. Al salir, vuelve a la pantalla de la contraseña.
+    bool desde_login;
+    uint32_t ultimo_uso;
+    lv_obj_t *aviso_login;
 };
 EstadoTr *s_e = nullptr;   // (en la PSRAM)
 
@@ -121,19 +126,35 @@ void tecla_fisica(uint32_t k)
     pintar_marcas();
 }
 
+#define TR_LOGIN_MAX_MS (5u * 60u * 1000u)   // desde la pantalla de la contraseña: 5 min sin usar y se cierra
+
+void usado() { if (s_e) s_e->ultimo_uso = millis(); }
+
+// Desde la pantalla de la contraseña: 5 min sin teclas, bola ni botones (del ordenador) ni toques (de la pantalla).
+bool login_caducado(uint32_t desde_uso_ms, uint32_t inactivo_ms)
+{
+    return desde_uso_ms > TR_LOGIN_MAX_MS && inactivo_ms > TR_LOGIN_MAX_MS;
+}
+
 void paso()
 {
     if (!s_e || !s_e->activo) return;
+    if (s_e->desde_login && login_caducado(millis() - s_e->ultimo_uso, lv_disp_get_inactive_time(nullptr))) {
+        mostrar(P_LOGIN);   // (al_ocultar suelta todo lo pulsado en el ordenador)
+        return;
+    }
     bool con = sal().conectado(sal().ctx);
     if (!con && (s_e->t.botones || s_e->t.mods_clic)) tr_soltar_todo(s_e->t, sal());   // se quitó el cable
     for (int i = 0; i < 24; i++) {
         uint32_t k = entrada_hid_tomar_tecla();
         if (!k) break;
+        usado();
         tecla_fisica(k);
     }
     int32_t dx = 0, dy = 0;
     bool abajo = false;
     entrada_hid_bola(&dx, &dy, &abajo);
+    if (dx || dy || abajo) usado();
     if (dx || dy) {
         ResTr r = tr_mover(s_e->t, dx, dy, sal());
         if (r != TR_OK && r != TR_SIN_ORDENADOR) resultado(r, 0);
@@ -164,6 +185,11 @@ void entrar()
     s_e->aviso_hasta = 0;
     s_e->enviadas = 0;
     s_e->ultimo = TR_OK;
+    s_e->ultimo_uso = millis();
+    if (s_e->aviso_login) {
+        if (s_e->desde_login) lv_obj_clear_flag(s_e->aviso_login, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_e->aviso_login, LV_OBJ_FLAG_HIDDEN);
+    }
     if (!s_e->timer) s_e->timer = lv_timer_create(timer_cb, 10, nullptr);
     if (s_e->pag1) lv_obj_clear_flag(s_e->pag1, LV_OBJ_FLAG_HIDDEN);
     if (s_e->pag2) lv_obj_add_flag(s_e->pag2, LV_OBJ_FLAG_HIDDEN);
@@ -186,11 +212,16 @@ void salir_modo()
 }
 
 void al_mostrar() { entrar(); }
-void al_ocultar() { salir_modo(); }
+void al_ocultar()
+{
+    salir_modo();
+    if (s_e) s_e->desde_login = false;   // (la próxima vez, desde Utilidades, como siempre)
+}
 
 void boton_cb(lv_event_t *ev)
 {
     if (!s_e || !s_e->activo) return;
+    usado();
     uint16_t v = (uint16_t)(uintptr_t)lv_event_get_user_data(ev);
     uint16_t tipo = v & 0xFF00, val = v & 0xFF;
     switch (tipo) {
@@ -270,6 +301,9 @@ void crear()
 
     lv_obj_t *c = cuerpo(p, false);
     lv_obj_set_style_pad_row(c, 2, 0);
+    // (V8, 5.9) Desde la pantalla de la contraseña: que no se teclee aquí la contraseña maestra creyendo estar allí.
+    s_e->aviso_login = parrafo(c, T_NORMAL, C_ROJO, TXT(TR_AVISO_DESDE_LOGIN));
+    lv_obj_add_flag(s_e->aviso_login, LV_OBJ_FLAG_HIDDEN);
     s_e->estado = parrafo(c, T_PEQ, C_AMBAR, TXT(TR_CONECTA_EL_CABLE));
 
     // Página 1
@@ -350,6 +384,16 @@ void crear_pantallas_tr()
 }
 
 void ui_tr_al_bloquear() { salir_modo(); }
+
+void ui_tr_abrir_desde_login()
+{
+    if (!s_e) return;
+    s_e->desde_login = true;
+    mostrar(P_UT_TR);
+    if (pantalla_actual() != P_UT_TR) s_e->desde_login = false;
+}
+
+bool ui_tr_desde_login() { return s_e && s_e->desde_login; }
 
 bool ui_tr_activo() { return s_e && s_e->activo; }
 
@@ -568,11 +612,44 @@ bool t_cerrar_detras(char *d, size_t n)
 void ui_tr_prueba_limpiar() { limpiar(); }
 bool ui_tr_prueba_cerrar_detras(char *d, size_t n) { return t_cerrar_detras(d, n); }
 
+// 6. (V8, 5.9) Abierto desde la pantalla de la contraseña: se ve sin entrar, con el aviso grande, y se cierra a los
+// 5 min sin usar (cada tecla cuenta como uso). Al salir, ya no se ve sin entrar.
+bool t_desde_login(char *d, size_t n)
+{
+    struct Limpia {
+        ~Limpia()
+        {
+            if (s_e) s_e->desde_login = false;
+            limpiar();
+        }
+    } limpia;
+    if (!s_e) return mal(d, n, "%s", TXT(TR_SIN_MEMORIA));
+    if (pantalla_publica(P_UT_TR)) return mal(d, n, "%s", TXT(TR_P_LOGIN_PUBLICA));
+    s_e->desde_login = true;
+    if (!abrir(d, n)) return false;
+    s_e->desde_login = true;
+    if (!pantalla_publica(P_UT_TR)) return mal(d, n, "%s", TXT(TR_P_LOGIN_PUBLICA));
+    if (!s_e->aviso_login || lv_obj_has_flag(s_e->aviso_login, LV_OBJ_FLAG_HIDDEN))
+        return mal(d, n, "%s", TXT(TR_P_LOGIN_AVISO));
+    const uint32_t M = TR_LOGIN_MAX_MS;
+    if (!login_caducado(M + 1, M + 1) || login_caducado(M - 1, M + 1) || login_caducado(M + 1, 10))
+        return mal(d, n, "%s", TXT(TR_P_LOGIN_CADUCA));
+    s_e->ultimo_uso = millis() - M;   // (como si llevara 5 min sin usar)
+    entrada_prueba_tecla_hid('a');
+    paso();
+    if (millis() - s_e->ultimo_uso > 1000) return mal(d, n, "%s", TXT(TR_P_LOGIN_USO));
+    al_ocultar();
+    if (s_e->desde_login || pantalla_publica(P_UT_TR)) return mal(d, n, "%s", TXT(TR_P_LOGIN_PUBLICA));
+    snprintf(d, n, "%s", TXT(TR_P_LOGIN_BIEN));
+    return true;
+}
+
 const Prueba PRUEBAS_TR_EQUIPO[] = {
     {TX_TR_P_TECLAS_AL_ORDENADOR, 0, t_teclas},
     {TX_TR_P_LA_BOLA, 0, t_bola},
     {TX_TR_P_BOTONES, 0, t_botones},
     {TX_TR_P_SALIR, 0, t_salir},
     {TX_TR_P_MEMORIA, 0, t_memoria},
+    {TX_TR_P_DESDE_LOGIN, 0, t_desde_login},
 };
 const size_t N_PRUEBAS_TR_EQUIPO = sizeof(PRUEBAS_TR_EQUIPO) / sizeof(PRUEBAS_TR_EQUIPO[0]);

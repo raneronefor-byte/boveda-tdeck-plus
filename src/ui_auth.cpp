@@ -15,6 +15,7 @@
 #include <string.h>
 #include "ajustes.h"
 #include "auth.h"
+#include "memoria.h"
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
@@ -82,7 +83,18 @@ static uint8_t s_sb = 0;
 static PantallaId s_sb_volver = P_INICIO;
 
 // Datos de los trabajos: estáticos (RAM interna) y borrados tras usarlos.
-static TrabajoCrear s_crear;
+// (V8) El del asistente lleva la cabecera de claves, que crece con la clave pública: va en la PSRAM (aquí, solo
+// un puntero). Se reserva la primera vez y se queda (a cero tras cada uso).
+static TrabajoCrear *s_crear_p = nullptr;
+static TrabajoCrear &trabajo_crear()
+{
+    if (!s_crear_p) {
+        s_crear_p = (TrabajoCrear *)mem_reservar(sizeof(TrabajoCrear));   // a cero
+        if (!s_crear_p) abort();   // (sin PSRAM no hay nada que hacer: queda como fallo registrado)
+    }
+    return *s_crear_p;
+}
+#define s_crear (trabajo_crear())
 static TrabajoEntrar s_entrar;
 static TrabajoRecuperar s_recuperar;
 static TrabajoPregunta s_pregunta;
@@ -277,6 +289,9 @@ static void entrar(const uint8_t dek[CLAVE_TAM])
     s_sb &= (uint8_t)~SB_CERRADA;
     s_sb_volver = P_INICIO;
     auth_abrir_sesion(dek);
+    // (V8, 5.9) La pública de las grabaciones, ya comprobada (firma de la cabecera y privada), se apunta en la NVS:
+    // la grabación rápida, sin contraseña, solo graba si la de la microSD coincide con esta.
+    if (cab_tiene_x25519(auth_cabecera())) ajustes_set_xpub(auth_cabecera().x_pub);
     ui_bd_abrir();   // Fase 4: leer las notas y contraseñas (en la tarea de fondo)
     soltar_dek_pendiente();
     s_raiz = P_LOGIN;
@@ -460,6 +475,19 @@ static void crear_cab_mal()
     boton_texto(f, p.grp, TXT(REINTENTAR), cab_mal_reintentar_cb);
     s_cab_mal_btn = boton_texto(f, p.grp, TXT(EMPEZAR_DE_CERO_2), de_cero_cb);
     p.al_mostrar = al_mostrar_cab_mal;
+}
+
+// --- (V8) Bóveda de una versión más nueva ---------------------------------------------------------
+// Sin «Empezar de cero»: no está dañada, y ese botón lo borraría todo. Solo «Reintentar» (tras poner la copia).
+static void crear_version_nueva()
+{
+    Pantalla &p = nueva_pantalla(P_VERSION_NUEVA, P_VERSION_NUEVA);
+    cabecera_fija(p, ICO_AVISO, TXT(VN_TITULO), C_AMBAR);
+    lv_obj_t *c = cuerpo(p, true);
+    parrafo(c, T_NORMAL, C_TEXTO, TXT(VN_TEXTO));
+    parrafo(c, T_NORMAL, C_TEXTO2, TXT(VN_QUE_HACER));
+    lv_obj_t *f = fila_botones(c);
+    boton_texto(f, p.grp, TXT(REINTENTAR), cab_mal_reintentar_cb);
 }
 
 // --- Espera ----------------------------------------------------------------------------------
@@ -921,9 +949,16 @@ static lv_obj_t *fila_sb()
     return c ? lv_obj_get_child(c, -1) : nullptr;
 }
 
-static void ver_fila_sb(bool si)
+// (V8, 5.9) La fila «Grabar» / «Teclado y ratón»: la penúltima del cuerpo (justo antes de fila_sb).
+static lv_obj_t *fila_rapida()
 {
-    lv_obj_t *f = fila_sb();
+    lv_obj_t *scr = pantalla(P_LOGIN).scr;
+    lv_obj_t *c = scr ? lv_obj_get_child(scr, 1) : nullptr;
+    return c ? lv_obj_get_child(c, -2) : nullptr;
+}
+
+static void ver_fila(lv_obj_t *f, bool si)
+{
     if (!f) return;
     // (cada botón también: el grupo de LVGL no salta los que tienen oculto solo el padre)
     for (int32_t i = -1; i < (int32_t)lv_obj_get_child_cnt(f); i++) {
@@ -931,6 +966,29 @@ static void ver_fila_sb(bool si)
         if (si) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+static void ver_fila_sb(bool si) { ver_fila(fila_sb(), si); }
+
+// (V8, 5.9) El acceso rápido sale solo si la bóveda tiene su clave pública y este T-Deck la tiene apuntada (la
+// misma). En las de antes, después de entrar una vez con la V8.
+bool ui_auth_rapida_disponible()
+{
+    const CabeceraClaves &c = auth_cabecera();
+    uint8_t x[X25519_TAM];
+    return s_raiz == P_LOGIN && cab_tiene_x25519(c) && ajustes_xpub(x) && cripto_iguales(x, c.x_pub, X25519_TAM);
+}
+
+static void rapida_grabar_cb(lv_event_t *)
+{
+    if (ocupado_global()) return;
+    ui_grab_rapida_abrir();
+}
+
+static void rapida_tr_cb(lv_event_t *)
+{
+    if (ocupado_global()) return;
+    ui_tr_abrir_desde_login();
 }
 
 static void sb_volver_cb(lv_event_t *e)
@@ -955,6 +1013,7 @@ static void al_mostrar_login()
 {
     Form &f = F_LOGIN;
     ver_fila_sb((s_sb & SB_CERRADA) != 0);
+    ver_fila(fila_rapida(), ui_auth_rapida_disponible());
     if (!ocupado_global()) {
         ocupado(f, false);
         uint16_t fallos = auth_contadores().fallos;
@@ -990,6 +1049,11 @@ static void crear_login()
     pie(f, c, p.grp, TXT(ENTRAR), login_enviar);
     lv_obj_t *fo = fila_botones(c);
     boton_texto(fo, p.grp, TXT(HE_OLVIDADO_LA_CONTRASENA), olvidada_cb);
+    // (V8, 5.9) Sin escribir la contraseña: solo estos dos (ui_auth_rapida_disponible). Penúltima fila (fila_rapida).
+    lv_obj_t *fr = fila_botones(c);
+    boton_texto(fr, p.grp, TXT(GRABAR), rapida_grabar_cb);
+    boton_texto(fr, p.grp, TXT(TECLADO_Y_RATON), rapida_tr_cb);
+    ver_fila(fr, false);
     // (V7) Solo con la bóveda cerrada por detrás; tiene que ser lo último del cuerpo (fila_sb).
     lv_obj_t *fs = fila_botones(c);
     boton_texto(fs, p.grp, TXT(SB_VOLVER_A_UTILIDADES), sb_volver_cb);
@@ -1448,7 +1512,10 @@ static TrabajoCripto funcion(Pedido p, void **arg)
     case PED_RECUPERAR: *arg = &s_recuperar; return auth_trabajo_recuperar;
     case PED_PREGUNTA:
     case PED_VINCULAR: *arg = &s_pregunta; return auth_trabajo_pregunta;
-    case PED_ACTUALIZAR: *arg = &s_actualizar; return auth_trabajo_actualizar;
+    case PED_ACTUALIZAR:
+        s_actualizar.con_xpub = ajustes_xpub(s_actualizar.xpub);   // (V8) por si hay que reparar la pública
+        *arg = &s_actualizar;
+        return auth_trabajo_actualizar;
     case PED_AUTODESTRUIR:
     case PED_DE_CERO: *arg = &s_borrar; return auth_trabajo_autodestruir;
     case PED_BORRAR_APARTADO: *arg = &s_borrar; return auth_trabajo_borrar_apartado;
@@ -1459,8 +1526,11 @@ static TrabajoCripto funcion(Pedido p, void **arg)
 // --- Lo que ve ui.cpp ---------------------------------------------------------------------------------
 bool pantalla_publica(PantallaId id)
 {
+    // (V8, 5.9) Y el acceso rápido desde la pantalla de la contraseña: la grabación rápida y «Teclado y ratón»
+    // (este, solo si se abrió desde allí).
     return id == P_ARRANQUE || (id >= P_SIN_SD && id <= P_REPARAR) || id == P_IDIOMA_INICIAL ||
-           id == P_TECLADO_INICIAL;
+           id == P_TECLADO_INICIAL || id == P_GRAB_RAPIDA || id == P_VERSION_NUEVA ||
+           (id == P_UT_TR && ui_tr_desde_login());
 }
 
 PantallaId ui_auth_raiz() { return s_raiz; }
@@ -1483,6 +1553,7 @@ PantallaId ui_auth_entrada()
         s_raiz = ajustes_idioma() == AJ_IDIOMA_SIN_ELEGIR ? P_IDIOMA_INICIAL : P_BIENVENIDA;
         break;
     case ARR_CABECERA_MAL: s_raiz = P_CABECERA_MAL; break;
+    case ARR_VERSION_NUEVA: s_raiz = P_VERSION_NUEVA; break;
     case ARR_PREGUNTA: s_raiz = P_PREGUNTA; break;
     case ARR_VINCULAR:
         s_raiz = P_VINCULAR;
@@ -1520,7 +1591,8 @@ static void bloquear_ya()
         s_sb_volver = P_INICIO;
         s_raiz = P_LOGIN;
         armar_retraso();
-        pedir_reconstruccion(sb_destino_al_cerrar(actual), -1);
+        // (V8, 5.7) Si estaba grabando, sigue: a la grabación rápida, con «Grabando» y «Parar».
+        pedir_reconstruccion(ui_grab_sigue_grabando() ? P_GRAB_RAPIDA : sb_destino_al_cerrar(actual), -1);
         return;
     }
     sb_del_todo();
@@ -1532,8 +1604,9 @@ static void bloquear_ya()
         s_raiz = P_LOGIN;
         armar_retraso();
     }
-    // Rehacer todas las pantallas: no queda nada escrito ni nada de la bóveda a la vista.
-    pedir_reconstruccion(s_raiz, -1);
+    // Rehacer todas las pantallas: no queda nada escrito ni nada de la bóveda a la vista. (V8, 5.7) Si estaba
+    // grabando, la grabación sigue (con la clave pública): a la grabación rápida, con «Grabando» y «Parar».
+    pedir_reconstruccion(ui_grab_sigue_grabando() && s_raiz == P_LOGIN ? P_GRAB_RAPIDA : s_raiz, -1);
 }
 
 bool ui_auth_bloqueo_pendiente() { return s_bloqueo_pedido; }
@@ -1591,6 +1664,7 @@ void crear_pantallas_auth()
 {
     crear_sin_sd();
     crear_cab_mal();
+    crear_version_nueva();
     crear_espera();
     crear_idioma_inicial();
     crear_teclado_inicial();

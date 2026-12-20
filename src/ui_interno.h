@@ -75,6 +75,11 @@ enum PantallaId : uint8_t {
     P_UT_TR, P_DIAG_TR,
     // Diagnóstico: pruebas de «Utilidades sin bloqueo» (V7).
     P_DIAG_SB,
+    // Acceso rápido desde la pantalla de la contraseña (V8, 5.9): la grabación rápida (ui_grabadora.cpp; se ve SIN
+    // haber entrado: pantalla_publica()).
+    P_GRAB_RAPIDA,
+    // (V8) La bóveda de la tarjeta es de una versión más nueva (ui_auth.cpp; se ve SIN haber entrado).
+    P_VERSION_NUEVA,
     P_N
 };
 
@@ -180,6 +185,10 @@ void ui_auth_loop();                    // trabajos en marcha, esperas y bloqueo
 PantallaId ui_auth_entrada();           // tras el arranque: asistente, login, pregunta…
 PantallaId ui_auth_raiz();              // la pantalla de entrada actual (sin leer la SD)
 bool pantalla_publica(PantallaId id);   // se puede ver sin haber entrado
+bool ui_auth_rapida_disponible();       // (V8, 5.9) hay clave pública y coincide con la de la NVS
+void ui_grab_rapida_abrir();            // (V8) abre la grabación rápida (desde la pantalla de la contraseña)
+void ui_tr_abrir_desde_login();         // (V8) abre «Teclado y ratón» desde la pantalla de la contraseña
+bool ui_tr_desde_login();               // (V8) «Teclado y ratón» está abierto desde la pantalla de la contraseña
 void ui_auth_bloquear(const char *motivo);   // borra la DEK y vuelve al login (5.7)
 bool ui_auth_bloqueo_pendiente();            // se pidió bloquear y aún no se ha hecho (espera a guardados)
 // «Utilidades sin bloqueo» (V7, sin_bloqueo.h): con la opción encendida, el bloqueo automático en Utilidades cierra
@@ -250,6 +259,10 @@ bool ui_bd_guardar_util(void (*deshacer)(), void (*listo)(bool ok));
 // Transferir (Fase 7): la DEK y la carpeta de la bóveda en uso (en Diagnóstico, las de la bóveda de prueba).
 // Los archivos subidos van en <carpeta>/archivos/. nullptr si no hay sesión.
 const uint8_t *ui_bd_dek();
+// (V8) la pública de las grabaciones de la bóveda en uso; false si no tiene (cabecera v1)
+bool ui_bd_publica(uint8_t pub[32]);
+struct FlujoAyuda;
+const FlujoAyuda *ui_bd_ayuda_flujo();
 const char *ui_bd_carpeta();
 // Editor de una contraseña nueva con 'clave' ya puesta (generador); Atrás vuelve a 'volver'.
 bool ui_bd_nueva_cuenta_con_clave(const char *clave, PantallaId volver);
@@ -278,6 +291,7 @@ void ui_grab_loop();                       // escribir, parar, recuperar tras un
 bool ui_grab_listo_para_bloquear();        // para y guarda lo grabado; true cuando ya no queda nada a medias
 void ui_grab_cerrar();                     // al bloquear: lo de estas pantallas fuera de la RAM
 bool ui_grab_ocupada();                    // grabando, sonando, guardando, recuperando o borrando
+bool ui_grab_sigue_grabando();             // (V8) graba (o termina de escribir) aunque se bloquee: a la rápida
 // Dónde va el audio cifrado de una grabación: <carpeta de la bóveda>/grabaciones/<fid>.bvg
 void ui_grab_ruta(const char *fid, char *out, size_t n);
 // Para las pruebas de Diagnóstico (autoprueba_web_equipo.cpp): bóveda de prueba de ui_bd.cpp y contador de

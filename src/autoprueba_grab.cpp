@@ -15,6 +15,7 @@
 #include "flujo.h"
 #include "grabadora.h"
 #include "memoria.h"
+#include "rapidas.h"
 #include "storage_seguro.h"
 #include "textos.h"
 #ifdef ARDUINO
@@ -36,6 +37,49 @@ __attribute__((format(printf, 3, 4))) static bool mal(char *d, size_t n, const c
 static void dek_prueba(uint8_t k[CLAVE_TAM], uint8_t v)
 {
     for (int i = 0; i < CLAVE_TAM; i++) k[i] = (uint8_t)(0xA0 + i * 3 + v);
+}
+
+// --- V8: con clave pública (modo 2) ---------------------------------------------------------------------------------
+// Cada DEK de prueba tiene su par X25519 de prueba (datos FALSOS, nunca los de la bóveda). Mientras dura una prueba
+// en modo 2, flujo_abrir saca la privada de aquí (y luego se devuelve la que hubiera: la de la bóveda).
+static bool s_modo2 = false;
+static void par_prueba(uint8_t v, uint8_t priv[X25519_TAM])
+{
+    for (int i = 0; i < X25519_TAM; i++) priv[i] = (uint8_t)(0x30 + i * 5 + v);
+}
+static bool privada_prueba(const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], uint8_t pub[X25519_TAM])
+{
+    for (uint8_t v = 0; v < 2; v++) {
+        uint8_t k[CLAVE_TAM];
+        dek_prueba(k, v);
+        if (memcmp(k, dek, CLAVE_TAM) == 0) {
+            par_prueba(v, priv);
+            return x25519_publica(priv, pub);
+        }
+    }
+    cripto_borrar(priv, X25519_TAM);
+    return false;
+}
+// Un archivo nuevo, con la DEK (modo 1) o con la pública del par de esa DEK (modo 2).
+static bool flujo_nuevo_prueba(Flujo *f, const uint8_t dek[CLAVE_TAM])
+{
+    if (!s_modo2) return flujo_nuevo(f, dek, CONT_GRABACION);
+    uint8_t priv[X25519_TAM], pub[X25519_TAM];
+    bool ok = privada_prueba(dek, priv, pub) && flujo_nuevo_publica(f, pub, CONT_GRABACION);
+    cripto_borrar(priv, sizeof(priv));
+    return ok;
+}
+// Hace una prueba de modo 1 en modo 2.
+template <bool (*prueba)(char *, size_t)> static bool en_modo2(char *d, size_t n)
+{
+    const FlujoAyuda *antes = flujo_ayuda();
+    const FlujoAyuda yo = {privada_prueba, nullptr};
+    flujo_fijar_ayuda(&yo);
+    s_modo2 = true;
+    bool ok = prueba(d, n);
+    s_modo2 = false;
+    flujo_fijar_ayuda(antes);
+    return ok;
 }
 
 // Bytes de claro desde el byte 'desde': las muestras falsas en little-endian.
@@ -84,7 +128,7 @@ static bool escribir_falso(const char *ruta, const uint8_t dek[CLAVE_TAM], uint6
                            Bufs &b)
 {
     Flujo f;
-    if (!flujo_nuevo(&f, dek, CONT_GRABACION)) return false;
+    if (!flujo_nuevo_prueba(&f, dek)) return false;
     SsArchivo *a = ss_abrir(ruta, SS_CREAR);
     bool ok = a && ss_escribir(a, f.cab, CONT_CAB);
     uint64_t hecho = 0;
@@ -321,6 +365,208 @@ static bool t_recuperar(char *d, size_t n)
 }
 
 // --- 5. Borrado seguro (7.5) -----------------------------------------------------------------------------------------
+// --- 4b. Con clave pública (V8): la cabecera y quién puede abrirlo -------------------------------------------------
+static bool t_publica(char *d, size_t n)
+{
+    Bufs b;
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
+    if (!ss_crear_carpeta(DIR_GRAB)) return mal(d, n, TXT(NO_SE_PUDO_CREAR), DIR_GRAB);
+    uint8_t dek[CLAVE_TAM], priv[X25519_TAM], pub[X25519_TAM], otra[X25519_TAM], otra_pub[X25519_TAM];
+    dek_prueba(dek, 0);
+    char r1[SS_RUTA_MAX], r2[SS_RUTA_MAX];
+    ruta_de("p1.bvg", r1, sizeof(r1));
+    ruta_de("p2.bvg", r2, sizeof(r2));
+    const uint32_t T = FLUJO_BLOQUE + 999;
+    if (!escribir_falso(r1, dek, T, false, 0, b) || !escribir_falso(r2, dek, T, false, 0, b))
+        return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
+    uint8_t c1[CONT_CAB], c2[CONT_CAB];
+    SsArchivo *a = ss_abrir(r1, SS_LEER);
+    bool ok = a && ss_leer_en(a, 0, c1, CONT_CAB) == CONT_CAB;
+    ss_cerrar(a);
+    a = ss_abrir(r2, SS_LEER);
+    ok = ok && a && ss_leer_en(a, 0, c2, CONT_CAB) == CONT_CAB;
+    ss_cerrar(a);
+    if (!ok) return mal(d, n, TXT(NO_SE_PUDO_LEER));
+    // Modo 2 en la cabecera y una efímera nueva en cada archivo (la que va en el sitio de la sal).
+    if (flujo_modo(c1) != FLUJO_MODO_PUBLICA || memcmp(c1 + 8, c2 + 8, X25519_TAM) == 0)
+        return mal(d, n, TXT(CON_CLAVE_PUBLICA_LA_CABECERA_NO));
+    // Se abre con la privada de su par, nunca con la de otro par ni con la DEK sola (como si fuera modo 1).
+    par_prueba(0, priv);
+    par_prueba(1, otra);
+    Flujo f;
+    ok = x25519_publica(priv, pub) && x25519_publica(otra, otra_pub) && flujo_abrir_privada(&f, priv, pub, c1, nullptr);
+    uint8_t k1[CLAVE_TAM];
+    memcpy(k1, f.k, CLAVE_TAM);
+    flujo_borrar(&f);
+    Flujo g;
+    bool otro_abre = flujo_abrir_privada(&g, otra, otra_pub, c1, nullptr) && memcmp(g.k, k1, CLAVE_TAM) == 0;
+    flujo_borrar(&g);
+    uint8_t c1_como_1[CONT_CAB];
+    memcpy(c1_como_1, c1, CONT_CAB);
+    c1_como_1[6] = FLUJO_MODO_DEK;
+    bool dek_abre = false;
+    if (flujo_abrir(&g, dek, c1_como_1, nullptr)) {   // (la cabecera vale, pero la subclave sale otra)
+        SsArchivo *x = ss_abrir(r1, SS_LEER);
+        uint32_t llenos = 0, resto = 0;
+        size_t k = 0;
+        dek_abre = x && flujo_medir(ss_tam_abierto(x), &llenos, &resto) &&
+                   flujo_leer_bloque(x, &g, 0, llenos, resto, b.cif, b.claro, &k);
+        ss_cerrar(x);
+    }
+    flujo_borrar(&g);
+    cripto_borrar(priv, sizeof(priv));
+    cripto_borrar(otra, sizeof(otra));
+    cripto_borrar(k1, sizeof(k1));
+    if (!ok) return mal(d, n, TXT(CON_CLAVE_PUBLICA_NO_SE_ABRE_CON));
+    if (otro_abre || dek_abre) return mal(d, n, TXT(CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU));
+    // Sin nadie que dé la privada (la bóveda cerrada), flujo_abrir no puede abrirlo.
+    const FlujoAyuda *antes = flujo_ayuda();
+    flujo_fijar_ayuda(nullptr);
+    bool sin = flujo_abrir(&g, dek, c1, nullptr);
+    flujo_borrar(&g);
+    // Recordado (oír justo después): abre ESE archivo sin la DEK, pero no otro.
+    Flujo rec;
+    uint8_t pv[X25519_TAM];
+    par_prueba(0, pv);
+    bool rec_ok = flujo_abrir_privada(&rec, pv, pub, c1, nullptr);
+    cripto_borrar(pv, sizeof(pv));
+    const FlujoAyuda con_rec = {nullptr, &rec};
+    flujo_fijar_ayuda(&con_rec);
+    bool abre_ese = rec_ok && flujo_abrir(&g, nullptr, c1, nullptr) && memcmp(g.k, rec.k, CLAVE_TAM) == 0;
+    flujo_borrar(&g);
+    bool abre_otro = flujo_abrir(&g, nullptr, c2, nullptr);
+    flujo_borrar(&g);
+    flujo_borrar(&rec);
+    flujo_fijar_ayuda(antes);
+    if (sin || abre_otro) return mal(d, n, TXT(CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU));
+    if (!abre_ese) return mal(d, n, TXT(CON_CLAVE_PUBLICA_NO_SE_ABRE_CON));
+    snprintf(d, n, TXT(CON_CLAVE_PUBLICA_EFIMERA_NUEVA_EN));
+    return true;
+}
+
+// --- 4b bis. La subclave preparada (V8, tras la huella 6536b85d) ---------------------------------------------------
+// Abrir una grabación con clave pública cuesta un X25519 (~170 ms en el T-Deck). La pantalla de escuchar la prepara al
+// abrir la grabación y la usa al empezar a sonar (flujo_abrir_memo, llenado_abrir): sin calcular nada, solo ESE archivo.
+static bool t_memo(char *d, size_t n)
+{
+    Bufs b;
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
+    if (!ss_crear_carpeta(DIR_GRAB)) return mal(d, n, TXT(NO_SE_PUDO_CREAR), DIR_GRAB);
+    uint8_t dek[CLAVE_TAM];
+    dek_prueba(dek, 0);
+    char r1[SS_RUTA_MAX], r2[SS_RUTA_MAX];
+    ruta_de("m1.bvg", r1, sizeof(r1));
+    ruta_de("m2.bvg", r2, sizeof(r2));
+    const uint32_t T = 2 * FLUJO_BLOQUE + 321;
+    if (!escribir_falso(r1, dek, T, false, 0, b) || !escribir_falso(r2, dek, T, false, 0, b))
+        return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
+    uint8_t c1[CONT_CAB], c2[CONT_CAB];
+    SsArchivo *a = ss_abrir(r1, SS_LEER);
+    bool ok = a && ss_leer_en(a, 0, c1, CONT_CAB) == CONT_CAB;
+    ss_cerrar(a);
+    a = ss_abrir(r2, SS_LEER);
+    ok = ok && a && ss_leer_en(a, 0, c2, CONT_CAB) == CONT_CAB;
+    ss_cerrar(a);
+    if (!ok) return mal(d, n, TXT(NO_SE_PUDO_LEER));
+    // La subclave de r1, como al abrir su pantalla (con la privada).
+    Flujo memo, f;
+    if (!flujo_abrir(&memo, dek, c1, nullptr)) return mal(d, n, TXT(CON_CLAVE_PUBLICA_NO_SE_ABRE_CON));
+    // Sin nadie que dé la privada: si abre, es que no calculó nada (usó la preparada).
+    const FlujoAyuda *antes = flujo_ayuda();
+    flujo_fijar_ayuda(nullptr);
+    uint8_t tipo = 0;
+    bool abre = flujo_abrir_memo(&f, nullptr, c1, &tipo, &memo) && tipo == CONT_GRABACION &&
+                memcmp(f.k, memo.k, CLAVE_TAM) == 0;
+    flujo_borrar(&f);
+    uint32_t bytes = 0;
+    LlenadoCopia *l = llenado_abrir(r1, dek, &bytes, &memo);   // (como la copia de la PSRAM al empezar a sonar)
+    bool copia = l && bytes == T;
+    llenado_cerrar(l);
+    bool otro = flujo_abrir_memo(&f, dek, c2, nullptr, &memo);   // la de r1 no abre r2
+    flujo_borrar(&f);
+    l = llenado_abrir(r2, dek, &bytes, &memo);
+    otro = otro || l;
+    llenado_cerrar(l);
+    flujo_borrar(&memo);   // a cero: ya no abre nada
+    bool cero = flujo_abrir_memo(&f, dek, c1, nullptr, &memo);
+    flujo_borrar(&f);
+    flujo_fijar_ayuda(antes);
+    // Con quien da la privada y sin subclave preparada, se abre igual (calculándola).
+    bool sin_memo = flujo_abrir_memo(&f, dek, c2, nullptr, nullptr);
+    flujo_borrar(&f);
+    ss_borrar(r1);
+    ss_borrar(r2);
+    if (!abre || !copia) return mal(d, n, TXT(MEMO_NO_ABRE_SIN_CALCULAR));
+    if (otro || cero) return mal(d, n, TXT(MEMO_ABRE_OTRO));
+    if (!sin_memo) return mal(d, n, TXT(CON_CLAVE_PUBLICA_NO_SE_ABRE_CON));
+    snprintf(d, n, TXT(MEMO_BIEN));
+    return true;
+}
+
+// --- 4c. Grabaciones rápidas (V8): nombre y fecha cifrados con la pública, el límite y la lista -------------------
+static bool t_rapidas(char *d, size_t n)
+{
+    Bufs b;
+    if (!b.ok()) return mal(d, n, TXT(SIN_MEMORIA));
+    const char *car = DIR_GRAB "/rapidas";
+    ss_borrar_arbol(car);
+    if (!ss_crear_carpeta(car)) return mal(d, n, TXT(NO_SE_PUDO_CREAR), car);
+    uint8_t dek[CLAVE_TAM], otra[CLAVE_TAM], priv[X25519_TAM], pub[X25519_TAM];
+    dek_prueba(dek, 0);
+    dek_prueba(otra, 1);
+    if (!privada_prueba(dek, priv, pub)) return mal(d, n, TXT(SIN_MEMORIA));
+    cripto_borrar(priv, sizeof(priv));
+    RapCuenta c;
+    if (!rap_contar(car, &c) || c.n != 0 || rap_queda(c) != (uint64_t)RAP_MAX_S * GRAB_BYTES_S)
+        return mal(d, n, TXT(RAPIDAS_LA_CUENTA_NO_CUADRA), (unsigned)c.n);
+    // Tres grabaciones (audio falso, la del medio con un nombre con ñ y tildes).
+    static const char *const FID[3] = {"00112233445566aa", "00112233445566bb", "00112233445566cc"};
+    const char *nombre_n = NO_T("Grabación rápida: año ñandú");
+    const uint32_t TAM[3] = {FLUJO_BLOQUE * 2 + 10, 5, 3 * FLUJO_BLOQUE};
+    char ra[SS_RUTA_MAX], ri[SS_RUTA_MAX];
+    uint64_t total = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!rap_rutas(car, FID[i], ra, ri, sizeof(ra)) ||
+            !escribir_falso(ra, dek, TAM[i], false, 0, b) ||
+            !rap_info_escribir(ri, pub, 1700000000u + (uint32_t)i, i == 1 ? nombre_n : NO_T("Prueba")))
+            return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR));
+        total += TAM[i];
+    }
+    if (!rap_contar(car, &c) || c.n != 3 || c.bytes_audio != total)
+        return mal(d, n, TXT(RAPIDAS_LA_CUENTA_NO_CUADRA), (unsigned)c.n);
+    char fids[12][RAP_FID + 1];
+    if (rap_listar(car, fids, 12) != 3) return mal(d, n, TXT(RAPIDAS_LA_LISTA_NO_CUADRA));
+    // El nombre y la fecha salen con su DEK (la privada de su par), nunca con otra.
+    uint32_t fecha = 0;
+    char nombre[RAP_NOMBRE_MAX];
+    rap_rutas(car, FID[1], ra, ri, sizeof(ra));
+    bool ok = rap_info_leer(ri, dek, &fecha, nombre, sizeof(nombre)) && fecha == 1700000001u &&
+              strcmp(nombre, nombre_n) == 0 && !rap_info_leer(ri, otra, &fecha, nombre, sizeof(nombre));
+    // Nada del nombre en claro en la tarjeta.
+    size_t m = 0;
+    uint8_t *x = ss_leer(ri, &m, 4096);
+    for (size_t i = 0; ok && x && i + 8 <= m; i++) ok = memcmp(x + i, NO_T("ndú"), 4) != 0 && memcmp(x + i, NO_T("Grabaci"), 7) != 0;
+    free(x);
+    if (!ok) return mal(d, n, TXT(RAPIDAS_EL_NOMBRE_NO_SE_LEE_BIEN));
+    // Límite: con 10 grabaciones, ya no queda; y con 2 horas en total, tampoco (aunque sean menos de 10).
+    RapCuenta diez = {RAP_MAX_N, 1000}, dos_h = {2, (uint64_t)RAP_MAX_S * GRAB_BYTES_S}, casi = {9, 1000};
+    if (rap_queda(diez) || rap_queda(dos_h) || rap_queda(casi) != (uint64_t)RAP_MAX_S * GRAB_BYTES_S - 1000)
+        return mal(d, n, TXT(RAPIDAS_EL_LIMITE_NO_CUADRA));
+    // Un archivo que no es suyo (otro nombre) no cuenta.
+    {
+        char r[SS_RUTA_MAX];
+        snprintf(r, sizeof(r), "%s/%s", car, NO_T("otro.txt"));
+        SsArchivo *a = ss_abrir(r, SS_CREAR);
+        bool e = a && ss_escribir(a, "x", 1);
+        ss_cerrar(a);
+        if (!e || !rap_contar(car, &c) || c.n != 3 || rap_listar(car, fids, 12) != 3)
+            return mal(d, n, TXT(RAPIDAS_LA_LISTA_NO_CUADRA));
+    }
+    ss_borrar_arbol(car);
+    snprintf(d, n, TXT(RAPIDAS_BIEN));
+    return true;
+}
+
 static bool t_borrado(char *d, size_t n)
 {
     Bufs b;
@@ -345,6 +591,24 @@ static bool t_borrado(char *d, size_t n)
     if (!ss_borrar_seguro(ruta)) return mal(d, n, TXT(BORRAR_LO_QUE_YA_NO_ESTA_DEBERIA));
     if (ss_borrar_seguro("/fuera_de_la_carpeta.bvg") || ss_sobrescribir_ceros("/x.bvg"))
         return mal(d, n, TXT(TOCA_ALGO_FUERA_DE_CARPETA));
+    // (V8) Uno largo (muchos trozos) y la tarjeta falla dos veces al sobrescribirlo: se repite ese trozo y queda todo a
+    // cero. Antes, un solo fallo lo daba todo por perdido («Descartar» decía E-AUD-16 con la tarjeta bien puesta).
+    const uint32_t TL = 40 * FLUJO_BLOQUE + 77;
+    if (!escribir_falso(ruta, dek, TL, false, 0, b)) return mal(d, n, TXT(NO_SE_PUDO_ESCRIBIR_2));
+    long tl = ss_tamano(ruta);
+    ss_prueba_fallar(2);
+    bool sobre = ss_sobrescribir_ceros(ruta, &prog);
+    ss_prueba_fallar(0);
+    x = ss_leer(ruta, &m, 1u << 20);
+    ceros = x && (long)m == tl;
+    for (size_t i = 0; ceros && i < m; i++) ceros = x[i] == 0;
+    free(x);
+    if (!sobre || !ceros) return mal(d, n, TXT(SOBRE_FALLA_NO_REPITE));
+    // Y si la tarjeta falla siempre: lo dice (false), pero el archivo se borra igual (va cifrado).
+    ss_prueba_fallar(1000);
+    bool dice = !ss_borrar_seguro(ruta);
+    ss_prueba_fallar(0);
+    if (!dice || ss_existe(ruta)) return mal(d, n, TXT(SOBRE_FALLA_SIEMPRE));
     snprintf(d, n, TXT(BYTES_SOBRESCRITOS_CON_CEROS), tam);
     return true;
 }
@@ -362,7 +626,7 @@ static bool t_wav(char *d, size_t n)
     grab_cabecera_wav(c, GRAB_MAX_BYTES);
     uint32_t riff = c[4] | (c[5] << 8) | ((uint32_t)c[6] << 16) | ((uint32_t)c[7] << 24);
     uint32_t data = c[40] | (c[41] << 8) | ((uint32_t)c[42] << 16) | ((uint32_t)c[43] << 24);
-    if (riff != GRAB_MAX_BYTES + 36 || data != GRAB_MAX_BYTES) return mal(d, n, TXT(N_2_MIN_TAMANOS_MAL), (unsigned)riff, (unsigned)data);
+    if (riff != GRAB_MAX_BYTES + 36 || data != GRAB_MAX_BYTES) return mal(d, n, TXT(N_2_H_TAMANOS_MAL), (unsigned)riff, (unsigned)data);
     snprintf(d, n, TXT(RIFF_WAVE_PCM_16_BITS_MONO_16), (unsigned)GRAB_MAX_BYTES);
     return true;
 }
@@ -422,11 +686,13 @@ static bool t_wav_trozos(char *d, size_t n)
     return true;
 }
 
-// --- 7. Límites: 2 minutos y espacio de la microSD -----------------------------------------------------------------
+// --- 7. Límites: 2 horas y espacio de la microSD ------------------------------------------------------------------
 static bool t_limites(char *d, size_t n)
 {
-    // 2 minutos por grabación (hasta la v0.7.9 eran 5).
-    if (GRAB_MAX_S != 120 || GRAB_MAX_BYTES != 3840000u) return mal(d, n, TXT(EL_LIMITE_NO_ES_DE_2_MINUTOS));
+    // 2 horas por grabación (V8; hasta la V7, 2 minutos, y hasta la v0.7.9, 5). La copia para oír enseguida, solo
+    // para las de hasta 2 minutos (las largas se oyen leyendo la microSD).
+    if (GRAB_MAX_S != 7200 || GRAB_MAX_BYTES != 230400000u || COPIA_MAX_BYTES != 3840000u)
+        return mal(d, n, TXT(EL_LIMITE_NO_ES_DE_2_HORAS));
     struct C {
         uint64_t libres;
         uint32_t s;
@@ -434,14 +700,14 @@ static bool t_limites(char *d, size_t n)
     const uint64_t M = GRAB_MARGEN_SD;
     const C casos[] = {
         {0, 0}, {M, 0}, {M + 32064u * 5, 5}, {M + 32064u * 10, 10}, {M + 32064u * 119, 119},
-        {M + 32064u * 120, 120}, {M + 32064u * 300, 120}, {64ull << 30, 120},
+        {M + 32064ull * 7199, 7199}, {M + 32064ull * 7200, 7200}, {M + 32064ull * 9000, 7200}, {64ull << 30, 7200},
     };
     for (const C &c : casos)
         if (grab_segundos_posibles(c.libres) != c.s)
             return mal(d, n, TXT(CON_BYTES_LIBRES_S_DEBERIAN), (unsigned long long)c.libres,
                        (unsigned)grab_segundos_posibles(c.libres), (unsigned)c.s);
-    // Lo que cabe de verdad: 120 s en el formato de la tarjeta (con sus etiquetas) no pasan de lo calculado.
-    if (flujo_tam(GRAB_MAX_BYTES) > 32064ull * 120) return mal(d, n, TXT(LAS_ETIQUETAS_OCUPAN_MAS_DE_LO));
+    // Lo que cabe de verdad: 2 h en el formato de la tarjeta (con sus etiquetas) no pasan de lo calculado.
+    if (flujo_tam(GRAB_MAX_BYTES) > 32064ull * 7200) return mal(d, n, TXT(LAS_ETIQUETAS_OCUPAN_MAS_DE_LO));
     char t[16];
     grab_tiempo(119999, t, sizeof(t));
     if (strcmp(t, "1:59")) return mal(d, n, TXT(N_1_59_SALE), t);
@@ -449,8 +715,10 @@ static bool t_limites(char *d, size_t n)
     if (strcmp(t, "2:00")) return mal(d, n, TXT(N_2_00_SALE), t);
     grab_tiempo(300000, t, sizeof(t));   // (las de antes, de 5 min, se siguen enseñando bien)
     if (strcmp(t, "5:00")) return mal(d, n, TXT(N_5_00_SALE), t);
-    if (grab_ms(32000) != 1000 || grab_ms(GRAB_MAX_BYTES) != 120000) return mal(d, n, TXT(DURACIONES_MAL));
-    snprintf(d, n, TXT(N_2_MIN_COMO_MUCHO_BYTES_CON_POCO), (unsigned)GRAB_MAX_BYTES, (unsigned)(GRAB_MARGEN_SD >> 20), (unsigned)GRAB_MIN_S);
+    grab_tiempo(7200000, t, sizeof(t));
+    if (strcmp(t, "2:00:00")) return mal(d, n, TXT(N_2_00_00_SALE), t);
+    if (grab_ms(32000) != 1000 || grab_ms(GRAB_MAX_BYTES) != 7200000) return mal(d, n, TXT(DURACIONES_MAL));
+    snprintf(d, n, TXT(N_2_H_COMO_MUCHO_BYTES_CON_POCO), (unsigned)GRAB_MAX_BYTES, (unsigned)(GRAB_MARGEN_SD >> 20), (unsigned)GRAB_MIN_S);
     return true;
 }
 
@@ -1087,10 +1355,17 @@ const Prueba PRUEBAS_GRAB[] = {
     {TX_NADA_DE_AUDIO_EN_CLARO_EN_LA, PR_LENTA, t_sin_claro},
     {TX_BLOQUES_ALTERADOS_MOVIDOS, PR_LENTA, t_manipular},
     {TX_CORTE_DE_LUZ_GRABANDO_SE_GUARDA, PR_LENTA, t_recuperar},
+    {TX_CON_CLAVE_PUBLICA_IDA_Y_VUELTA, PR_CRITICA | PR_LENTA, en_modo2<t_ida_vuelta>},
+    {TX_CON_CLAVE_PUBLICA_NADA_EN_CLARO, PR_LENTA, en_modo2<t_sin_claro>},
+    {TX_CON_CLAVE_PUBLICA_MANIPULACIONES, PR_LENTA, en_modo2<t_manipular>},
+    {TX_CON_CLAVE_PUBLICA_CORTE_DE_LUZ, PR_LENTA, en_modo2<t_recuperar>},
+    {TX_CON_CLAVE_PUBLICA_QUIEN_LA_ABRE, PR_LENTA, en_modo2<t_publica>},
+    {TX_MEMO_TITULO, PR_LENTA, en_modo2<t_memo>},
+    {TX_GRABACIONES_RAPIDAS_NOMBRE_LIMITE, PR_LENTA, en_modo2<t_rapidas>},
     {TX_BORRADO_SEGURO_CEROS_DE_UNA, PR_LENTA, t_borrado},
     {TX_CABECERA_WAV_PARA_LA_WEB, 0, t_wav},
     {TX_EL_WAV_DE_LA_WEB_DESCIFRADO_POR, PR_LENTA, t_wav_trozos},
-    {TX_LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE, 0, t_limites},
+    {TX_LIMITE_DE_2_HORAS_Y_ESPACIO_DE, 0, t_limites},
     {TX_MEZCLA_DEL_MICROFONO_Y_VOLUMEN, 0, t_mezcla},
     {TX_FILTRO_DE_GRAVES_DE_80_HZ_QUITA, 0, t_filtro},
     {TX_FILTRO_DE_MUESCA_QUITA_UN_TONO, 0, t_muesca},

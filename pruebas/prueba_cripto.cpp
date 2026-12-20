@@ -3,6 +3,7 @@
 // OpenSSL en lugar de mbedTLS (pruebas/mbedtls_pi/) y una carpeta temporal como
 // "tarjeta". Añade comprobaciones que solo tienen sentido aquí.
 // Uso: ./pruebas/prueba_cripto.sh
+extern unsigned g_ecp_mul_cuenta;   // (pruebas/sustitutos_mbedtls.cpp) cuántos X25519 se han calculado
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -139,6 +140,21 @@ static void extras(const char *raiz)
     }
     comprobar("nuestro HKDF (RFC 5869) = HKDF de OpenSSL en 300 casos al azar", iguales);
 
+    // X25519 (RFC 7748 §5.2): 1 000 vueltas (en el T-Deck tardarían demasiado: allí, 1 vuelta).
+    {
+        uint8_t k[X25519_TAM] = {9}, u[X25519_TAM] = {9}, r[X25519_TAM];
+        bool ok = true;
+        for (int i = 0; i < 1000 && ok; i++) {
+            ok = x25519(k, u, r);
+            memcpy(u, k, X25519_TAM);
+            memcpy(k, r, X25519_TAM);
+        }
+        static const uint8_t E[X25519_TAM] = {0x68, 0x4c, 0xf5, 0x9b, 0xa8, 0x33, 0x09, 0x55, 0x28, 0x00, 0xef,
+                                              0x56, 0x6f, 0x2f, 0x4d, 0x3c, 0x1c, 0x38, 0x87, 0xc4, 0x93, 0x60,
+                                              0xe3, 0x87, 0x5f, 0x2e, 0xb9, 0x4d, 0x99, 0x53, 0x2c, 0x51};
+        comprobar("X25519: 1 000 vueltas de la RFC 7748 §5.2", ok && memcmp(k, E, X25519_TAM) == 0);
+    }
+
     // Rutas: nada fuera de /carpeta_segura.
     comprobar("rutas válidas dentro de /carpeta_segura",
               ss_ruta_valida("/carpeta_segura") && ss_ruta_valida("/carpeta_segura/a/b.bvd"));
@@ -177,7 +193,7 @@ static void extras(const char *raiz)
     // Cabecera: cambiar N en el archivo (aunque se rehaga la suma) impide abrir;
     // otra DEK no valida el HMAC de la cabecera.
     CabeceraClaves c, c2;
-    uint8_t k[CLAVE_TAM], dek2[CLAVE_TAM], bytes[CAB_TAM];
+    uint8_t k[CLAVE_TAM], dek2[CLAVE_TAM], bytes[CAB_TAM_MAX];
     const char *pwd = "frase de prueba para la cabecera";
     ok = cab_nueva(&c, 2000) && cab_derivar(c, c.sal_m, pwd, strlen(pwd), k) && cab_envolver_maestra(&c, k, dek) &&
          cab_serializar(&c, dek, bytes) && cab_desde_bytes(bytes, CAB_TAM, &c2) &&
@@ -191,6 +207,47 @@ static void extras(const char *raiz)
          !cab_comprobar_hmac(c2, dek);
     comprobar("cabecera: N cambiado (con la suma rehecha) no abre", ok);
     comprobar("cabecera: tamaño equivocado se rechaza", !cab_desde_bytes(bytes, CAB_TAM - 1, &c2));
+
+    // Versión 2 (V8): el par X25519. La DEK se sigue abriendo con la misma K (la AAD de las ranuras no cambia), la
+    // privada solo sale con su DEK y corresponde a la pública, y cambiar la pública (rehaciendo la suma) se detecta.
+    {
+        CabeceraClaves v1, v2, l;
+        uint8_t b1[CAB_TAM_MAX], b2[CAB_TAM_MAX], priv[X25519_TAM], pub[X25519_TAM];
+        ok = cab_nueva(&v1, 2000) && cab_derivar(v1, v1.sal_m, pwd, strlen(pwd), k) &&
+             cab_envolver_maestra(&v1, k, dek) && cab_serializar(&v1, dek, b1) && cab_tam(v1) == CAB_TAM &&
+             !cab_tiene_x25519(v1) && !cab_x25519_privada(v1, dek, priv);
+        v2 = v1;
+        ok = ok && cab_poner_x25519(&v2, dek) && cab_tiene_x25519(v2) && v2.version == 2 && cab_tam(v2) == CAB_TAM_V2 &&
+             cab_serializar(&v2, dek, b2) && cab_desde_bytes(b2, CAB_TAM_V2, &l) && l.version == 2 &&
+             memcmp(l.x_pub, v2.x_pub, X25519_TAM) == 0 && cab_abrir(l, k, dek2) == CLAVE_OK &&
+             memcmp(dek, dek2, CLAVE_TAM) == 0 && cab_comprobar_hmac(l, dek) && cab_x25519_privada(l, dek, priv) &&
+             x25519_publica(priv, pub) && memcmp(pub, l.x_pub, X25519_TAM) == 0 && !cab_x25519_privada(l, otra, pub);
+        comprobar("cabecera v2: par X25519, la DEK abre igual y la privada solo con su DEK", ok);
+        // Sin volver a comprobarla (al abrir una grabación: se comprobó al entrar), la misma privada y ningún X25519:
+        // cada uno son ~170 ms en el T-Deck (la V8 de la huella 6536b85d hacía dos antes de empezar a sonar).
+        {
+            uint8_t p2[X25519_TAM];
+            unsigned antes = g_ecp_mul_cuenta;
+            bool sin = cab_x25519_privada(l, dek, p2, false);
+            unsigned gasto_sin = g_ecp_mul_cuenta - antes;
+            antes = g_ecp_mul_cuenta;
+            bool con = cab_x25519_privada(l, dek, pub);
+            unsigned gasto_con = g_ecp_mul_cuenta - antes;
+            comprobar("cabecera v2: la privada sin volver a comprobarla: la misma y sin ningún X25519 (con: uno)",
+                      sin && con && memcmp(p2, pub, X25519_TAM) == 0 && gasto_sin == 0 && gasto_con == 1 &&
+                          !cab_x25519_privada(l, otra, p2, false));
+            cripto_borrar(p2, sizeof(p2));
+        }
+        comprobar("cabecera v2: los primeros 840 bytes, iguales que en la v1 (salvo la versión)",
+                  memcmp(b1, b2, 4) == 0 && b1[4] == 1 && b2[4] == 2 && memcmp(b1 + 5, b2 + 5, 840 - 5) == 0);
+        comprobar("cabecera: v2 con el tamaño de la v1 (o al revés) se rechaza",
+                  !cab_desde_bytes(b2, CAB_TAM, &l) && !cab_desde_bytes(b1, CAB_TAM_V2, &l));
+        b2[840] ^= 0x01;                    // la pública (docs/FORMATO.md: posición 840)
+        sha256(b2, 964, b2 + 964);          // rehacer la suma (posición 964)
+        ok = cab_desde_bytes(b2, CAB_TAM_V2, &l) && !cab_comprobar_hmac(l, dek) && !cab_x25519_privada(l, dek, priv);
+        comprobar("cabecera v2: pública cambiada (con la suma rehecha): la firma y la privada lo detectan", ok);
+        cripto_borrar(priv, sizeof(priv));
+    }
 
     // Escritura atómica: si la verificación falla, lo anterior sigue intacto y no queda .tmp.
     ss_crear_carpeta("/carpeta_segura/x");

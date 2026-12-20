@@ -73,3 +73,9 @@ uint8_t ajustes_usb_dist();
 uint8_t ajustes_usb_vel();
 bool ajustes_usb_natural();
 bool ajustes_set_usb(uint8_t dist, uint8_t vel, bool natural);
+
+// (V8, 5.9) Copia de la clave pública X25519 de las grabaciones: se apunta al entrar con la contraseña (ya comprobada
+// con la firma de la cabecera). La grabación rápida, sin contraseña, solo graba si la de la microSD coincide con
+// esta. No es secreta. Clave "xpub". Se lee de la NVS cada vez (no se guarda en la RAM).
+bool ajustes_xpub(uint8_t pub[32]);              // false si no hay ninguna apuntada
+bool ajustes_set_xpub(const uint8_t pub[32]);    // (no escribe si ya es la misma)

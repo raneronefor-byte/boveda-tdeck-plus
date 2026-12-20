@@ -1,4 +1,4 @@
-# Formato de la bóveda en la microSD (Fases 2, 3, 4 y 5)
+# Formato de la bóveda en la microSD (Fases 2, 3, 4 y 5; V8)
 
 Código: `src/boveda.cpp` (formatos), `src/storage_seguro.cpp` (escritura atómica y copias),
 `src/crypto.cpp` (primitivas con mbedTLS). Pruebas: Diagnóstico en el T-Deck y
@@ -7,13 +7,15 @@ Código: `src/boveda.cpp` (formatos), `src/storage_seguro.cpp` (escritura atómi
 ## Archivos (todo dentro de `/carpeta_segura/`)
 | Archivo | Qué es |
 |---|---|
-| `claves.bvk` | Cabecera de claves (904 bytes) |
+| `claves.bvk` | Cabecera de claves (904 bytes; desde la V8, 996: versión 2 con el par X25519 de las grabaciones) |
 | `claves_copia.bvk` | Copia idéntica de la cabecera |
 | `boveda.bvd` | Base de datos cifrada (Fase 4: notas y contraseñas; Fase 5: notas por día, lugares y cuentas de códigos; Fase 6: redes Wi-Fi) |
 | `backup/boveda.bvd.1` … `.3` | Las 3 versiones anteriores (`.1` = la más reciente) |
 | `*.tmp` | Guardado a medias: al leer se recupera o se borra |
 | `archivos/` | Fase 7: archivos cifrados con nombres aleatorios + índice cifrado |
 | `grabaciones/<id>.bvg` | v0.7.8: grabaciones de voz, cifradas en flujo (ver abajo); el nombre, la fecha y la duración solo están en `boveda.bvd` |
+| `rapidas/<id>.bvg` y `<id>.bvi` | V8: grabaciones rápidas (desde la pantalla de la contraseña, sin la DEK): el audio y su nombre y fecha, los dos cifrados con la clave pública (modo 2). Al entrar con la contraseña pasan a `grabaciones/` y al índice |
+| `formato.txt` | V8: la versión del formato, en texto y sin cifrar (no es secreta): `BOVEDA-FORMATO`, `cabecera N`, `datos N` y `firmware X.Y.Z`, una por línea. Se escribe al entrar (solo si cambia). Una versión que encuentra una bóveda más nueva lo dice (E-BOV-13) en vez de «dañada» |
 | `prueba_diag/` | Solo mientras corre la prueba de Diagnóstico (se borra al terminar) |
 | `borrando/` | Lo apartado tras la coacción, mientras se borra en segundo plano (Fase 3) |
 
@@ -33,13 +35,17 @@ irán cifrados en el índice (Fase 7).
 - **Subclave de cada archivo** = HKDF-SHA256(DEK, sal del archivo, "BVDA v1"). Con una sal y un
   nonce nuevos del TRNG en cada guardado, nunca se repite un nonce con la misma clave.
 - **HMAC de la cabecera** con HKDF-SHA256(DEK, sin sal, "BVDK v1 cabecera"): tras abrir la
-  bóveda se comprueba que nadie ha tocado la cabecera (preguntas, MAC, N…).
+  bóveda se comprueba que nadie ha tocado la cabecera (preguntas, MAC, N… y, desde la V8, la clave pública).
+- **Par X25519 de las grabaciones** (V8): privada = 32 bytes del TRNG, envuelta con AES-256-GCM
+  (clave = HKDF-SHA256(DEK, sin sal, "BVDK v2 x25519"), nonce del TRNG, AAD = `BVDK` · `X` · la pública).
+  La pública va en claro en la cabecera (firmada por el HMAC). Se crea con la bóveda o, en las de antes, al
+  entrar la primera vez con la V8 (la cabecera pasa a la versión 2). Cambiar la contraseña no la cambia.
 
-## Cabecera de claves `claves.bvk` (904 bytes; números en little-endian)
+## Cabecera de claves `claves.bvk` (904 bytes en la versión 1, 996 en la 2; números en little-endian)
 | Pos. | Bytes | Campo |
 |---|---|---|
 | 0 | 4 | `BVDK` |
-| 4 | 1 | versión (1) |
+| 4 | 1 | versión (1; 2 desde la V8, con el par X25519) |
 | 5 | 1 | KDF (1 = PBKDF2-HMAC-SHA256) |
 | 6 | 1 | opciones (bit 0: respuestas en minúsculas) |
 | 7 | 1 | número de preguntas (0–3) |
@@ -60,7 +66,21 @@ irán cifrados en el índice (Fase 7).
 | 840 | 32 | HMAC-SHA256 de los bytes 0–839 (clave derivada de la DEK) |
 | 872 | 32 | SHA-256 de los bytes 0–871 (sin clave: detecta daños para usar la copia) |
 
-AAD de cada ranura (43 bytes): `BVDK` · versión · KDF · N (4) · `M` o `R` · su sal (32).
+Versión 2 (V8): igual hasta el byte 839, y después:
+
+| Pos. | Bytes | Campo |
+|---|---|---|
+| 840 | 32 | clave pública X25519 de las grabaciones |
+| 872 | 12 | nonce de la privada envuelta |
+| 884 | 32 | privada envuelta (AES-256-GCM) |
+| 916 | 16 | etiqueta GCM de la privada |
+| 932 | 32 | HMAC-SHA256 de los bytes 0–931 |
+| 964 | 32 | SHA-256 de los bytes 0–963 |
+
+AAD de cada ranura (43 bytes): `BVDK` · 1 · KDF · N (4) · `M` o `R` · su sal (32). (Ese byte es siempre 1, también
+en la cabecera de la versión 2: así las ranuras no cambian al convertirla.)
+Al entrar con la V8 se comprueba que la privada corresponde a la pública. La pública, ya comprobada, se apunta
+también en la NVS (`xpub`): grabar sin contraseña solo funciona si la de la microSD coincide con esa.
 Cambiar N o una sal en el archivo impide abrir aunque se rehaga la suma (lo comprueba la prueba de la Pi).
 
 Lectura: si la principal está dañada (falla la suma) se usa la copia y se repara la principal.
@@ -116,6 +136,25 @@ Después, los bloques: cada uno, sus datos cifrados (AES-256-GCM) + su etiqueta 
   bloque final vacío con marca 2. Queda como «recuperada». Cualquier otro archivo sin su final se rechaza.
 - La tarjeta se sincroniza cada 4 bloques (~1 s de audio): es lo más que se pierde si se va la luz.
 
+### Modo 2: con la clave pública (V8)
+Para grabar sin la DEK (grabaciones rápidas, y que siga grabando aunque se bloquee). TODAS las grabaciones nuevas
+van así; las de antes (modo 1) se siguen abriendo con la DEK.
+- En el sitio de la sal (bytes 8–39) va la pública de un par efímero nuevo del TRNG.
+- Secreto = X25519(efímera privada, pública de la bóveda) (se rechaza uno todo ceros). La efímera privada y el
+  secreto se ponen a cero en cuanto se calcula la subclave.
+- Subclave = HKDF-SHA256(sal = efímera pública ‖ pública de la bóveda, secreto, "BVDA v1 flujo x25519").
+  Para abrirla: X25519(privada de la bóveda, efímera pública), la misma.
+- Bloques, nonces y AAD, igual que en el modo 1.
+- Una grabación que seguía grabando cuando se bloqueó la bóveda se cierra al entrar, como la del corte de luz.
+
+### Grabaciones rápidas (`rapidas/`, V8)
+- `<id>.bvg`: el audio, en modo 2 (tipo 4). `<id>` = 16 cifras hexadecimales al azar.
+- `<id>.bvi`: nombre y fecha, un archivo en flujo de un solo bloque (marca 1), modo 2, tipo 5. En claro:
+  `BVRI` · 1 · fecha (4, segundos Unix, 0 = sin hora fiable) · largo (1) · nombre UTF-8 (hasta 63 bytes).
+- Sin entrar, como mucho 10 grabaciones o 2 horas de audio en total (por el tamaño de los archivos).
+- Al entrar con la contraseña: se lee el `.bvi` con la DEK, se apunta en el índice como «grabando», se mueve el
+  audio a `grabaciones/`, se cierra si le falta el final y queda «lista»; el `.bvi` se borra.
+
 ## Escritura atómica y copias
 1. Escribir `x.tmp`, sincronizar (fsync) y cerrar.
 2. Volver a leerlo de la tarjeta: tiene que ser idéntico y descifrar (o pasar la suma).
@@ -145,6 +184,7 @@ puede guardar copias físicas (aunque lo que quede va cifrado). La autodestrucci
 | `zum` | Grabadora: frecuencias (Hz) de los tonos fijos de zumbido que se quitan al grabar (2 × u16; 0 = ninguno; las mide Diagnóstico; v0.7.11) |
 | `usb` | Teclado USB (1 byte; v0.7.12): bit 0 = distribución (0 español, 1 inglés EE. UU.), bit 1 = velocidad (0 normal, 1 lenta) |
 | `ult_fallo` | Último fallo del programa (Diagnóstico) |
+| `xpub` | V8: copia de la clave pública X25519 de las grabaciones (32 bytes; no es secreta), comprobada con la firma de la cabecera al entrar |
 | `auth` | Contador (6 bytes): versión, respuestas falladas en la pregunta de autodestrucción, pregunta elegida para el control (0xFF = ninguna), reservado y fallos seguidos (u16) |
 | `auth_cfg` | Ajustes (8 bytes): versión, límite de fallos (10), intentos de la pregunta (1), reservado, tope del retraso (900 s) y bloqueo automático (300 s). En la Fase 3 no se escribe: se usan esos valores; la Fase 6 los podrá cambiar |
 
@@ -158,9 +198,14 @@ luego doblando hasta el tope; tras reiniciar se espera el retraso entero.
    o se cortó la luz mientras se comprobaba la última respuesta) → se termina el borrado.
 3. Cabecera válida: límite de fallos superado → pregunta de autodestrucción; MAC distinta
    → pregunta de vinculación; si no → contraseña.
-4. Sin cabecera válida: si hay archivos de cabecera u otros datos (sin contar `borrando/` ni
+4. (V8) Sin cabecera válida, pero de una versión más nueva (el byte de versión de `claves.bvk` o de
+   la copia es mayor que el que conoce esta versión, o `formato.txt` dice una cabecera o unos datos
+   más nuevos) → «Bóveda de una versión más nueva» (E-BOV-13), solo con Reintentar: nunca «Empezar de cero».
+5. Sin cabecera válida: si hay archivos de cabecera u otros datos (sin contar `borrando/` ni
    `prueba_diag/`) → «No se puede abrir la bóveda» (Reintentar o «Empezar de cero», que pide
    pulsar dos veces); si no → asistente.
+6. (V8) Tras entrar, una base de datos de una versión más nueva (`v`, o `formato.txt` si ni se
+   descifra) no se toca ni se guarda encima: «Estos datos son de una versión más nueva» (E-BD-20).
 
 ### Asistente
 Contraseña (mín. 12 caracteres) → 1 a 3 preguntas → código de coacción opcional (mín. 12 y

@@ -20,6 +20,9 @@
 #if BD_VERSION >= 6
 #include "flujo.h"
 #endif
+#ifdef CAB_VERSION_X25519   // (V8)
+#include "rapidas.h"
+#endif
 #include "datos_falsos.h"
 
 // --- Lo que en el T-Deck ponen crypto_esp.cpp, storage.cpp y auth_esp.cpp ----------------------------------
@@ -172,7 +175,38 @@ int main(int argc, char **argv)
     bd.grab_vol = 8;
     bd.grab_sens = 2;
     if (!ss_crear_carpeta("/carpeta_segura/grabaciones")) mal("carpeta grabaciones");
+#ifdef CAB_VERSION_X25519
+    // (V8) Las grabaciones van con la clave pública de la cabecera v2.
+    uint8_t pub[X25519_TAM];
+    {
+        CabeceraClaves cab;
+        if (!cab_cargar(CARPETA_SEGURA, &cab, nullptr) || !cab_tiene_x25519(cab)) mal("cabecera v2");
+        memcpy(pub, cab.x_pub, X25519_TAM);
+    }
+    if (!ss_crear_carpeta(RAP_CARPETA)) mal("carpeta rapidas");
+    for (int k = 0; k < 4; k++) {   // 0 y 1: las de la Grabadora; 2 y 3: las rápidas
+#else
     for (int k = 0; k < 2; k++) {
+#endif
+        bool cortada = k == 1 || k == 3;
+        std::string ruta = tarjeta + "/carpeta_segura/grabaciones/" + (k == 0 ? VF_GRAB_FID : VF_GRAB_FID2) + ".bvg";
+        unsigned total = k == 0 ? VF_GRAB_BYTES : VF_GRAB_BYTES2;
+        Flujo fl;
+#ifdef CAB_VERSION_X25519
+        if (k >= 2) {
+            const char *fid = k == 2 ? VF_RAP_FID : VF_RAP_FID2;
+            ruta = tarjeta + RAP_CARPETA + "/" + fid + ".bvg";
+            total = k == 2 ? VF_RAP_BYTES : VF_RAP_BYTES2;
+            if (k == 2) {
+                std::string info = std::string(RAP_CARPETA) + "/" + fid + ".bvi";
+                if (!rap_info_escribir(info.c_str(), pub, VF_RAP_FECHA, VF_RAP_NOMBRE)) mal("rap_info_escribir");
+            }
+        }
+        if (!flujo_nuevo_publica(&fl, pub, CONT_GRABACION)) mal("flujo_nuevo_publica");
+#else
+        if (!flujo_nuevo(&fl, dek, CONT_GRABACION)) mal("flujo_nuevo");
+#endif
+        if (k < 2) {
         GrabacionBd g;
         g.id = bd.nuevo_id();
         g.fecha = VF_GRAB_FECHA + k;
@@ -182,21 +216,18 @@ int main(int argc, char **argv)
         snprintf(g.fid, sizeof(g.fid), "%s", k == 0 ? VF_GRAB_FID : VF_GRAB_FID2);
         poner(g.nombre, VF_GRAB_NOMBRE);
         bd.grabaciones.push_back(std::move(g));
+        }
 
-        std::string ruta = tarjeta + "/carpeta_segura/grabaciones/" + (k == 0 ? VF_GRAB_FID : VF_GRAB_FID2) + ".bvg";
         FILE *f = fopen(ruta.c_str(), "wb");
         if (!f) mal("abrir la grabación");
-        Flujo fl;
-        if (!flujo_nuevo(&fl, dek, CONT_GRABACION)) mal("flujo_nuevo");
         fwrite(fl.cab, 1, CONT_CAB, f);
-        unsigned total = k == 0 ? VF_GRAB_BYTES : VF_GRAB_BYTES2;
         static uint8_t claro[FLUJO_BLOQUE], cif[FLUJO_BLOQUE_CIF];
         unsigned hecho = 0;
         for (;;) {
             unsigned n = total - hecho >= FLUJO_BLOQUE ? FLUJO_BLOQUE : total - hecho;
             for (unsigned i = 0; i < n; i++) claro[i] = vf_audio(hecho + i);
             bool ultimo = n < FLUJO_BLOQUE;
-            if (ultimo && k == 1) {
+            if (ultimo && cortada) {
                 // El corte: el último bloque se quedó a medio escribir (sin cerrar).
                 if (!flujo_cifrar(&fl, claro, FLUJO_BLOQUE, false, cif)) mal("flujo_cifrar");
                 fwrite(cif, 1, 100, f);

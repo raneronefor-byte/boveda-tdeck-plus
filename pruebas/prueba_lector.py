@@ -9,6 +9,7 @@ import contextlib
 import csv
 import glob
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -95,8 +96,9 @@ def bd_version(carpeta, dek):
     return json.loads(claro)["v"]
 
 
-def probar_exportado(dest, v, avisos):
-    """Comprueba lo exportado (en español) por una bóveda con base de datos de la versión 'v'."""
+def probar_exportado(dest, v, avisos, x=False):
+    """Comprueba lo exportado (en español) por una bóveda con base de datos de la versión 'v'; 'x': con la
+    cabecera v2 (V8: grabaciones con la clave pública y dos grabaciones rápidas)."""
     notas = sorted(glob.glob(os.path.join(dest, "notas", "*.txt")))
     comprobar("2 notas exportadas", len(notas) == 2)
     if len(notas) == 2:
@@ -131,21 +133,32 @@ def probar_exportado(dest, v, avisos):
               os.path.isfile(arch) and open(arch, "rb").read() == F["VF_ARCH_TXT"].encode("utf-8"))
     wavs = sorted(glob.glob(os.path.join(dest, "grabaciones", "*.wav")))
     if v >= 6:
-        comprobar("2 grabaciones en .wav", len(wavs) == 2)
+        comprobar("%d grabaciones en .wav" % (4 if x else 2), len(wavs) == (4 if x else 2))
         audios = {}
         for w in wavs:
-            with wave.open(w, "rb") as x:
-                ok = x.getnchannels() == 1 and x.getsampwidth() == 2 and x.getframerate() == 16000
-                audios[os.path.basename(w)] = (ok, x.readframes(x.getnframes()))
-        entera = [a for n, a in audios.items() if not n.endswith("_2.wav")]
-        cortada = [a for n, a in audios.items() if n.endswith("_2.wav")]
-        comprobar("grabación entera: 16 kHz, mono, 16 bits y el audio exacto",
+            with wave.open(w, "rb") as o:
+                ok = o.getnchannels() == 1 and o.getsampwidth() == 2 and o.getframerate() == 16000
+                audios[os.path.basename(w)] = (ok, o.readframes(o.getnframes()))
+        normal = F["VF_GRAB_NOMBRE"]
+        entera = [a for n, a in audios.items() if n.endswith(normal + ".wav")]
+        cortada = [a for n, a in audios.items() if n.endswith(normal + "_2.wav")]
+        comprobar("grabación entera: 16 kHz, mono, 16 bits y el audio exacto" + (" (con la clave pública)" if x else ""),
                   entera and entera[0][0] and entera[0][1] == vf_audio(F["VF_GRAB_BYTES"]))
         comprobar("grabación cortada por un corte de luz: sus bloques completos (como el T-Deck)",
                   cortada and cortada[0][1] == vf_audio(2 * 8192))
         comprobar("aviso de la grabación cortada (E-LEC-15)", any("E-LEC-15" in a for a in avisos))
+        con_fecha = [w for w in wavs if not os.path.basename(w).startswith("grabacion rapida")]
         comprobar("nombre con la fecha de la grabación", all(os.path.basename(w).startswith("2025-12-")
-                                                             for w in wavs))
+                                                             for w in con_fecha))
+        if x:
+            rap = [a for n, a in audios.items() if n.endswith(F["VF_RAP_NOMBRE"] + ".wav")]
+            rap2 = audios.get("grabacion rapida.wav")
+            comprobar("V8: grabación rápida aún en rapidas/: con su nombre y fecha (de su archivo cifrado) y el "
+                      "audio exacto", len(rap) == 1 and rap[0][0] and rap[0][1] == vf_audio(F["VF_RAP_BYTES"]))
+            comprobar("V8: grabación rápida cortada y sin nombre: sus bloques completos, con un nombre genérico",
+                      rap2 is not None and rap2[1] == vf_audio(8192))
+            comprobar("V8: aviso de la grabación rápida que no terminó (E-LEC-21)",
+                      any("E-LEC-21" in a for a in avisos))
     else:
         comprobar("sin grabaciones (esa versión no las tenía)", len(wavs) == 0)
     cal = texto(os.path.join(dest, "calendario.txt"))
@@ -184,13 +197,15 @@ def probar_version(version, origen, tmp):
     comprobar("no escribe nada en la terminal", salida.getvalue() == "")
     v = bd_version(b.carpeta, b.dek)
     c = b.cuantos()
+    x = os.path.getsize(os.path.join(carpeta, "claves.bvk")) == 996   # cabecera v2 (V8)
     comprobar("cuántos hay de cada cosa", c == {
-        "notas": 2, "claves": 2, "hist": 3 if v >= 7 else 0, "arch": 1, "grab": 2 if v >= 6 else 0, "dias": 1,
+        "notas": 2, "claves": 2, "hist": 3 if v >= 7 else 0, "arch": 1,
+        "grab": (4 if x else 2) if v >= 6 else 0, "dias": 1,
         "lugares": 1, "totp": 1, "calc": 1, "redes": 1})
     dest_padre = os.path.join(tmp, version + "_exportado")
     os.mkdir(dest_padre)
     dest, avisos = b.exportar(dest_padre, set(c))
-    probar_exportado(dest, v, avisos)
+    probar_exportado(dest, v, avisos, x)
     comprobar("una exportación nueva no pisa la anterior (otra carpeta)",
               error_de(lambda: b.exportar(dest_padre, {"notas"}, ahora=__import__("datetime").datetime.strptime(
                   os.path.basename(dest)[-17:], "%Y-%m-%d_%H%M%S"))) == "E_DESTINO_EXISTE")
@@ -266,8 +281,9 @@ def probar_version(version, origen, tmp):
     shutil.copytree(carpeta, otra)
     r = os.path.join(otra, "claves.bvk")
     cab = bytearray(open(r, "rb").read())
+    suma = len(cab) - 32  # (872 en la cabecera v1, 964 en la v2)
     cab[264] ^= 0x01  # una letra del texto de la pregunta
-    cab[872:904] = hashlib.sha256(bytes(cab[:872])).digest()
+    cab[suma:] = hashlib.sha256(bytes(cab[:suma])).digest()
     open(r, "wb").write(bytes(cab))
     os.remove(os.path.join(otra, "claves_copia.bvk"))
     b = L.Boveda(otra, F["VF_CONTRASENA"])
@@ -281,20 +297,61 @@ def probar_version(version, origen, tmp):
         dp = os.path.join(tmp, version + "_grab")
         os.mkdir(dp)
         dest, avisos = b.exportar(dp, {"grab"})
-        comprobar("grabación dañada: no la exporta y lo avisa (E-LEC-09)",
+        # (V8: con la firma de la cabecera mal, la clave de las grabaciones no se usa: ninguna sale)
+        comprobar("grabación dañada: no la exporta y lo avisa (E-LEC-09)" +
+                  ("; con la firma de la cabecera mal, no usa su clave pública" if x else ""),
                   any("E-LEC-09" in a for a in avisos) and
-                  len(glob.glob(os.path.join(dest, "grabaciones", "*.wav"))) == 1)
+                  len(glob.glob(os.path.join(dest, "grabaciones", "*.wav"))) == (0 if x else 1))
     os.remove(os.path.join(otra, "archivos", F["VF_ARCH_FID"] + ".bva"))
     dp = os.path.join(tmp, version + "_arch")
     os.mkdir(dp)
     _, avisos = b.exportar(dp, {"arch"})
     comprobar("archivo que falta: lo avisa (E-LEC-08)", any("E-LEC-08" in a for a in avisos))
     b.cerrar()
-    cab[4] = 2  # versión de cabecera más nueva
-    cab[872:904] = hashlib.sha256(bytes(cab[:872])).digest()
+    cab[4] = 3  # versión de cabecera más nueva (la 2 es la de la V8)
+    cab[suma:] = hashlib.sha256(bytes(cab[:suma])).digest()
     open(r, "wb").write(bytes(cab))
     comprobar("cabecera de una versión más nueva: lo dice (E-LEC-03)",
               error_de(lambda: L.Boveda(otra, F["VF_CONTRASENA"])) == "E_CLAVES_NUEVAS")
+    if x:
+        probar_x25519(version, carpeta, tmp)
+
+
+def firmar(cab, dek):
+    """Rehace la firma (HMAC con la DEK) y la suma de una cabecera v2, como el T-Deck."""
+    k = L.hkdf(dek, None, L.INFO_CABECERA)
+    cab[932:964] = hmac.new(k, bytes(cab[:932]), hashlib.sha256).digest()
+    cab[964:996] = hashlib.sha256(bytes(cab[:964])).digest()
+
+
+def probar_x25519(version, carpeta, tmp):
+    """(V8) La clave de las grabaciones: privada envuelta dañada (con la firma rehecha) y pública cambiada."""
+    b = L.Boveda(carpeta, F["VF_CONTRASENA"])
+    dek = bytearray(b.dek)
+    priv = bytes(b.par[0]) if b.par else b""
+    comprobar("V8: la privada de las grabaciones corresponde a la pública de la cabecera",
+              b.par is not None and L._pub_raw(priv) == b.par[1])
+    b.cerrar()
+    for nombre, pos, aviso in (("privada envuelta dañada", L.O_XPRIV, "E-LEC-20"),
+                               ("pública cambiada (con la firma rehecha)", L.O_XPUB, "E-LEC-20")):
+        otra = os.path.join(tmp, version + "_x25519_%d" % pos, "carpeta_segura")
+        shutil.copytree(carpeta, otra)
+        r = os.path.join(otra, "claves.bvk")
+        cab = bytearray(open(r, "rb").read())
+        cab[pos] ^= 0x01
+        firmar(cab, dek)
+        open(r, "wb").write(bytes(cab))
+        os.remove(os.path.join(otra, "claves_copia.bvk"))
+        b = L.Boveda(otra, F["VF_CONTRASENA"])
+        dp = os.path.join(tmp, version + "_x25519_exp_%d" % pos)
+        os.mkdir(dp)
+        dest, avisos = b.exportar(dp, {"grab", "notas"})
+        comprobar("V8: %s: abre lo demás, lo avisa (%s) y no exporta las grabaciones" % (nombre, aviso),
+                  any(aviso in a for a in b.avisos) and len(b.notas) == 2 and
+                  not glob.glob(os.path.join(dest, "grabaciones", "*.wav")) and
+                  sum("E-LEC-09" in a for a in avisos) == 4)
+        b.cerrar()
+    L.borrar(dek)
 
 
 CAB_GOOGLE = ["name", "url", "username", "password", "note"]
@@ -430,9 +487,12 @@ def main():
         print("FALLA: no hay datos en pruebas/versiones/datos/ (bash pruebas/versiones/generar.sh)")
         sys.exit(1)
     L.poner_idioma(0)
+    actual = os.environ.get("BOVEDA_ACTUAL")  # (prueba_lector.sh: la bóveda falsa del código de ahora)
     with tempfile.TemporaryDirectory() as tmp:
         for v in versiones:
             probar_version(v, os.path.join(DATOS, v), tmp)
+        if actual:
+            probar_version("versión en curso", actual, tmp)
         probar_grupos(versiones[-1], os.path.join(DATOS, versiones[-1]), tmp)
     probar_textos_y_ayudas()
     print()

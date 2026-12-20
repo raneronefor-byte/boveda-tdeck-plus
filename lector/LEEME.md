@@ -80,7 +80,7 @@ El botón de arriba a la derecha cambia el idioma (español / English).
 | Contraseñas | Un archivo por grupo, `contrasenas_mias.csv` y `contrasenas_google.csv` (las importadas del CSV de Google), con las columnas del CSV de Google (`name,url,username,password,note`): los pueden importar otros gestores de contraseñas y los navegadores. Además, `contrasenas_todas.csv`, con todas y una columna más, `grupo` («Mías» o «Google»). Van ordenadas por grupo y por nombre |
 | Contraseñas antiguas y nuevas pendientes | `contrasenas_antiguas.csv` (aparte) |
 | Archivos de Transferir | `archivos/`, tal cual |
-| Grabaciones de voz | `grabaciones/`, en `.wav` |
+| Grabaciones de voz | `grabaciones/`, en `.wav`. También las grabaciones rápidas (las de la pantalla de la contraseña) que aún no han pasado a la Grabadora |
 | Notas del calendario | `calendario.txt` |
 | Lugares | `lugares.txt` (latitud y longitud) |
 | Claves de dos pasos | `claves_dos_pasos.txt`, con un enlace `otpauth://` por clave para pasarla a una aplicación de códigos |
@@ -112,6 +112,8 @@ Cada mensaje lleva un código (el mismo en los dos idiomas):
 | E-LEC-17 | Ya existe una carpeta con ese nombre: prueba otra vez |
 | E-LEC-18 | No se puede leer la carpeta elegida |
 | E-LEC-19 | Fallo inesperado: avisa abriendo una incidencia en GitHub (sin pegar contraseñas) |
+| E-LEC-20 | La clave de las grabaciones del archivo de claves está dañada: las grabaciones nuevas (desde la v0.7.17) no se exportan |
+| E-LEC-21 | Una grabación rápida no terminó de guardarse (se apagó mientras grababa): se exporta lo que se guardó |
 
 ## Seguridad
 

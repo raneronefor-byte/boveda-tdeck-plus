@@ -87,7 +87,7 @@ struct LlenadoCopia {
     uint8_t *cif;   // PSRAM
 };
 
-LlenadoCopia *llenado_abrir(const char *ruta, const uint8_t dek[32], uint32_t *bytes_audio)
+LlenadoCopia *llenado_abrir(const char *ruta, const uint8_t dek[32], uint32_t *bytes_audio, const Flujo *memo)
 {
     LlenadoCopia *l = (LlenadoCopia *)mem_reservar(sizeof(LlenadoCopia));   // (memoria que se borra: lleva la subclave)
     if (!l) return nullptr;
@@ -95,7 +95,7 @@ LlenadoCopia *llenado_abrir(const char *ruta, const uint8_t dek[32], uint32_t *b
     l->cif = (uint8_t *)mem_datos(FLUJO_BLOQUE_CIF);
     l->a = ss_abrir(ruta, SS_LEER);
     uint8_t c[CONT_CAB], tipo = 0;
-    bool ok = l->cif && l->a && ss_leer_en(l->a, 0, c, CONT_CAB) == CONT_CAB && flujo_abrir(&l->f, dek, c, &tipo) &&
+    bool ok = l->cif && l->a && ss_leer_en(l->a, 0, c, CONT_CAB) == CONT_CAB && flujo_abrir_memo(&l->f, dek, c, &tipo, memo) &&
               tipo == CONT_GRABACION && flujo_medir(ss_tam_abierto(l->a), &l->llenos, &l->resto);
     uint64_t audio = (uint64_t)l->llenos * FLUJO_BLOQUE + l->resto;
     if (!ok || audio > 0xFFFFFFFFull - 64) {

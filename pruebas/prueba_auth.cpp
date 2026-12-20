@@ -11,6 +11,7 @@
 #include <sys/random.h>
 #include <sys/stat.h>
 #include "../src/auth.h"
+#include "../src/basedatos.h"
 #include "../src/boveda.h"
 #include "../src/crypto.h"
 #include "../src/storage_seguro.h"
@@ -205,6 +206,7 @@ static void contador()
 }
 
 static TrabajoCrear g_crear;   // estático: es grande
+static uint8_t g_priv_tmp[X25519_TAM];
 
 static void crear_y_entrar()
 {
@@ -305,10 +307,10 @@ static void crear_y_entrar()
     // Cabecera manipulada: se cambia el texto de una pregunta y se rehace la suma SHA-256.
     for (const char *nombre : {"/carpeta_segura/claves.bvk", "/carpeta_segura/claves_copia.bvk"}) {
         size_t n = 0;
-        uint8_t *b = ss_leer(nombre, &n, CAB_TAM);
-        if (b && n == CAB_TAM) {
+        uint8_t *b = ss_leer(nombre, &n, CAB_TAM_MAX);
+        if (b && (n == CAB_TAM || n == CAB_TAM_V2)) {   // (v1: suma en 872; v2, V8: en 964)
             b[264] = 'X';   // primera letra de la pregunta 1
-            sha256(b, 872, b + 872);
+            sha256(b, n - HASH_TAM, b + n - HASH_TAM);
             ss_escribir_atomico(nombre, b, n, nullptr, nullptr, 0);
         }
         free(b);
@@ -395,7 +397,7 @@ static void coaccion()
     std::string antes;
     {
         size_t n = 0;
-        uint8_t *b = ss_leer("/carpeta_segura/claves.bvk", &n, CAB_TAM);
+        uint8_t *b = ss_leer("/carpeta_segura/claves.bvk", &n, CAB_TAM_MAX);
         if (b) antes.assign((const char *)b, n);
         free(b);
     }
@@ -406,11 +408,14 @@ static void coaccion()
     std::string despues;
     {
         size_t n = 0;
-        uint8_t *b = ss_leer("/carpeta_segura/claves.bvk", &n, CAB_TAM);
+        uint8_t *b = ss_leer("/carpeta_segura/claves.bvk", &n, CAB_TAM_MAX);
         if (b) despues.assign((const char *)b, n);
         free(b);
     }
     comprobar("la cabecera de verdad ya no existe (hay otra, nueva)", !despues.empty() && despues != antes);
+    comprobar("(V8) la bóveda vacía lleva su propio par X25519, nuevo",
+              cab_tiene_x25519(auth_cabecera()) && cab_x25519_privada(auth_cabecera(), dek, g_priv_tmp) &&
+                  (antes.size() != CAB_TAM_V2 || memcmp(antes.data() + 840, auth_cabecera().x_pub, X25519_TAM) != 0));
     comprobar("lo demás se ha apartado para borrarlo",
               !existe_en_disco("/carpeta_segura/boveda.bvd") && !existe_en_disco("/carpeta_segura/backup") &&
               existe_en_disco("/carpeta_segura/borrando/boveda.bvd.1") && existe_en_disco("/carpeta_segura/borrando/archivos") &&
@@ -454,11 +459,93 @@ static void autodestruccion()
     comprobar("datos sin cabecera: NO se empieza de cero sin preguntar", auth_arranque(true) == ARR_CABECERA_MAL);
     escribir_en_disco("/carpeta_segura/claves.bvk", "dañada");
     comprobar("cabecera dañada", auth_arranque(true) == ARR_CABECERA_MAL);
+
+    // (V8) Tras volver a una versión anterior sin la copia, la V7 decía «dañada» y ofrecía «Empezar de cero». Ahora:
+    // de una versión más nueva se dice tal cual (sin ese botón); dañada de verdad, como siempre.
+    printf("Bóveda de una versión más nueva\n");
+    escribir_en_disco("/carpeta_segura/claves.bvk", "BVDK\x02 conocida pero dañada");
+    comprobar("cabecera de una versión conocida pero dañada: dañada", auth_arranque(true) == ARR_CABECERA_MAL);
+    escribir_en_disco("/carpeta_segura/claves.bvk", "BVDK\x03 de una versión futura");
+    uint8_t vc = 0, vd = 0;
+    comprobar("cabecera de una versión que esta no conoce: «más nueva», no «dañada»",
+              auth_arranque(true) == ARR_VERSION_NUEVA && auth_version_nueva(&vc, &vd) && vc == 3 && vd == 0);
+    remove((g_raiz + "/carpeta_segura/claves.bvk").c_str());
+    char ft[FORMATO_TAM_MAX];
+    size_t fn = formato_texto(CAB_VERSION_MAX, BD_VERSION + 1, ft, sizeof(ft));
+    escribir_en_disco("/carpeta_segura/formato.txt", std::string(ft, fn).c_str());
+    comprobar("sin cabecera y formato.txt con datos más nuevos: «más nueva»",
+              auth_arranque(true) == ARR_VERSION_NUEVA && auth_version_nueva(&vc, &vd) && vd == BD_VERSION + 1);
+    fn = formato_texto(CAB_VERSION_MAX, BD_VERSION, ft, sizeof(ft));
+    escribir_en_disco("/carpeta_segura/formato.txt", std::string(ft, fn).c_str());
+    comprobar("sin cabecera y formato.txt de esta versión: dañada (como siempre)", auth_arranque(true) == ARR_CABECERA_MAL);
+    escribir_en_disco("/carpeta_segura/formato.txt", "cualquier cosa");
+    comprobar("formato.txt que no se entiende: no cuenta", auth_arranque(true) == ARR_CABECERA_MAL);
+    {
+        uint8_t c = 0, d = 0;
+        bool ida = formato_texto(2, 7, ft, sizeof(ft)) > 0 && formato_entender(ft, strlen(ft), &c, &d) && c == 2 && d == 7;
+        comprobar("formato.txt: se escribe y se lee igual; lo de otro programa no", ida && !formato_entender("BOVEDA", 6, &c, &d) &&
+                  !formato_entender("hola\ncabecera 2\ndatos 7\n", 24, &c, &d));
+        comprobar("formato_guardar: lo escribe y luego lo lee igual",
+                  formato_guardar("/carpeta_segura", 2, 7) && formato_leer("/carpeta_segura", &c, &d) && c == 2 && d == 7);
+    }
     auth_trabajo_autodestruir(&b);
     comprobar("«Empezar de cero» borra solo /carpeta_segura",
               b.ok && !existe_en_disco("/carpeta_segura") && existe_en_disco("/fuera.txt"));
     remove((g_raiz + "/fuera.txt").c_str());
     comprobar("la \"tarjeta\" queda como estaba", !existe_en_disco("/carpeta_segura") && !existe_en_disco("/fuera.txt"));
+}
+
+// V8: el par X25519 de las grabaciones. Una bóveda nueva lo trae; una de antes (cabecera v1) lo recibe al entrar
+// (la cabecera pasa a la v2 y la DEK sigue abriéndose igual); la coacción hace uno nuevo.
+static void par_x25519()
+{
+    printf("Par X25519 de las grabaciones (V8)\n");
+    // Una bóveda «de antes»: cabecera v1 hecha a mano con la misma contraseña.
+    ss_borrar_arbol("/carpeta_segura");
+    ss_crear_carpeta("/carpeta_segura");
+    CabeceraClaves c;
+    uint8_t k[CLAVE_TAM], dek[CLAVE_TAM], otra[CLAVE_TAM], priv[X25519_TAM];
+    bool ok = cab_nueva(&c, N) && trng_llenar(dek, CLAVE_TAM) && cab_derivar(c, c.sal_m, PWD, strlen(PWD), k) &&
+              cab_envolver_maestra(&c, k, dek);
+    cab_poner_mac(&c, g_mac);
+    ok = ok && cab_guardar("/carpeta_segura", &c, dek) && ss_tamano("/carpeta_segura/claves.bvk") == CAB_TAM;
+    comprobar("una bóveda de antes (cabecera v1, 904 bytes)", ok && auth_arranque(true) == ARR_LOGIN &&
+                                                                 !cab_tiene_x25519(auth_cabecera()));
+    bool cab_ok = false;
+    ok = entrar(PWD, false, nullptr, &cab_ok, otra) == CLAVE_OK && cab_ok && memcmp(otra, dek, CLAVE_TAM) == 0;
+    auth_intento_correcto();
+    comprobar("al entrar, la cabecera pasa a la v2 (996 bytes, también la copia) con su par",
+              ok && cab_tiene_x25519(auth_cabecera()) && ss_tamano("/carpeta_segura/claves.bvk") == CAB_TAM_V2 &&
+                  ss_tamano("/carpeta_segura/claves_copia.bvk") == CAB_TAM_V2 &&
+                  cab_x25519_privada(auth_cabecera(), dek, priv));
+    uint8_t pub[X25519_TAM];
+    memcpy(pub, auth_cabecera().x_pub, X25519_TAM);
+    ok = auth_arranque(true) == ARR_LOGIN && cab_tiene_x25519(auth_cabecera()) &&
+         memcmp(auth_cabecera().x_pub, pub, X25519_TAM) == 0 &&
+         entrar(PWD, false, nullptr, &cab_ok, otra) == CLAVE_OK && cab_ok &&
+         memcmp(auth_cabecera().x_pub, pub, X25519_TAM) == 0;
+    auth_intento_correcto();
+    comprobar("tras reiniciar: la misma pública, y entrar otra vez no la cambia", ok);
+    // Otra pública puesta en la tarjeta (con la suma rehecha): la firma lo descubre al entrar.
+    for (const char *nombre : {"/carpeta_segura/claves.bvk", "/carpeta_segura/claves_copia.bvk"}) {
+        size_t n = 0;
+        uint8_t *b = ss_leer(nombre, &n, CAB_TAM_MAX);
+        if (b && n == CAB_TAM_V2) {
+            b[840] ^= 0x40;
+            sha256(b, n - HASH_TAM, b + n - HASH_TAM);
+            ss_escribir_atomico(nombre, b, n, nullptr, nullptr, 0);
+        }
+        free(b);
+    }
+    ok = auth_arranque(true) == ARR_LOGIN && entrar(PWD, false, nullptr, &cab_ok, otra) == CLAVE_OK && !cab_ok &&
+         !cab_x25519_privada(auth_cabecera(), dek, priv);
+    auth_intento_correcto();
+    comprobar("pública cambiada en la microSD: al entrar, la firma no cuadra (aviso)", ok);
+    cripto_borrar(priv, sizeof(priv));
+    cripto_borrar(dek, sizeof(dek));
+    cripto_borrar(otra, sizeof(otra));
+    cripto_borrar(k, sizeof(k));
+    ss_borrar_arbol("/carpeta_segura");
 }
 
 int main(int argc, char **argv)
@@ -478,6 +565,7 @@ int main(int argc, char **argv)
     ajustes_seguridad();
     coaccion();
     autodestruccion();
+    par_x25519();
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);
     return g_fallos ? 1 : 0;
 }

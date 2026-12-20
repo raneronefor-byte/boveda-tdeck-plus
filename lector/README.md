@@ -81,7 +81,7 @@ The button at the top right changes the language (Español / English).
 | Passwords | One file per group, `passwords_mine.csv` and `passwords_google.csv` (the ones imported from Google's CSV), with the columns of Google's CSV (`name,url,username,password,note`): other password managers and browsers can import them. Also `passwords_all.csv`, with all of them and one more column, `group` ("Mine" or "Google"). They are sorted by group and by name |
 | Old passwords and pending new ones | `old_passwords.csv` (separate) |
 | Transfer files | `files/`, as they are |
-| Voice recordings | `recordings/`, as `.wav` |
+| Voice recordings | `recordings/`, as `.wav`. Also the quick recordings (made from the password screen) that haven't moved to the Recorder yet |
 | Calendar notes | `calendar.txt` |
 | Places | `places.txt` (latitude and longitude) |
 | Two-step keys | `two_step_keys.txt`, with an `otpauth://` link per key to move it to an authenticator app |
@@ -113,6 +113,8 @@ Each message has a code (the same in both languages):
 | E-LEC-17 | A folder with that name already exists: try again |
 | E-LEC-18 | The chosen folder can't be read |
 | E-LEC-19 | Unexpected failure: please report it by opening an issue on GitHub (don't paste passwords) |
+| E-LEC-20 | The recordings key in the key file is damaged: the new recordings (since v0.7.17) aren't exported |
+| E-LEC-21 | A quick recording didn't finish saving (the device turned off while recording): what was saved is exported |
 
 ## Security
 

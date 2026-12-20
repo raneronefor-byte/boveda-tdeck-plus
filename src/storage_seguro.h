@@ -58,6 +58,11 @@ int ss_contar_entradas(const char *ruta, const char *const *ignorar, size_t n_ig
 // crea si no existe. Es casi instantáneo (solo renombra): después se borra 'ruta/destino'
 // con ss_borrar_arbol(), p. ej. en segundo plano tras la coacción.
 bool ss_apartar(const char *ruta, const char *destino);
+// (V8) Los archivos de una carpeta (no las subcarpetas): 'cada' con el nombre; para si devuelve false. -1 si no se
+// puede abrir la carpeta; si no, cuántos se han dado.
+int ss_listar(const char *ruta, bool (*cada)(const char *nombre, void *ctx), void *ctx);
+// (V8) Mueve (renombra) un archivo dentro de /carpeta_segura. No pisa: false si el destino ya existe.
+bool ss_mover(const char *de, const char *a);
 // Sobrescribe el archivo entero con datos del TRNG y lo sincroniza.
 // Si el TRNG no respondiese, lo sobrescribe con ceros (la clave envuelta desaparece igual).
 bool ss_sobrescribir_aleatorio(const char *ruta);

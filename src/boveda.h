@@ -8,6 +8,8 @@
 //   Coacción     = HMAC(PBKDF2(código de coacción, sal_m, N), "coaccion"): un verificador
 //                  que siempre existe (relleno aleatorio si no hay código).
 //   Preguntas    = PBKDF2(respuesta normalizada, sal propia, N): no descifran nada.
+//   X25519 (v2)  = par de las grabaciones con clave pública (V8): la privada, envuelta con
+//                  AES-256-GCM(HKDF(DEK, "BVDK v2 x25519")); la pública, en claro (va en el HMAC).
 // Cada ranura autentica como AAD sus parámetros (magia, versión, KDF, N y su sal).
 // Toda la cabecera va además firmada con HMAC(HKDF(DEK, "BVDK v1 cabecera")) — se
 // comprueba tras abrirla — y lleva una suma SHA-256 para detectar daños y usar la copia.
@@ -21,8 +23,11 @@
 #include "crypto.h"
 
 // --- Cabecera de claves -------------------------------------------------------------
-#define CAB_TAM            904
-#define CAB_VERSION        1
+#define CAB_TAM            904        // versión 1 (hasta la V7)
+#define CAB_TAM_V2         996        // versión 2 (V8): + la clave pública y la privada envuelta
+#define CAB_TAM_MAX        CAB_TAM_V2
+#define CAB_VERSION        1          // la de una cabecera nueva sin par X25519 (cab_nueva)
+#define CAB_VERSION_X25519 2          // con par X25519 (cab_poner_x25519)
 #define CAB_KDF_PBKDF2     1          // PBKDF2-HMAC-SHA256
 #define CAB_MAX_PREGUNTAS  3
 #define CAB_TXT_PREGUNTA   128        // bytes UTF-8 con el 0 final
@@ -48,8 +53,12 @@ struct CabeceraClaves {
     uint8_t verif_coaccion[HASH_TAM];
     uint8_t mac[6];                  // MAC de fábrica del T-Deck (vinculación, 5.6)
     PreguntaSeg pregunta[CAB_MAX_PREGUNTAS];
+    // Versión 2 (V8): par X25519 de las grabaciones. Con la versión 1, todo a cero.
+    uint8_t x_pub[X25519_TAM];
+    uint8_t x_nonce[NONCE_TAM], x_priv[X25519_TAM], x_tag[TAG_TAM];   // la privada, envuelta
     uint8_t hmac[HASH_TAM];
 };
+// (La cabecera no es secreta: en el T-Deck va en la PSRAM, auth.cpp.)
 
 enum ResultadoClave : uint8_t { CLAVE_MAL = 0, CLAVE_OK, CLAVE_COACCION };
 
@@ -76,14 +85,41 @@ bool cab_preparar_pregunta(CabeceraClaves *c, uint8_t i, const char *texto);
 void cab_fijar_respuesta(CabeceraClaves *c, uint8_t i, const uint8_t hash[HASH_TAM]);
 bool cab_comprobar_respuesta(const CabeceraClaves &c, uint8_t i, const uint8_t hash[HASH_TAM]);
 void cab_poner_mac(CabeceraClaves *c, const uint8_t mac[6]);
+// --- Par X25519 de las grabaciones (V8, versión 2) ---
+inline bool cab_tiene_x25519(const CabeceraClaves &c) { return c.version >= CAB_VERSION_X25519; }
+// Par nuevo (privada del TRNG), envuelto con la DEK; la cabecera pasa a la versión 2. Para guardarla, cab_guardar.
+bool cab_poner_x25519(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM]);
+// La privada (desenvuelta con la DEK). false (y 'priv' a cero) si no hay par, si no desenvuelve o, con 'comprobar',
+// si no corresponde a la pública de la cabecera. Sin 'comprobar' se ahorra un X25519 (~170 ms en el T-Deck): la
+// etiqueta GCM ya autentica la privada junto con la pública (van en la AAD), y al entrar se comprueba entera.
+bool cab_x25519_privada(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM],
+                        bool comprobar = true);
+size_t cab_tam(const CabeceraClaves &c);   // 904 (v1) o 996 (v2)
 
-// Bytes <-> estructura. Serializar calcula el HMAC (con la DEK) y la suma SHA-256.
-bool cab_serializar(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM], uint8_t out[CAB_TAM]);
-bool cab_desde_bytes(const uint8_t *b, size_t n, CabeceraClaves *c);   // suma, magia, versión
+// Bytes <-> estructura. Serializar calcula el HMAC (con la DEK) y la suma SHA-256; escribe cab_tam(*c) bytes.
+bool cab_serializar(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM], uint8_t out[CAB_TAM_MAX]);
+bool cab_desde_bytes(const uint8_t *b, size_t n, CabeceraClaves *c);   // suma, magia, versión (1 o 2) y tamaño
 bool cab_comprobar_hmac(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM]);
 
 // En la tarjeta: principal + copia, cada una con escritura atómica.
 bool cab_guardar(const char *dir, CabeceraClaves *c, const uint8_t dek[CLAVE_TAM]);
+
+// --- La versión del formato (V8; pedido tras volver de la V8 a la V7) -----------------------------------------------
+// Una versión de Bóveda que encuentra una bóveda de otra más nueva lo dice claramente y no ofrece «Empezar de cero»
+// (la V7 decía «falta la cabecera de claves o está dañada»). Dos pistas, que se leen SIN la contraseña:
+//  - El byte de versión de la cabecera de claves (tras la magia): la versión que pone, aunque esta no la conozca
+//    (0 si no hay cabecera o no es de Bóveda).
+//  - /carpeta_segura/formato.txt (texto, no es secreto): la versión de la cabecera y de la base de datos que escribió
+//    la última versión que la abrió, por si una versión futura cambia hasta el nombre de los archivos.
+#define CAB_VERSION_MAX   CAB_VERSION_X25519   // la más nueva que abre esta versión
+#define ARCHIVO_FORMATO   "formato.txt"
+#define FORMATO_TAM_MAX   256
+uint8_t cab_version_en_tarjeta(const char *dir);
+bool formato_leer(const char *dir, uint8_t *cab, uint8_t *datos);        // false si no está o no se entiende
+bool formato_guardar(const char *dir, uint8_t cab, uint8_t datos);       // solo escribe si cambia
+// El texto de formato.txt y su lectura (sin la tarjeta: también las pruebas).
+size_t formato_texto(uint8_t cab, uint8_t datos, char *out, size_t n);
+bool formato_entender(const char *txt, size_t n, uint8_t *cab, uint8_t *datos);
 // 'origen': 0 = principal, 1 = se usó la copia (y se reparó la principal).
 bool cab_cargar(const char *dir, CabeceraClaves *c, uint8_t *origen);
 // Autodestrucción/coacción: sobrescribe con el TRNG la cabecera, su copia y sus .tmp, y las borra.
@@ -93,7 +129,9 @@ bool cab_destruir(const char *dir);
 #define CONT_CAB  56
 #define CONT_MAX  (8u * 1024u * 1024u)
 // CONT_GRABACION (0.7.8): audio de la grabadora, cifrado en flujo (modo 1, flujo.h).
-enum TipoContenedor : uint8_t { CONT_BASE_DATOS = 1, CONT_INDICE = 2, CONT_ARCHIVO = 3, CONT_GRABACION = 4, CONT_PRUEBA = 0x50 };
+// CONT_GRAB_INFO (V8): nombre y fecha de una grabación rápida (rapidas.h), cifrado en flujo con la clave pública.
+enum TipoContenedor : uint8_t { CONT_BASE_DATOS = 1, CONT_INDICE = 2, CONT_ARCHIVO = 3, CONT_GRABACION = 4, CONT_GRAB_INFO = 5,
+                                CONT_PRUEBA = 0x50 };
 
 size_t cont_tam(size_t n_claro);   // cabecera + datos + etiqueta
 bool cont_cifrar(const uint8_t dek[CLAVE_TAM], uint8_t tipo, const void *claro, size_t n, uint8_t *out);

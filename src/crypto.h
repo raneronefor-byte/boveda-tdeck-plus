@@ -54,6 +54,16 @@ bool gcm_descifrar(const uint8_t clave[CLAVE_TAM], const uint8_t nonce[NONCE_TAM
                    const void *aad, size_t naad, const void *cifrado, size_t n,
                    const uint8_t tag[TAG_TAM], uint8_t *claro);
 
+// --- X25519 (RFC 7748), para las grabaciones con clave pública (V8) ---------
+// Con mbedtls_ecp (Curve25519) del framework: CONFIG_MBEDTLS_ECDH_C y CURVE25519 vienen activados.
+// Todo en little-endian, como la RFC. 'escalar' se «recorta» como dice la RFC (bits 0-2 y 255 a 0, bit 254 a 1)
+// y al punto 'u' se le quita el bit 255. false si mbedTLS falla, si rechaza el punto o si el resultado sale todo
+// ceros (un punto de orden pequeño: nunca se usa ese secreto). 'out' queda a cero si falla.
+#define X25519_TAM 32
+bool x25519(const uint8_t escalar[X25519_TAM], const uint8_t u[X25519_TAM], uint8_t out[X25519_TAM]);
+// La pública de una privada: x25519(privada, 9).
+bool x25519_publica(const uint8_t privada[X25519_TAM], uint8_t publica[X25519_TAM]);
+
 // --- Generador aleatorio verdadero (TRNG) ------------------------------------
 // En el T-Deck (crypto_esp.cpp): esp_fill_random() entre bootloader_random_enable()
 // y bootloader_random_disable(), con el Wi-Fi apagado y sin lecturas del ADC.

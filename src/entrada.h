@@ -113,3 +113,10 @@ uint32_t entrada_prueba_tecla_hid(uint32_t k);
 void entrada_prueba_bola(int32_t dx, int32_t dy, int8_t boton);
 bool entrada_prueba_gesto_atras_hid();
 const char *entrada_nombre_tecla(uint8_t col, uint8_t fila);    // nombre de una tecla de la matriz
+
+// (V8, 5.9) La luz de la pantalla se apaga a los 30 s mientras se graba. La primera tecla, toque o movimiento de la
+// bola solo la vuelve a encender (no hace nada más). Lo lleva ui_grabadora.cpp (el estado, en la PSRAM).
+//  - LUZ_TECLA y LUZ_MOVER: true si la luz estaba apagada (ya encendida): esa entrada se traga.
+//  - LUZ_TOQUE y LUZ_BOTON ('pulsado' = el dedo o el botón abajo): se traga desde que se pulsa hasta que se suelta.
+enum FuenteLuz : uint8_t { LUZ_TECLA = 0, LUZ_MOVER, LUZ_TOQUE, LUZ_BOTON };
+bool luz_tragar(FuenteLuz f, bool pulsado);

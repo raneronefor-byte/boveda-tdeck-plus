@@ -150,3 +150,54 @@ int mbedtls_gcm_auth_decrypt(mbedtls_gcm_context *c, size_t length, const unsign
 }
 
 void mbedtls_platform_zeroize(void *p, size_t n) { OPENSSL_cleanse(p, n); }
+
+// --- ecp (X25519) ------------------------------------------------------------------------
+void mbedtls_ecp_group_init(mbedtls_ecp_group *g) { g->id = MBEDTLS_ECP_DP_NONE; }
+void mbedtls_ecp_group_free(mbedtls_ecp_group *g) { g->id = MBEDTLS_ECP_DP_NONE; }
+int mbedtls_ecp_group_load(mbedtls_ecp_group *g, mbedtls_ecp_group_id id)
+{
+    if (id != MBEDTLS_ECP_DP_CURVE25519) return -0x4E80;   // MBEDTLS_ERR_ECP_FEATURE_UNAVAILABLE
+    g->id = id;
+    return 0;
+}
+void mbedtls_ecp_point_init(mbedtls_ecp_point *p) { OPENSSL_cleanse(p, sizeof(*p)); }
+void mbedtls_ecp_point_free(mbedtls_ecp_point *p) { OPENSSL_cleanse(p, sizeof(*p)); }
+void mbedtls_mpi_init(mbedtls_mpi *x) { OPENSSL_cleanse(x, sizeof(*x)); }
+void mbedtls_mpi_free(mbedtls_mpi *x) { OPENSSL_cleanse(x, sizeof(*x)); }
+int mbedtls_mpi_read_binary_le(mbedtls_mpi *x, const unsigned char *b, size_t n)
+{
+    if (n > 32) return -0x0008;
+    memset(x->le, 0, 32);
+    memcpy(x->le, b, n);
+    return 0;
+}
+int mbedtls_mpi_write_binary_le(const mbedtls_mpi *x, unsigned char *b, size_t n)
+{
+    if (n < 32) return -0x0008;
+    memset(b, 0, n);
+    memcpy(b, x->le, 32);
+    return 0;
+}
+int mbedtls_mpi_lset(mbedtls_mpi *x, int z)
+{
+    memset(x->le, 0, 32);
+    x->le[0] = (unsigned char)z;
+    return 0;
+}
+unsigned g_ecp_mul_cuenta = 0;   // (pruebas) cuántos X25519 se han calculado: cada uno, ~170 ms en el T-Deck
+int mbedtls_ecp_mul(mbedtls_ecp_group *g, mbedtls_ecp_point *r, const mbedtls_mpi *m, const mbedtls_ecp_point *p,
+                    int (*)(void *, unsigned char *, size_t), void *)
+{
+    g_ecp_mul_cuenta++;
+    if (g->id != MBEDTLS_ECP_DP_CURVE25519) return -0x4F80;   // MBEDTLS_ERR_ECP_BAD_INPUT_DATA
+    EVP_PKEY *k = EVP_PKEY_new_raw_private_key(EVP_PKEY_X25519, nullptr, m->le, 32);
+    EVP_PKEY *q = EVP_PKEY_new_raw_public_key(EVP_PKEY_X25519, nullptr, p->X.le, 32);
+    EVP_PKEY_CTX *c = k ? EVP_PKEY_CTX_new(k, nullptr) : nullptr;
+    size_t n = 32;
+    int ok = c && q && EVP_PKEY_derive_init(c) == 1 && EVP_PKEY_derive_set_peer(c, q) == 1 &&
+             EVP_PKEY_derive(c, r->X.le, &n) == 1 && n == 32;
+    EVP_PKEY_CTX_free(c);
+    EVP_PKEY_free(q);
+    EVP_PKEY_free(k);
+    return ok ? 0 : -0x4C80;   // MBEDTLS_ERR_ECP_INVALID_KEY
+}

@@ -121,6 +121,10 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "E-CIF-12 gcm_cifrar: mbedtls_gcm_crypt_and_tag",   // GCM_CIFRAR_MBEDTLS_GCM_CRYPT_AND
     "E-CIF-13 gcm_descifrar: mbedtls_gcm_setkey",   // GCM_DESCIFRAR_MBEDTLS_GCM_SETKEY
     "E-CIF-14 gcm_descifrar: mbedtls_gcm_auth_decrypt",   // GCM_DESCIFRAR_MBEDTLS_GCM_AUTH
+    "E-CIF-15 x25519: mbedtls_ecp_group_load",   // X25519_MBEDTLS_ECP_GROUP_LOAD
+    "E-CIF-16 x25519: mbedtls_mpi (leer o escribir)",   // X25519_MBEDTLS_MPI
+    "E-CIF-17 x25519: mbedtls_ecp_mul",   // X25519_MBEDTLS_ECP_MUL
+    "E-CIF-18 x25519: el secreto sale todo ceros (clave pública no válida)",   // X25519_SECRETO_CERO
     "E-TRNG-01 trng_llenar: sin iniciar",   // TRNG_LLENAR_SIN_INICIAR
     "E-TRNG-02 trng_llenar: con el Wi-Fi encendido no se usa",   // TRNG_LLENAR_CON_EL_WI_FI
     "E-TRNG-03 trng_llenar: CTR_DRBG",   // TRNG_LLENAR_CTR_DRBG
@@ -159,6 +163,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "E-SD-30 sd: leer por trozos",   // SD_LEER_POR_TROZOS
     "E-SD-31 sd: recortar",   // SD_RECORTAR
     "E-SD-32 sd: cerrar por trozos",   // SD_CERRAR_POR_TROZOS
+    "E-SD-33 sd: mover un archivo",   // SD_MOVER_UN_ARCHIVO
     "El programa falló (y se volvió a arrancar)",   // EL_PROGRAMA_FALLO_Y_SE_VOLVIO_A
     "Lo reinició un ordenador por USB (por el USB de fábrica del chip)",   // LO_REINICIO_UN_ORDENADOR_POR_USB
     "Encendido normal",   // ENCENDIDO_NORMAL
@@ -505,6 +510,11 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "HKDF-SHA256 (RFC 5869, caso 1)",   // HKDF_SHA256_RFC_5869_CASO_1
     "HKDF-SHA256 (RFC 5869, caso 2)",   // HKDF_SHA256_RFC_5869_CASO_2
     "HKDF-SHA256 (RFC 5869, caso 3)",   // HKDF_SHA256_RFC_5869_CASO_3
+    "X25519 (RFC 7748 §5.2, caso 1)",   // X25519_RFC_7748_5_2_CASO_1
+    "X25519 (RFC 7748 §5.2, caso 2)",   // X25519_RFC_7748_5_2_CASO_2
+    "X25519 (RFC 7748 §6.1: dos claves y su secreto)",   // X25519_RFC_7748_6_1_ALICIA_Y_BEATRIZ
+    "X25519 (RFC 7748 §5.2, 1 vuelta)",   // X25519_RFC_7748_5_2_UNA_VUELTA
+    "X25519: rechaza una clave pública de orden pequeño",   // X25519_RECHAZA_PUNTO_DE_ORDEN_PEQUENO
     "Código de recuperación (base32)",   // CODIGO_DE_RECUPERACION_BASE32
     "TRNG: monobit (FIPS 140-2)",   // TRNG_MONOBIT_FIPS_140_2
     "TRNG: póker (FIPS 140-2)",   // TRNG_POKER_FIPS_140_2
@@ -730,10 +740,29 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Nada de audio en claro en la tarjeta; nonces nuevos",   // NADA_DE_AUDIO_EN_CLARO_EN_LA
     "Bloques alterados, movidos, cortados o de más: se rechazan",   // BLOQUES_ALTERADOS_MOVIDOS
     "Corte de luz grabando: se guarda lo grabado",   // CORTE_DE_LUZ_GRABANDO_SE_GUARDA
+    "Con clave pública: cifrado por bloques de ida y vuelta",   // CON_CLAVE_PUBLICA_IDA_Y_VUELTA
+    "Con clave pública: nada de audio en claro y nada repetido",   // CON_CLAVE_PUBLICA_NADA_EN_CLARO
+    "Con clave pública: bloques alterados, movidos o cortados",   // CON_CLAVE_PUBLICA_MANIPULACIONES
+    "Con clave pública: corte de luz grabando",   // CON_CLAVE_PUBLICA_CORTE_DE_LUZ
+    "Con clave pública: solo la abre la privada de su bóveda",   // CON_CLAVE_PUBLICA_QUIEN_LA_ABRE
+    "Grabaciones rápidas: nombre y fecha cifrados, lista y límite",   // GRABACIONES_RAPIDAS_NOMBRE_LIMITE
+    "la cuenta de grabaciones rápidas no cuadra (%u)",   // RAPIDAS_LA_CUENTA_NO_CUADRA
+    "la lista de grabaciones rápidas no cuadra",   // RAPIDAS_LA_LISTA_NO_CUADRA
+    "el nombre o la fecha no se leen bien, se leen con otra DEK o se ven en claro",   // RAPIDAS_EL_NOMBRE_NO_SE_LEE_BIEN
+    "el límite (10 grabaciones o 2 horas) no cuadra",   // RAPIDAS_EL_LIMITE_NO_CUADRA
+    "3 grabaciones: cuenta, lista, nombre y fecha cifrados; límite de 10 o 2 h",   // RAPIDAS_BIEN
+    "la cabecera no es la de clave pública, o dos archivos llevan la misma clave efímera",   // CON_CLAVE_PUBLICA_LA_CABECERA_NO
+    "no se abre con la privada de su bóveda",   // CON_CLAVE_PUBLICA_NO_SE_ABRE_CON
+    "se abre sin la privada de su bóveda (con otra, con la DEK sola o sin privada)",   // CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU
+    "efímera nueva en cada archivo; ni otra privada, ni la DEK sola, ni sin privada",   // CON_CLAVE_PUBLICA_EFIMERA_NUEVA_EN
+    "Con clave pública: suena enseguida con la clave preparada al abrirla",   // MEMO_TITULO
+    "con la clave preparada no se abre sin calcularla otra vez (tardaría en empezar a sonar)",   // MEMO_NO_ABRE_SIN_CALCULAR
+    "la clave preparada de una grabación abre otra (o abre estando a cero)",   // MEMO_ABRE_OTRO
+    "abre esa grabación sin calcular nada (también la copia para escucharla); no abre otra ni a cero",   // MEMO_BIEN
     "Borrado seguro (ceros) de una grabación",   // BORRADO_SEGURO_CEROS_DE_UNA
     "Cabecera .wav para la web",   // CABECERA_WAV_PARA_LA_WEB
     "El .wav de la web, descifrado por trozos",   // EL_WAV_DE_LA_WEB_DESCIFRADO_POR
-    "Límite de 2 minutos y espacio de la microSD",   // LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE
+    "Límite de 2 horas y espacio de la microSD",   // LIMITE_DE_2_HORAS_Y_ESPACIO_DE
     "Mezcla del micrófono y volumen",   // MEZCLA_DEL_MICROFONO_Y_VOLUMEN
     "Filtro de graves de 80 Hz: quita el zumbido, deja la voz",   // FILTRO_DE_GRAVES_DE_80_HZ_QUITA
     "Filtro de muesca: quita un tono fijo y deja lo demás",   // FILTRO_DE_MUESCA_QUITA_UN_TONO
@@ -822,7 +851,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "El .wav de la web: cabecera y cada muestra",   // EL_WAV_DE_LA_WEB_CABECERA_Y_CADA
     "Tecla del micrófono: empieza y para",   // TECLA_DEL_MICROFONO_EMPIEZA_Y
     "Poco espacio en la microSD y límite",   // POCO_ESPACIO_EN_LA_MICROSD_Y
-    "Bloquear mientras graba: se guarda",   // BLOQUEAR_MIENTRAS_GRABA_SE
+    "Bloquear mientras graba: sigue grabando y se cierra al entrar",   // BLOQUEAR_MIENTRAS_GRABA_SE
     "Corte de luz mientras graba: se recupera",   // CORTE_DE_LUZ_MIENTRAS_GRABA_SE
     "Renombrar y borrar (borrado seguro)",   // RENOMBRAR_Y_BORRAR_BORRADO
     "Autodestrucción y coacción las borran",   // AUTODESTRUCCION_Y_COACCION_LAS
@@ -1054,28 +1083,31 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "a medias, entre bloques, completo, bloque dañado, sin cabecera, sin archivo, de otra bóveda: queda lo que descifra y un bloque final nuevo",   // A_MEDIAS_ENTRE_BLOQUES_COMPLETO
     "no se pudo sobrescribir (%u %%)",   // NO_SE_PUDO_SOBRESCRIBIR
     "tras sobrescribir no todo es cero (o cambió de tamaño)",   // TRAS_SOBRESCRIBIR_NO_TODO_ES
+    "si la tarjeta falla una vez al sobrescribir uno largo, no repite ese trozo (no queda todo a cero)",   // SOBRE_FALLA_NO_REPITE
+    "con la tarjeta fallando siempre al sobrescribir, no lo dice o no borra el archivo",   // SOBRE_FALLA_SIEMPRE
     "no se pudo escribir (2)",   // NO_SE_PUDO_ESCRIBIR_2
     "el borrado seguro no lo quita",   // EL_BORRADO_SEGURO_NO_LO_QUITA
     "borrar lo que ya no está debería valer",   // BORRAR_LO_QUE_YA_NO_ESTA_DEBERIA
     "toca algo fuera de /carpeta_segura",   // TOCA_ALGO_FUERA_DE_CARPETA
     "%ld bytes sobrescritos con ceros (comprobado) y borrado; fuera de /carpeta_segura no toca nada",   // BYTES_SOBRESCRITOS_CON_CEROS
     "1 s de audio: el byte %u es %02X (debería %02X)",   // N_1_S_DE_AUDIO_EL_BYTE_ES_DEBERIA
-    "2 min: tamaños mal (%u, %u)",   // N_2_MIN_TAMANOS_MAL
-    "RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 min = %u bytes",   // RIFF_WAVE_PCM_16_BITS_MONO_16
+    "2 h: tamaños mal (%u, %u)",   // N_2_H_TAMANOS_MAL
+    "RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 h = %u bytes",   // RIFF_WAVE_PCM_16_BITS_MONO_16
     "no se abre (%u bytes)",   // NO_SE_ABRE_BYTES
     "el .wav no sale bien (%d trozos, %llu bytes, error %d)",   // EL_WAV_NO_SALE_BIEN_TROZOS_BYTES
     "no se pudo alterar",   // NO_SE_PUDO_ALTERAR
     "con un bloque alterado no se para a tiempo (%d trozos)",   // CON_UN_BLOQUE_ALTERADO_NO_SE
     "abre una que no existe",   // ABRE_UNA_QUE_NO_EXISTE
     "cabecera y 3 bloques descifrados de uno en uno, byte a byte; con un bloque alterado se para ahí",   // CABECERA_Y_3_BLOQUES_DESCIFRADOS
-    "el límite no es de 2 minutos",   // EL_LIMITE_NO_ES_DE_2_MINUTOS
+    "el límite no es de 2 horas (o la copia para oír enseguida no es de 2 minutos)",   // EL_LIMITE_NO_ES_DE_2_HORAS
     "con %llu bytes libres: %u s (deberían %u)",   // CON_BYTES_LIBRES_S_DEBERIAN
     "las etiquetas ocupan más de lo calculado",   // LAS_ETIQUETAS_OCUPAN_MAS_DE_LO
     "1:59 sale «%s»",   // N_1_59_SALE
     "2:00 sale «%s»",   // N_2_00_SALE
+    "2:00:00 sale «%s»",   // N_2_00_00_SALE
     "5:00 sale «%s»",   // N_5_00_SALE
     "duraciones mal",   // DURACIONES_MAL
-    "2 min como mucho (%u bytes); con poco espacio, solo lo que quepa dejando %u MB libres; menos de %u s: no empieza",   // N_2_MIN_COMO_MUCHO_BYTES_CON_POCO
+    "2 h como mucho (%u bytes); con poco espacio, solo lo que quepa dejando %u MB libres; menos de %u s: no empieza",   // N_2_H_COMO_MUCHO_BYTES_CON_POCO
     "la continua no se quita (queda %u)",   // LA_CONTINUA_NO_SE_QUITA_QUEDA
     "un solo canal: pico %u",   // UN_SOLO_CANAL_PICO
     "saturado: %d (debería 32767)",   // SATURADO_DEBERIA_32767
@@ -1109,7 +1141,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "la ganancia no se aplica bien",   // LA_GANANCIA_NO_SE_APLICA_BIEN
     "voz floja → nivel %u, ganancia ×%u (como mucho ×8, nunca baja); los golpes sueltos no cuentan",   // VOZ_FLOJA_NIVEL_GANANCIA_COMO
     "acepta una copia vacía",   // ACEPTA_UNA_COPIA_VACIA
-    "acepta una de más de 2 min",   // ACEPTA_UNA_DE_MAS_DE_2_MIN
+    "la copia acepta una de más de 2 min",   // ACEPTA_UNA_DE_MAS_DE_2_MIN
     "no se prepara",   // NO_SE_PREPARA
     "bloques mal",   // BLOQUES_MAL
     "al empezar no está nada",   // AL_EMPEZAR_NO_ESTA_NADA
@@ -1505,7 +1537,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Primero los cálculos (nombres y claves al azar, códigos QR, sesión de 5 min, tiempos de 10 y 30 min, la lectura del CSV de Google y la API) y que la página no guarda nada en el navegador. Después, en el aparato: crea un certificado, comprueba el generador aleatorio con la radio encendida y enciende Transferir DE VERDAD, con el Wi-Fi propio y https, sobre una bóveda de prueba APARTE. Un «navegador» dentro del propio T-Deck entra con la contraseña mal, con el código QR y con la contraseña bien; crea notas y contraseñas, sube, baja y borra un archivo, importa un CSV falso, comprueba que nada queda sin cifrar en la tarjeta, que la sesión caduca y que bloquear la cierra. Después cambia a http (lo de por defecto), entra otra vez, sube un texto largo y lo lee con «Archivos guardados» del T-Deck. Al final lo apaga y comprueba que no queda nada encendido y que a sus tareas les sobró memoria. Tus datos se apartan y vuelven intactos; los fallos usan un contador de prueba: el tuyo no cambia. Tarda uno o dos minutos.",   // PRIMERO_LOS_CALCULOS_NOMBRES_Y
     "En unos campos de PRUEBA que no se ven: que el teclado ocupa la mitad de abajo con sus 4 capas, que cada tecla escribe lo que enseña (también ñ, Ñ, tildes, ¿ ¡ € °), que Retroceso borra la letra entera, que < y > mueven el cursor, ABC, abc, 1#, ñá y Bloq Mayús, que Intro, \xEF\x80\x8C" ", la X, Alt+C, Atrás, deslizar hacia abajo y tocar fuera lo cierran sin perder lo escrito, que en las contraseñas no sale la burbuja y que todas las letras de las teclas tienen dibujo. Después recorre TODOS los campos del programa: cada uno tiene su icono, y al abrir el teclado el campo sube y se ve; al cerrarlo, todo vuelve a su sitio. Lo que tienen escrito tus campos no se toca. Tarda un par de segundos.",   // EN_UNOS_CAMPOS_DE_PRUEBA_QUE_NO
     "Grabadora de voz",   // GRABADORA_DE_VOZ
-    "Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 minutos, bloquear y cortar la luz mientras graba, renombrar, borrar y la autodestrucción. Al escuchar, la pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido (2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de verdad 3 segundos con la pantalla y la microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se apartan y vuelven intactas. Tarda menos de un minuto.",   // PRIMERO_EL_CIFRADO_POR_TROZOS
+    "Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 horas, que al bloquear sigue grabando (con la clave pública) y cortar la luz mientras graba, una grabación larga leída de la microSD sin cortes, la grabación rápida de la pantalla de la contraseña (límite, oírla justo después, descartar y pasarla a la lista), la luz que se apaga grabando, renombrar, borrar y la autodestrucción. Al escuchar, la pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido (2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de verdad 3 segundos con la pantalla y la microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se apartan y vuelven intactas. Tarda un minuto o dos.",   // PRIMERO_EL_CIFRADO_POR_TROZOS
     "Teclado USB",   // TECLADO_USB
     "Primero, lo que el T-Deck le dice al ordenador que es: solo un teclado (303A:4004), sin puerto serie ni pendrive ni nada más, con un número de serie fijo (no la MAC), y que los cables USB del chip van al teclado y no al USB de fábrica (así ningún ordenador puede reiniciarlo ni ponerlo en modo descarga). Después, la escritura con un ORDENADOR DE MENTIRA dentro del propio T-Deck (nunca escribe nada en tu ordenador): que cada letra pulsa la tecla que debe en español y en inglés (EE. UU.), que nunca pulsa Intro, que el Tab solo va entre el usuario y la contraseña, que lo que no existe en la distribución no se escribe, que el Bloq Mayús del ordenador se quita y se vuelve a poner, cancelar, quitar el cable, la cuenta atrás (sale un momento encima), con la bóveda bloqueada, los botones en gris sin ordenador, que lo que se escribe va a la PSRAM y se borra, el ritmo natural y los ajustes. Tarda unos segundos.",   // PRIMERO_LO_QUE_EL_T_DECK_LE_DICE
     "registro de «Probarlo todo»",   // REGISTRO_DE_PROBARLO_TODO
@@ -1705,6 +1737,9 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Borrando /carpeta_segura (nada más de la tarjeta)…",   // BORRANDO_CARPETA_SEGURA_NADA_MAS
     "\xEF\x8B\xAD" "  Empezar de cero",   // EMPEZAR_DE_CERO_2
     "No se puede abrir la bóveda",   // NO_SE_PUEDE_ABRIR_LA_BOVEDA
+    "Bóveda de una versión más nueva",   // VN_TITULO
+    "La bóveda de esta microSD la abrió una versión más nueva de Bóveda y esta versión no sabe leerla. No está dañada y no se ha borrado nada. (E-BOV-13)",   // VN_TEXTO
+    "Para usarla, vuelve a instalar esa versión (o una más nueva). Si volviste a esta a propósito, pon en la microSD la copia de /carpeta_segura que hiciste antes de instalar la nueva y pulsa «Reintentar».",   // VN_QUE_HACER
     "En /carpeta_segura falta la cabecera de claves (claves.bvk y su copia) o está dañada. Sin ella, lo que hay en esa carpeta no se puede descifrar. (E-BOV-01)",   // EN_CARPETA_SEGURA_FALTA_LA
     "Si tienes una copia de la carpeta en el ordenador, cópiala a la microSD y pulsa Reintentar.\nSi no, «Empezar de cero» borra /carpeta_segura (nada más de la tarjeta) y crea una bóveda nueva.",   // SI_TIENES_UNA_COPIA_DE_LA
     "Bóveda nueva",   // BOVEDA_NUEVA
@@ -2107,6 +2142,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Ha sonado entera, sin cortes.",   // HA_SONADO_ENTERA_SIN_CORTES
     "Grabación borrada (sobrescrita con ceros y borrada).",   // GRABACION_BORRADA_SOBRESCRITA
     "Grabación borrada de la microSD; la lista se arreglará al volver a entrar.",   // GRABACION_BORRADA_DE_LA_MICROSD
+    "Borrada de la microSD, pero la tarjeta falló al sobrescribirla con ceros antes. Va cifrada: sin tu contraseña no se puede oír. (E-AUD-18)",   // BORRADA_SIN_SOBRESCRIBIR_ENTERA
     "Borrando en un momento…",   // BORRANDO_EN_UN_MOMENTO
     "Borrando de forma segura (sobrescribiendo con ceros)…",   // BORRANDO_DE_FORMA_SEGURA
     "Borrando de forma segura… %u %%",   // BORRANDO_DE_FORMA_SEGURA_2
@@ -2121,11 +2157,11 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Parar y guardar",   // PARAR_Y_GUARDAR
     "Guardando…",   // GUARDANDO_2
     "Grabar",   // GRABAR
-    "Tecla del micrófono: empieza y para. Hasta 2 minutos.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_2
+    "Tecla del micrófono: empieza y para. Hasta 2 horas.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_2
     "Tecla del micrófono: empieza y para. Queda muy poco espacio en la microSD.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_3
-    "Tecla del micrófono: empieza y para. Hasta 2 minutos por grabación.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_4
+    "Tecla del micrófono: empieza y para. Hasta 2 horas por grabación.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_4
     "Tecla del micrófono: empieza y para. Hasta %s (lo que cabe en la microSD).",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_5
-    "Cifrado mientras graba. Bloquear, salir o la tecla del micrófono lo paran y lo guardan.",   // CIFRADO_MIENTRAS_GRABA_BLOQUEAR
+    "Cifrado mientras graba. Salir o la tecla del micrófono lo paran y lo guardan. Si se bloquea, sigue grabando.",   // CIFRADO_MIENTRAS_GRABA_BLOQUEAR
     "GRABANDO  %s / %s",   // GRABANDO_TIEMPO
     "Aún no hay grabaciones.",   // AUN_NO_HAY_GRABACIONES
     "Grabadora",   // GRABADORA
@@ -2145,11 +2181,10 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Nombre de la grabación",   // NOMBRE_DE_LA_GRABACION
     "\xEF\x83\x87" "  Guardar nombre",   // GUARDAR_NOMBRE
     "\xEF\x8B\xAD" "  Borrar (borrado seguro)",   // BORRAR_BORRADO_SEGURO
-    "Ya van 2 minutos (lo máximo): se ha parado y guardado.",   // YA_VAN_2_MINUTOS_LO_MAXIMO_SE_HA
+    "Ya van 2 horas (lo máximo): se ha parado y guardado.",   // YA_VAN_2_HORAS_LO_MAXIMO_SE_HA
     "No cabe más en la microSD: se ha parado y guardado.",   // NO_CABE_MAS_EN_LA_MICROSD_SE_HA
     "Batería muy baja: se ha parado y guardado lo grabado.",   // BATERIA_MUY_BAJA_SE_HA_PARADO_Y
     "No llega sonido del micrófono (por ninguna de sus dos parejas).",   // NO_LLEGA_SONIDO_DEL_MICROFONO
-    "Se bloqueó el T-Deck: se ha parado y guardado lo grabado.",   // SE_BLOQUEO_EL_T_DECK_SE_HA
     "la Grabadora sigue ocupada (guardando, recuperando o borrando) tras 30 s",   // LA_GRABADORA_SIGUE_OCUPADA
     "la bóveda de prueba no está lista",   // LA_BOVEDA_DE_PRUEBA_NO_ESTA_2
     "bóveda de prueba en %s",   // BOVEDA_DE_PRUEBA_EN
@@ -2187,6 +2222,8 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Pausa",   // PAUSA_2
     "mientras suena, el botón no dice «Pausa»",   // MIENTRAS_SUENA_EL_BOTON_NO_DICE
     "tarda más de 0,5 s en empezar a sonar",   // TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A
+    "al abrir la grabación no se prepara su clave (así tardaría en empezar a sonar)",   // GP_LLAVE_NO_SE_PREPARA
+    "tarda %lu ms en empezar a sonar (con la clave preparada no debería pasar de 150 ms)",   // GP_TARDA_EN_EMPEZAR
     "«Pausa» no para",   // PAUSA_NO_PARA
     "con la pausa se suelta la copia (debe quedarse hasta terminar o salir)",   // CON_LA_PAUSA_SE_SUELTA_LA_COPIA
     "la pausa no recuerda por dónde iba (byte %lu; iba por el %lu)",   // LA_PAUSA_NO_RECUERDA_POR_DONDE
@@ -2233,7 +2270,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "con la microSD casi llena apunta una grabación",   // CON_LA_MICROSD_CASI_LLENA_APUNTA
     "con 1 GB libre no empieza: %s",   // CON_1_GB_LIBRE_NO_EMPIEZA
     "no termina de guardar",   // NO_TERMINA_DE_GUARDAR
-    "con 1 GB libre el límite es %lu bytes, no 2 min",   // CON_1_GB_LIBRE_EL_LIMITE_ES
+    "con 1 GB libre el límite es %lu bytes, no 2 h",   // CON_1_GB_LIBRE_EL_LIMITE_ES
     "con 1 GB libre avisa de poco espacio",   // CON_1_GB_LIBRE_AVISA_DE_POCO
     "con 40 s libres no empieza: %s",   // CON_40_S_LIBRES_NO_EMPIEZA
     "solo caben 0:40",   // SOLO_CABEN_0_40
@@ -2247,7 +2284,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "el bloqueo se queda esperando a la Grabadora",   // EL_BLOQUEO_SE_QUEDA_ESPERANDO_A
     "al bloquear no se guarda lo grabado",   // AL_BLOQUEAR_NO_SE_GUARDA_LO
     "tras releer la base de datos no está como guardada",   // TRAS_RELEER_LA_BASE_DE_DATOS_NO
-    "al bloquear se para y se guarda lo grabado (%s)",   // AL_BLOQUEAR_SE_PARA_Y_SE_GUARDA
+    "con la clave pública; al bloquear sigue grabando sin la bóveda y, al volver a entrar, queda entera en la lista (%s)",   // AL_BLOQUEAR_SIGUE_GRABANDO
     "no escribe en la microSD",   // NO_ESCRIBE_EN_LA_MICROSD
     "el escritor no para",   // EL_ESCRITOR_NO_PARA
     "no se pudo preparar el corte en la tarjeta",   // NO_SE_PUDO_PREPARAR_EL_CORTE_EN
@@ -3239,6 +3276,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "tus notas y contraseñas, iguales que antes (también tus archivos de la tarjeta)",   // TUS_NOTAS_Y_CONTRASENAS_IGUALES
     "La bóveda no está abierta.",   // LA_BOVEDA_NO_ESTA_ABIERTA_3
     "Abriendo la bóveda… Un momento.",   // ABRIENDO_LA_BOVEDA_UN_MOMENTO
+    "Estos datos son de una versión más nueva de Bóveda: esta no sabe leerlos y no guarda nada encima. Vuelve a instalar esa versión (o una más nueva). (E-BD-20)",   // BD_NUEVA_AVISO
     "No se puede leer la base de datos: no se guarda nada encima (mira Notas). (E-BD-07)",   // NO_SE_PUEDE_LEER_LA_BASE_DE_3
     "Guardando… Un momento.",   // GUARDANDO_UN_MOMENTO
     "Idioma · Language",   // IDIOMA_LANGUAGE
@@ -3454,6 +3492,56 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "al cerrarse se queda algo pulsado en el ordenador",   // SB_P_TR_NO_SUELTA
     "después de cerrarse ya no envía las teclas al ordenador",   // SB_P_TR_NO_SIGUE
     "suelta Ctrl y el botón, y las teclas siguen yendo al ordenador",   // SB_P_TR_BIEN
+    "Grabación rápida",   // RAPIDA_TITULO
+    "Guardada y cifrada (%s). Puedes oírla aquí ahora; al entrar con tu contraseña, estará en la Grabadora.",   // RAPIDA_GUARDADA
+    "Guardada y cifrada. Al entrar con tu contraseña, estará en la lista de la Grabadora.",   // RAPIDA_GUARDADA_AL_ENTRAR
+    "Se llegó al límite sin contraseña (10 grabaciones o 2 horas en total): se ha parado y guardado.",   // RAPIDA_LIMITE_PARADA
+    "No se puede grabar sin contraseña: la clave de las grabaciones de la microSD no es la que apuntó este T-Deck. Entra con tu contraseña. (E-BOV-12)",   // RAPIDA_CLAVE_NO_COINCIDE
+    "Entra con tu contraseña para grabar más.",   // RAPIDA_ENTRA_PARA_GRABAR_MAS
+    "Sin contraseña: hasta 10 grabaciones o 2 horas en total. Queda: %s. Se guardan cifradas; oírlas después pide la contraseña.",   // RAPIDA_INFO
+    "Cifrado mientras graba. A los 30 s se apaga la luz de la pantalla: toca cualquier tecla para verla.",   // RAPIDA_INFO_GRABANDO
+    "Sigue la grabación de la Grabadora (la bóveda está bloqueada). Al parar se guarda; al entrar, estará en su lista.",   // RAPIDA_INFO_SUELTA
+    "Para primero la grabación.",   // RAPIDA_PARA_PRIMERO
+    "Descartar",   // RAPIDA_DESCARTAR
+    "¿Descartar la grabación que acabas de hacer? Se borra de forma segura. Las anteriores no se tocan.",   // RAPIDA_DESCARTAR_PREGUNTA
+    "Descartada: borrada de forma segura.",   // RAPIDA_DESCARTADA
+    "No se pudo borrar de la microSD (¿se ha quitado?). Sigue cifrada en la tarjeta: al entrar con tu contraseña pasará a la Grabadora y podrás borrarla allí. (E-AUD-19)",   // RAPIDA_NO_SE_PUDO_DESCARTAR
+    "Ya no se puede oír aquí: entra con tu contraseña para oírla en la Grabadora.",   // RAPIDA_YA_NO_SE_PUEDE_OIR
+    "Grabación rápida",   // RAPIDA_NOMBRE_SIN_HORA
+    "¡Ojo! Lo que escribas va al ORDENADOR, no a la Bóveda: nunca escribas aquí tu contraseña. Se cierra solo a los 5 min sin usar.",   // TR_AVISO_DESDE_LOGIN
+    "no graba con la clave pública de la bóveda (modo 2)",   // NO_VA_CON_LA_CLAVE_PUBLICA
+    "al bloquear se para la grabación (tenía que seguir)",   // AL_BLOQUEAR_SE_PARA_LA_GRABACION
+    "con la bóveda cerrada no sigue escribiendo en la microSD",   // CON_LA_BOVEDA_CERRADA_NO_SIGUE
+    "Escuchar una de más de 2 min leyendo la microSD (pantalla redibujándose): ni un corte",   // ESCUCHAR_MAS_DE_2_MIN_LEYENDO
+    "no empieza a sonar leyendo la microSD: %s",   // NO_EMPIEZA_LEYENDO_LA_MICROSD
+    "tarda más de 3 s en empezar a sonar",   // TARDA_MAS_DE_3_S_EN_EMPEZAR
+    "2 min 5 s leyendo la microSD por trozos grandes: empieza en %lu ms y suena hasta el final sin cortes",   // LARGA_DE_LA_MICROSD_BIEN
+    "Grabación rápida: sin índice, oírla solo con su clave, «Descartar» y pasar a la lista",   // GRABACION_RAPIDA_PRUEBA
+    "al parar no queda para oírla justo después",   // RAPIDA_P_NO_QUEDA_PARA_OIR
+    "la rápida aparece en el índice antes de entrar",   // RAPIDA_P_VA_AL_INDICE
+    "el nombre y la fecha no se leen con la DEK",   // RAPIDA_P_NOMBRE
+    "no se oye entera justo después: %s",   // RAPIDA_P_NO_SE_OYE
+    "después de olvidarla, se abre sin la DEK",   // RAPIDA_P_SE_ABRE_SIN_CLAVE
+    "«Descartar» no la borra",   // RAPIDA_P_DESCARTAR_NO_BORRA
+    "«Descartar» dice: «%s»",   // RAPIDA_P_DESCARTAR_AVISO
+    "«Descartar» borra también la anterior",   // RAPIDA_P_DESCARTAR_BORRA_OTRA
+    "al entrar no pasa a la lista de la Grabadora",   // RAPIDA_P_NO_PASA
+    "en la lista, el nombre, la fecha o la duración no cuadran",   // RAPIDA_P_NOMBRE_O_DURACION
+    "se queda también en la carpeta de las rápidas",   // RAPIDA_P_SE_QUEDA
+    "graba sin índice, se oye entera solo con su clave, después ya no; «Descartar» borra solo esa; al entrar pasa a la lista (%s)",   // RAPIDA_P_BIEN
+    "La luz al grabar: la primera tecla, toque o movimiento solo la enciende",   // LUZ_AL_GRABAR_PRUEBA
+    "con la luz encendida se traga una tecla o un toque",   // LUZ_P_CON_LUZ
+    "con la luz apagada, una tecla no la enciende",   // LUZ_P_TECLA
+    "la tecla siguiente también se pierde",   // LUZ_P_SEGUNDA
+    "el toque o el botón (%d) no se traga entero hasta soltarlo",   // LUZ_P_TOQUE
+    "mover la bola no enciende la luz",   // LUZ_P_MOVER
+    "apagada, la primera tecla, toque, clic o movimiento solo la enciende; lo siguiente ya funciona",   // LUZ_P_BIEN
+    "Desde la pantalla de la contraseña: aviso, se cierra a los 5 min sin usar",   // TR_P_DESDE_LOGIN
+    "se ve sin entrar cuando no se abrió desde la pantalla de la contraseña (o al revés)",   // TR_P_LOGIN_PUBLICA
+    "no sale el aviso de que lo tecleado va al ordenador",   // TR_P_LOGIN_AVISO
+    "la cuenta de los 5 minutos sin usar no cuadra",   // TR_P_LOGIN_CADUCA
+    "una tecla no cuenta como uso",   // TR_P_LOGIN_USO
+    "se ve sin entrar solo si se abrió desde allí, con el aviso; se cierra a los 5 min sin usar y cada tecla cuenta como uso",   // TR_P_LOGIN_BIEN
     "",
 };
 
@@ -3575,6 +3663,10 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "E-CIF-12 gcm_cifrar: mbedtls_gcm_crypt_and_tag",   // GCM_CIFRAR_MBEDTLS_GCM_CRYPT_AND
     "E-CIF-13 gcm_descifrar: mbedtls_gcm_setkey",   // GCM_DESCIFRAR_MBEDTLS_GCM_SETKEY
     "E-CIF-14 gcm_descifrar: mbedtls_gcm_auth_decrypt",   // GCM_DESCIFRAR_MBEDTLS_GCM_AUTH
+    "E-CIF-15 x25519: mbedtls_ecp_group_load",   // X25519_MBEDTLS_ECP_GROUP_LOAD
+    "E-CIF-16 x25519: mbedtls_mpi (read or write)",   // X25519_MBEDTLS_MPI
+    "E-CIF-17 x25519: mbedtls_ecp_mul",   // X25519_MBEDTLS_ECP_MUL
+    "E-CIF-18 x25519: the shared secret is all zeros (invalid public key)",   // X25519_SECRETO_CERO
     "E-TRNG-01 trng_llenar: not started",   // TRNG_LLENAR_SIN_INICIAR
     "E-TRNG-02 trng_llenar: not used while Wi-Fi is on",   // TRNG_LLENAR_CON_EL_WI_FI
     "E-TRNG-03 trng_llenar: CTR_DRBG",   // TRNG_LLENAR_CTR_DRBG
@@ -3613,6 +3705,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "E-SD-30 sd: read in chunks",   // SD_LEER_POR_TROZOS
     "E-SD-31 sd: truncate",   // SD_RECORTAR
     "E-SD-32 sd: close in chunks",   // SD_CERRAR_POR_TROZOS
+    "E-SD-33 sd: move a file",   // SD_MOVER_UN_ARCHIVO
     "The program crashed (and was restarted)",   // EL_PROGRAMA_FALLO_Y_SE_VOLVIO_A
     "Restarted by a computer over USB (through the chip's factory USB)",   // LO_REINICIO_UN_ORDENADOR_POR_USB
     "Normal power-on",   // ENCENDIDO_NORMAL
@@ -3959,6 +4052,11 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "HKDF-SHA256 (RFC 5869, case 1)",   // HKDF_SHA256_RFC_5869_CASO_1
     "HKDF-SHA256 (RFC 5869, case 2)",   // HKDF_SHA256_RFC_5869_CASO_2
     "HKDF-SHA256 (RFC 5869, case 3)",   // HKDF_SHA256_RFC_5869_CASO_3
+    "X25519 (RFC 7748 §5.2, case 1)",   // X25519_RFC_7748_5_2_CASO_1
+    "X25519 (RFC 7748 §5.2, case 2)",   // X25519_RFC_7748_5_2_CASO_2
+    "X25519 (RFC 7748 §6.1: two keys and their secret)",   // X25519_RFC_7748_6_1_ALICIA_Y_BEATRIZ
+    "X25519 (RFC 7748 §5.2, 1 iteration)",   // X25519_RFC_7748_5_2_UNA_VUELTA
+    "X25519: rejects a small-order public key",   // X25519_RECHAZA_PUNTO_DE_ORDEN_PEQUENO
     "Recovery code (base32)",   // CODIGO_DE_RECUPERACION_BASE32
     "TRNG: monobit (FIPS 140-2)",   // TRNG_MONOBIT_FIPS_140_2
     "TRNG: poker (FIPS 140-2)",   // TRNG_POKER_FIPS_140_2
@@ -4184,10 +4282,29 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "No plain audio on the card; new nonces",   // NADA_DE_AUDIO_EN_CLARO_EN_LA
     "Tampered, moved, cut or extra blocks: rejected",   // BLOQUES_ALTERADOS_MOVIDOS
     "Power cut while recording: what was recorded is saved",   // CORTE_DE_LUZ_GRABANDO_SE_GUARDA
+    "With public key: block encryption round trip",   // CON_CLAVE_PUBLICA_IDA_Y_VUELTA
+    "With public key: no plain audio and nothing repeated",   // CON_CLAVE_PUBLICA_NADA_EN_CLARO
+    "With public key: altered, moved or cut blocks",   // CON_CLAVE_PUBLICA_MANIPULACIONES
+    "With public key: power cut while recording",   // CON_CLAVE_PUBLICA_CORTE_DE_LUZ
+    "With public key: only its vault's private key opens it",   // CON_CLAVE_PUBLICA_QUIEN_LA_ABRE
+    "Quick recordings: encrypted name and date, list and limit",   // GRABACIONES_RAPIDAS_NOMBRE_LIMITE
+    "the quick recordings count does not match (%u)",   // RAPIDAS_LA_CUENTA_NO_CUADRA
+    "the quick recordings list does not match",   // RAPIDAS_LA_LISTA_NO_CUADRA
+    "the name or date are not read correctly, are read with another DEK or are visible in plain text",   // RAPIDAS_EL_NOMBRE_NO_SE_LEE_BIEN
+    "the limit (10 recordings or 2 hours) does not match",   // RAPIDAS_EL_LIMITE_NO_CUADRA
+    "3 recordings: count, list, encrypted name and date; limit of 10 or 2 h",   // RAPIDAS_BIEN
+    "the header is not the public-key one, or two files have the same ephemeral key",   // CON_CLAVE_PUBLICA_LA_CABECERA_NO
+    "it does not open with its vault's private key",   // CON_CLAVE_PUBLICA_NO_SE_ABRE_CON
+    "it opens without its vault's private key (with another one, with the DEK alone or with none)",   // CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU
+    "new ephemeral key in each file; not another private key, nor the DEK alone, nor without a private key",   // CON_CLAVE_PUBLICA_EFIMERA_NUEVA_EN
+    "With public key: plays at once with the key prepared when opening it",   // MEMO_TITULO
+    "with the prepared key it does not open without computing it again (it would be slow to start playing)",   // MEMO_NO_ABRE_SIN_CALCULAR
+    "the prepared key of one recording opens another (or opens when zeroed)",   // MEMO_ABRE_OTRO
+    "opens that recording without computing anything (also the copy for playing it); does not open another nor when zeroed",   // MEMO_BIEN
     "Secure erase (zeros) of a recording",   // BORRADO_SEGURO_CEROS_DE_UNA
     ".wav header for the web",   // CABECERA_WAV_PARA_LA_WEB
     "The web .wav, decrypted in chunks",   // EL_WAV_DE_LA_WEB_DESCIFRADO_POR
-    "2-minute limit and microSD space",   // LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE
+    "2-hour limit and microSD space",   // LIMITE_DE_2_HORAS_Y_ESPACIO_DE
     "Microphone mix and volume",   // MEZCLA_DEL_MICROFONO_Y_VOLUMEN
     "80 Hz low-cut filter: removes the hum, keeps the voice",   // FILTRO_DE_GRAVES_DE_80_HZ_QUITA
     "Notch filter: removes a fixed tone and keeps the rest",   // FILTRO_DE_MUESCA_QUITA_UN_TONO
@@ -4276,7 +4393,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "The web .wav: header and every sample",   // EL_WAV_DE_LA_WEB_CABECERA_Y_CADA
     "Microphone key: starts and stops",   // TECLA_DEL_MICROFONO_EMPIEZA_Y
     "Little space on the microSD and limit",   // POCO_ESPACIO_EN_LA_MICROSD_Y
-    "Lock while recording: it is saved",   // BLOQUEAR_MIENTRAS_GRABA_SE
+    "Lock while recording: it keeps recording and is closed on sign-in",   // BLOQUEAR_MIENTRAS_GRABA_SE
     "Power cut while recording: it is recovered",   // CORTE_DE_LUZ_MIENTRAS_GRABA_SE
     "Rename and delete (secure erase)",   // RENOMBRAR_Y_BORRAR_BORRADO
     "Self-destruct and duress delete them",   // AUTODESTRUCCION_Y_COACCION_LAS
@@ -4508,28 +4625,31 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "half-written, between blocks, complete, damaged block, no header, no file, from another vault: what decrypts is kept, plus a new final block",   // A_MEDIAS_ENTRE_BLOQUES_COMPLETO
     "could not overwrite (%u %%)",   // NO_SE_PUDO_SOBRESCRIBIR
     "after overwriting, not everything is zero (or the size changed)",   // TRAS_SOBRESCRIBIR_NO_TODO_ES
+    "if the card fails once while overwriting a long one, it does not repeat that piece (not everything ends up zero)",   // SOBRE_FALLA_NO_REPITE
+    "with the card always failing while overwriting, it does not say so or does not delete the file",   // SOBRE_FALLA_SIEMPRE
     "could not write (2)",   // NO_SE_PUDO_ESCRIBIR_2
     "secure deletion does not remove it",   // EL_BORRADO_SEGURO_NO_LO_QUITA
     "deleting what is no longer there should succeed",   // BORRAR_LO_QUE_YA_NO_ESTA_DEBERIA
     "touches something outside /carpeta_segura",   // TOCA_ALGO_FUERA_DE_CARPETA
     "%ld bytes overwritten with zeros (checked) and deleted; nothing outside /carpeta_segura is touched",   // BYTES_SOBRESCRITOS_CON_CEROS
     "1 s of audio: byte %u is %02X (should be %02X)",   // N_1_S_DE_AUDIO_EL_BYTE_ES_DEBERIA
-    "2 min: wrong sizes (%u, %u)",   // N_2_MIN_TAMANOS_MAL
-    "RIFF/WAVE PCM 16-bit mono 16 kHz, byte by byte; 2 min = %u bytes",   // RIFF_WAVE_PCM_16_BITS_MONO_16
+    "2 h: wrong sizes (%u, %u)",   // N_2_H_TAMANOS_MAL
+    "RIFF/WAVE PCM 16-bit mono 16 kHz, byte by byte; 2 h = %u bytes",   // RIFF_WAVE_PCM_16_BITS_MONO_16
     "does not open (%u bytes)",   // NO_SE_ABRE_BYTES
     "the .wav does not come out right (%d chunks, %llu bytes, error %d)",   // EL_WAV_NO_SALE_BIEN_TROZOS_BYTES
     "could not alter",   // NO_SE_PUDO_ALTERAR
     "with an altered block it does not stop in time (%d chunks)",   // CON_UN_BLOQUE_ALTERADO_NO_SE
     "opens one that does not exist",   // ABRE_UNA_QUE_NO_EXISTE
     "header and 3 blocks decrypted one at a time, byte by byte; with an altered block it stops there",   // CABECERA_Y_3_BLOQUES_DESCIFRADOS
-    "the limit is not 2 minutes",   // EL_LIMITE_NO_ES_DE_2_MINUTOS
+    "the limit is not 2 hours (or the copy to play at once is not 2 minutes)",   // EL_LIMITE_NO_ES_DE_2_HORAS
     "with %llu bytes free: %u s (should be %u)",   // CON_BYTES_LIBRES_S_DEBERIAN
     "the tags take more than calculated",   // LAS_ETIQUETAS_OCUPAN_MAS_DE_LO
     "1:59 gives \"%s\"",   // N_1_59_SALE
     "2:00 gives \"%s\"",   // N_2_00_SALE
+    "2:00:00 gives \"%s\"",   // N_2_00_00_SALE
     "5:00 gives \"%s\"",   // N_5_00_SALE
     "wrong durations",   // DURACIONES_MAL
-    "2 min at most (%u bytes); with little space, only what fits, leaving %u MB free; less than %u s: it does not start",   // N_2_MIN_COMO_MUCHO_BYTES_CON_POCO
+    "2 h at most (%u bytes); with little space, only what fits, leaving %u MB free; less than %u s: it does not start",   // N_2_H_COMO_MUCHO_BYTES_CON_POCO
     "the DC offset is not removed (%u left)",   // LA_CONTINUA_NO_SE_QUITA_QUEDA
     "a single channel: peak %u",   // UN_SOLO_CANAL_PICO
     "clipped: %d (should be 32767)",   // SATURADO_DEBERIA_32767
@@ -4563,7 +4683,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "the gain is not applied correctly",   // LA_GANANCIA_NO_SE_APLICA_BIEN
     "quiet voice → level %u, gain ×%u (at most ×8, never lowers it); isolated knocks do not count",   // VOZ_FLOJA_NIVEL_GANANCIA_COMO
     "accepts an empty copy",   // ACEPTA_UNA_COPIA_VACIA
-    "accepts one longer than 2 min",   // ACEPTA_UNA_DE_MAS_DE_2_MIN
+    "the copy accepts one longer than 2 min",   // ACEPTA_UNA_DE_MAS_DE_2_MIN
     "does not get ready",   // NO_SE_PREPARA
     "wrong blocks",   // BLOQUES_MAL
     "nothing is there at the start",   // AL_EMPEZAR_NO_ESTA_NADA
@@ -4959,7 +5079,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "First the calculations (random names and keys, QR codes, 5-min session, 10 and 30 min times, reading the Google CSV and the API) and that the page saves nothing in the browser. Then, on the device: it creates a certificate, checks the random generator with the radio on and turns Transfer on FOR REAL, with its own Wi-Fi and https, on a SEPARATE test vault. A \"browser\" inside the T-Deck itself logs in with the wrong password, with the QR code and with the right password; it creates notes and passwords, uploads, downloads and deletes a file, imports a fake CSV, and checks that nothing is left unencrypted on the card, that the session expires and that locking closes it. Then it switches to http (the default), logs in again, uploads a long text and reads it with the T-Deck's \"Saved files\". At the end it turns it off and checks that nothing is left on and that its tasks had memory to spare. Your data is set aside and comes back intact; the failures use a test counter: yours does not change. It takes one or two minutes.",   // PRIMERO_LOS_CALCULOS_NOMBRES_Y
     "In some TEST fields that are not shown: that the keyboard takes the bottom half with its 4 layers, that each key types what it shows (also ñ, Ñ, accents, ¿ ¡ € °), that Backspace deletes the whole letter, that < and > move the cursor, ABC, abc, 1#, ñá and Caps Lock, that Enter, \xEF\x80\x8C" ", the X, Alt+C, Back, swiping down and tapping outside close it without losing what was typed, that in passwords the bubble does not appear and that all the letters on the keys have a drawing. Then it goes through ALL the fields of the program: each one has its icon, and when the keyboard opens the field moves up and can be seen; when it closes, everything goes back to its place. What your fields contain is not touched. It takes a couple of seconds.",   // EN_UNOS_CAMPOS_DE_PRUEBA_QUE_NO
     "Voice recorder",   // GRABADORA_DE_VOZ
-    "First the chunked encryption with FAKE audio in a test folder: that it decrypts the same, that nothing can be read in plain text, that no nonce is repeated, that it detects changed, removed or reordered chunks, that after a power cut what was recorded is recovered, secure deletion, the .wav, the filters (low end and hum), that if the card fails once it retries without losing anything, and the calculations. Then the real screens on the SEPARATE test vault, always with fake audio: recording with the red warning, playing (with the PSRAM copy: that it starts right away, pause, skips; and without it, in chunks), that the copy is zeroed when leaving, locking and deleting, the microphone key, low space and the 2-minute limit, locking and cutting the power while recording, renaming, deleting and self-destruct. While playing, the screen is redrawn completely nonstop and not a single chunk of sound must be lost. At the end, the microphone registers (that the chip accepts them and, if they can be read, that the gain is right), each microphone pair separately (half a second each), that Low and High really change the level, the hum (2 seconds of silence: if a fixed tone is heard, it is removed from the following recordings), the real microphone for 3 seconds with the screen and the microSD working at the same time (nothing is saved: only the lost chunks are counted) and a short tone through the speaker, to see that there are no dropouts and that they use little internal RAM and release it when they stop. Your recordings are set aside and come back intact. It takes less than a minute.",   // PRIMERO_EL_CIFRADO_POR_TROZOS
+    "First the chunked encryption with FAKE audio in a test folder: that it decrypts the same, that nothing can be read in plain text, that no nonce is repeated, that it detects changed, removed or reordered chunks, that after a power cut what was recorded is recovered, secure deletion, the .wav, the filters (low end and hum), that if the card fails once it retries without losing anything, and the calculations. Then the real screens on the SEPARATE test vault, always with fake audio: recording with the red warning, playing (with the PSRAM copy: that it starts right away, pause, skips; and without it, in chunks), that the copy is zeroed when leaving, locking and deleting, the microphone key, low space and the 2-hour limit, that it keeps recording when locked (with the public key) and cutting the power while recording, a long recording read from the microSD without dropouts, quick recording from the password screen (limit, playing it right after, discarding and moving it to the list), the screen light turning off while recording, renaming, deleting and self-destruct. While playing, the screen is redrawn completely nonstop and not a single chunk of sound must be lost. At the end, the microphone registers (that the chip accepts them and, if they can be read, that the gain is right), each microphone pair separately (half a second each), that Low and High really change the level, the hum (2 seconds of silence: if a fixed tone is heard, it is removed from the following recordings), the real microphone for 3 seconds with the screen and the microSD working at the same time (nothing is saved: only the lost chunks are counted) and a short tone through the speaker, to see that there are no dropouts and that they use little internal RAM and release it when they stop. Your recordings are set aside and come back intact. It takes one or two minutes.",   // PRIMERO_EL_CIFRADO_POR_TROZOS
     "USB keyboard",   // TECLADO_USB
     "First, what the T-Deck tells the computer it is: only a keyboard (303A:4004), with no serial port, no USB drive and nothing else, with a fixed serial number (not the MAC), and that the chip's USB wires go to the keyboard and not to the factory USB (so no computer can restart it or put it in download mode). Then, typing with a PRETEND COMPUTER inside the T-Deck itself (it never types anything on your computer): that each letter presses the right key in Spanish and in English (US), that it never presses Enter, that Tab only goes between the username and the password, that what does not exist in the layout is not typed, that the computer's Caps Lock is turned off and back on, cancelling, unplugging the cable, the countdown (it appears on top for a moment), with the vault locked, the buttons greyed out without a computer, that what is typed goes to PSRAM and is erased, the natural rhythm and the settings. It takes a few seconds.",   // PRIMERO_LO_QUE_EL_T_DECK_LE_DICE
     "\"Test everything\" log",   // REGISTRO_DE_PROBARLO_TODO
@@ -5159,6 +5279,9 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Deleting /carpeta_segura (nothing else on the card)…",   // BORRANDO_CARPETA_SEGURA_NADA_MAS
     "\xEF\x8B\xAD" "  Start from scratch",   // EMPEZAR_DE_CERO_2
     "The vault cannot be opened",   // NO_SE_PUEDE_ABRIR_LA_BOVEDA
+    "Vault from a newer version",   // VN_TITULO
+    "The vault on this microSD was opened by a newer version of Bóveda, and this version cannot read it. It is not damaged and nothing has been deleted. (E-BOV-13)",   // VN_TEXTO
+    "To use it, install that version again (or a newer one). If you came back to this one on purpose, put on the microSD the copy of /carpeta_segura you made before installing the new one and press \"Retry\".",   // VN_QUE_HACER
     "In /carpeta_segura the key header (claves.bvk and its copy) is missing or damaged. Without it, what is in that folder cannot be decrypted. (E-BOV-01)",   // EN_CARPETA_SEGURA_FALTA_LA
     "If you have a copy of the folder on the computer, copy it to the microSD and press Retry.\nIf not, \"Start from scratch\" deletes /carpeta_segura (nothing else on the card) and creates a new vault.",   // SI_TIENES_UNA_COPIA_DE_LA
     "New vault",   // BOVEDA_NUEVA
@@ -5561,6 +5684,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "It played completely, without dropouts.",   // HA_SONADO_ENTERA_SIN_CORTES
     "Recording deleted (overwritten with zeros and deleted).",   // GRABACION_BORRADA_SOBRESCRITA
     "Recording deleted from the microSD; the list will be fixed when you come back.",   // GRABACION_BORRADA_DE_LA_MICROSD
+    "Deleted from the microSD, but the card failed while overwriting it with zeros first. It is encrypted: it cannot be played without your password. (E-AUD-18)",   // BORRADA_SIN_SOBRESCRIBIR_ENTERA
     "Deleting in a moment…",   // BORRANDO_EN_UN_MOMENTO
     "Deleting securely (overwriting with zeros)…",   // BORRANDO_DE_FORMA_SEGURA
     "Deleting securely… %u %%",   // BORRANDO_DE_FORMA_SEGURA_2
@@ -5575,11 +5699,11 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Stop and save",   // PARAR_Y_GUARDAR
     "Saving…",   // GUARDANDO_2
     "Record",   // GRABAR
-    "Microphone key: starts and stops. Up to 2 minutes.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_2
+    "Microphone key: starts and stops. Up to 2 hours.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_2
     "Microphone key: starts and stops. There is very little space left on the microSD.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_3
-    "Microphone key: starts and stops. Up to 2 minutes per recording.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_4
+    "Microphone key: starts and stops. Up to 2 hours per recording.",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_4
     "Microphone key: starts and stops. Up to %s (what fits on the microSD).",   // TECLA_DEL_MICROFONO_EMPIEZA_Y_5
-    "Encrypted while recording. Locking, leaving or the microphone key stop it and save it.",   // CIFRADO_MIENTRAS_GRABA_BLOQUEAR
+    "Encrypted while recording. Leaving or the microphone key stop it and save it. If it locks, it keeps recording.",   // CIFRADO_MIENTRAS_GRABA_BLOQUEAR
     "RECORDING  %s / %s",   // GRABANDO_TIEMPO
     "No recordings yet.",   // AUN_NO_HAY_GRABACIONES
     "Recorder",   // GRABADORA
@@ -5599,11 +5723,10 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Recording name",   // NOMBRE_DE_LA_GRABACION
     "\xEF\x83\x87" "  Save name",   // GUARDAR_NOMBRE
     "\xEF\x8B\xAD" "  Delete (secure deletion)",   // BORRAR_BORRADO_SEGURO
-    "2 minutes reached (the maximum): it has stopped and saved.",   // YA_VAN_2_MINUTOS_LO_MAXIMO_SE_HA
+    "2 hours reached (the maximum): it has stopped and saved.",   // YA_VAN_2_HORAS_LO_MAXIMO_SE_HA
     "Nothing more fits on the microSD: it has stopped and saved.",   // NO_CABE_MAS_EN_LA_MICROSD_SE_HA
     "Battery very low: it has stopped and saved what was recorded.",   // BATERIA_MUY_BAJA_SE_HA_PARADO_Y
     "No sound is coming from the microphone (through either of its two pairs).",   // NO_LLEGA_SONIDO_DEL_MICROFONO
-    "The T-Deck locked: it has stopped and saved what was recorded.",   // SE_BLOQUEO_EL_T_DECK_SE_HA
     "the Recorder is still busy (saving, recovering or deleting) after 30 s",   // LA_GRABADORA_SIGUE_OCUPADA
     "the test vault is not ready",   // LA_BOVEDA_DE_PRUEBA_NO_ESTA_2
     "test vault in %s",   // BOVEDA_DE_PRUEBA_EN
@@ -5641,6 +5764,8 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Pause",   // PAUSA_2
     "while playing, the button does not say \"Pause\"",   // MIENTRAS_SUENA_EL_BOTON_NO_DICE
     "it takes more than 0.5 s to start playing",   // TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A
+    "opening the recording does not prepare its key (so it would be slow to start playing)",   // GP_LLAVE_NO_SE_PREPARA
+    "it takes %lu ms to start playing (with the key prepared it should not take more than 150 ms)",   // GP_TARDA_EN_EMPEZAR
     "\"Pause\" does not stop",   // PAUSA_NO_PARA
     "with the pause the copy is released (it must stay until it finishes or you leave)",   // CON_LA_PAUSA_SE_SUELTA_LA_COPIA
     "the pause does not remember where it was (byte %lu; it was at %lu)",   // LA_PAUSA_NO_RECUERDA_POR_DONDE
@@ -5687,7 +5812,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "with the microSD almost full it adds a recording",   // CON_LA_MICROSD_CASI_LLENA_APUNTA
     "with 1 GB free it does not start: %s",   // CON_1_GB_LIBRE_NO_EMPIEZA
     "does not finish saving",   // NO_TERMINA_DE_GUARDAR
-    "with 1 GB free the limit is %lu bytes, not 2 min",   // CON_1_GB_LIBRE_EL_LIMITE_ES
+    "with 1 GB free the limit is %lu bytes, not 2 h",   // CON_1_GB_LIBRE_EL_LIMITE_ES
     "with 1 GB free it warns of little space",   // CON_1_GB_LIBRE_AVISA_DE_POCO
     "with 40 s free it does not start: %s",   // CON_40_S_LIBRES_NO_EMPIEZA
     "only 0:40 fit",   // SOLO_CABEN_0_40
@@ -5701,7 +5826,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "locking gets stuck waiting for the Recorder",   // EL_BLOQUEO_SE_QUEDA_ESPERANDO_A
     "when locking, what was recorded is not saved",   // AL_BLOQUEAR_NO_SE_GUARDA_LO
     "after rereading the database it is not marked as saved",   // TRAS_RELEER_LA_BASE_DE_DATOS_NO
-    "when locking it stops and saves what was recorded (%s)",   // AL_BLOQUEAR_SE_PARA_Y_SE_GUARDA
+    "with the public key; when locking it keeps recording without the vault and, on sign-in, it is complete in the list (%s)",   // AL_BLOQUEAR_SIGUE_GRABANDO
     "does not write to the microSD",   // NO_ESCRIBE_EN_LA_MICROSD
     "the writer does not stop",   // EL_ESCRITOR_NO_PARA
     "could not prepare the cut on the card",   // NO_SE_PUDO_PREPARAR_EL_CORTE_EN
@@ -6693,6 +6818,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "your notes and passwords, the same as before (also your files on the card)",   // TUS_NOTAS_Y_CONTRASENAS_IGUALES
     "The vault is not open.",   // LA_BOVEDA_NO_ESTA_ABIERTA_3
     "Opening the vault… One moment.",   // ABRIENDO_LA_BOVEDA_UN_MOMENTO
+    "This data is from a newer version of Bóveda: this one cannot read it and saves nothing over it. Install that version again (or a newer one). (E-BD-20)",   // BD_NUEVA_AVISO
     "Cannot read the database: nothing is saved over it (see Notes). (E-BD-07)",   // NO_SE_PUEDE_LEER_LA_BASE_DE_3
     "Saving… One moment.",   // GUARDANDO_UN_MOMENTO
     "Language · Idioma",   // IDIOMA_LANGUAGE
@@ -6908,6 +7034,56 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "when it closes something stays pressed on the computer",   // SB_P_TR_NO_SUELTA
     "after closing it no longer sends keys to the computer",   // SB_P_TR_NO_SIGUE
     "it releases Ctrl and the button, and keys keep going to the computer",   // SB_P_TR_BIEN
+    "Quick recording",   // RAPIDA_TITULO
+    "Saved and encrypted (%s). You can play it here now; when you sign in with your password, it will be in the Recorder.",   // RAPIDA_GUARDADA
+    "Saved and encrypted. When you sign in with your password, it will be in the Recorder list.",   // RAPIDA_GUARDADA_AL_ENTRAR
+    "The limit without password was reached (10 recordings or 2 hours in total): it has stopped and saved.",   // RAPIDA_LIMITE_PARADA
+    "Cannot record without the password: the recording key on the microSD is not the one this T-Deck noted down. Sign in with your password. (E-BOV-12)",   // RAPIDA_CLAVE_NO_COINCIDE
+    "Sign in with your password to record more.",   // RAPIDA_ENTRA_PARA_GRABAR_MAS
+    "Without password: up to 10 recordings or 2 hours in total. Left: %s. They are saved encrypted; playing them later asks for the password.",   // RAPIDA_INFO
+    "Encrypted while recording. After 30 s the screen light goes off: press any key to see it.",   // RAPIDA_INFO_GRABANDO
+    "The Recorder recording continues (the vault is locked). When you stop, it is saved; when you sign in, it will be in its list.",   // RAPIDA_INFO_SUELTA
+    "Stop the recording first.",   // RAPIDA_PARA_PRIMERO
+    "Discard",   // RAPIDA_DESCARTAR
+    "Discard the recording you just made? It is deleted securely. The earlier ones are not touched.",   // RAPIDA_DESCARTAR_PREGUNTA
+    "Discarded: securely deleted.",   // RAPIDA_DESCARTADA
+    "Could not delete it from the microSD (was it removed?). It is still encrypted on the card: when you enter with your password it will go to the Recorder and you can delete it there. (E-AUD-19)",   // RAPIDA_NO_SE_PUDO_DESCARTAR
+    "It can no longer be played here: sign in with your password to play it in the Recorder.",   // RAPIDA_YA_NO_SE_PUEDE_OIR
+    "Quick recording",   // RAPIDA_NOMBRE_SIN_HORA
+    "Careful! What you type goes to the COMPUTER, not to the Vault: never type your password here. It closes by itself after 5 min unused.",   // TR_AVISO_DESDE_LOGIN
+    "it does not record with the vault public key (mode 2)",   // NO_VA_CON_LA_CLAVE_PUBLICA
+    "locking stops the recording (it should continue)",   // AL_BLOQUEAR_SE_PARA_LA_GRABACION
+    "with the vault closed it does not keep writing to the microSD",   // CON_LA_BOVEDA_CERRADA_NO_SIGUE
+    "Play one longer than 2 min reading the microSD (screen redrawing): not a single dropout",   // ESCUCHAR_MAS_DE_2_MIN_LEYENDO
+    "it does not start playing from the microSD: %s",   // NO_EMPIEZA_LEYENDO_LA_MICROSD
+    "it takes more than 3 s to start playing",   // TARDA_MAS_DE_3_S_EN_EMPEZAR
+    "2 min 5 s read from the microSD in large chunks: starts in %lu ms and plays to the end without dropouts",   // LARGA_DE_LA_MICROSD_BIEN
+    "Quick recording: no index, play it only with its key, \"Discard\" and move to the list",   // GRABACION_RAPIDA_PRUEBA
+    "after stopping it cannot be played right after",   // RAPIDA_P_NO_QUEDA_PARA_OIR
+    "the quick recording shows in the index before signing in",   // RAPIDA_P_VA_AL_INDICE
+    "the name and date cannot be read with the DEK",   // RAPIDA_P_NOMBRE
+    "it does not play completely right after: %s",   // RAPIDA_P_NO_SE_OYE
+    "after forgetting it, it opens without the DEK",   // RAPIDA_P_SE_ABRE_SIN_CLAVE
+    "\"Discard\" does not delete it",   // RAPIDA_P_DESCARTAR_NO_BORRA
+    "\"Discard\" says: \"%s\"",   // RAPIDA_P_DESCARTAR_AVISO
+    "\"Discard\" also deletes the earlier one",   // RAPIDA_P_DESCARTAR_BORRA_OTRA
+    "on sign-in it does not move to the Recorder list",   // RAPIDA_P_NO_PASA
+    "in the list, the name, date or length do not match",   // RAPIDA_P_NOMBRE_O_DURACION
+    "it also stays in the quick recordings folder",   // RAPIDA_P_SE_QUEDA
+    "records with no index, plays completely only with its key, then no longer; \"Discard\" deletes only that one; on sign-in it moves to the list (%s)",   // RAPIDA_P_BIEN
+    "The light while recording: the first key, touch or movement only turns it on",   // LUZ_AL_GRABAR_PRUEBA
+    "with the light on a key or touch is swallowed",   // LUZ_P_CON_LUZ
+    "with the light off, a key does not turn it on",   // LUZ_P_TECLA
+    "the next key is lost too",   // LUZ_P_SEGUNDA
+    "the touch or button (%d) is not swallowed until released",   // LUZ_P_TOQUE
+    "moving the ball does not turn on the light",   // LUZ_P_MOVER
+    "when off, the first key, touch, click or movement only turns it on; what follows works normally",   // LUZ_P_BIEN
+    "From the password screen: warning, closes after 5 min unused",   // TR_P_DESDE_LOGIN
+    "it shows without signing in when it was not opened from the password screen (or the other way round)",   // TR_P_LOGIN_PUBLICA
+    "the warning that typing goes to the computer does not show",   // TR_P_LOGIN_AVISO
+    "the 5-minute unused count does not match",   // TR_P_LOGIN_CADUCA
+    "a key does not count as use",   // TR_P_LOGIN_USO
+    "it shows without signing in only if opened from there, with the warning; it closes after 5 min unused and each key counts as use",   // TR_P_LOGIN_BIEN
     "",
 };
 

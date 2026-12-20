@@ -27,6 +27,7 @@
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
+#include "flujo.h"
 #include "gps.h"
 #include "iconos.h"
 #include "idioma.h"
@@ -57,7 +58,8 @@ static const IdTexto COLOR_NOMBRE[BD_COLORES] = {TX_AMBAR, TX_TURQUESA, TX_VERDE
                                                  TX_VIOLETA, TX_AZUL, TX_ROSA, TX_GRIS};
 
 // --- Estado ------------------------------------------------------------------------------
-enum EstadoBd : uint8_t { BD_CERRADA = 0, BD_CARGANDO, BD_LISTA, BD_ROTA };
+// BD_NUEVA (V8): la base de datos es de una versión de Bóveda más nueva (no está dañada): tampoco se guarda encima.
+enum EstadoBd : uint8_t { BD_CERRADA = 0, BD_CARGANDO, BD_LISTA, BD_ROTA, BD_NUEVA };
 static EstadoBd s_estado = BD_CERRADA;
 static BaseDatos s_bd;
 
@@ -614,6 +616,10 @@ static void estado_lista(Lista &l, size_t mostradas)
     if (s_estado == BD_ROTA) {
         pintar_estado(l.estado, C_ROJO,
                       TXT(NO_SE_PUEDE_LEER_LA_BASE_DE));
+        return;
+    }
+    if (s_estado == BD_NUEVA) {
+        pintar_estado(l.estado, C_AMBAR, TXT(BD_NUEVA_AVISO));
         return;
     }
     bool notas = l.id == P_NOTAS;
@@ -2122,8 +2128,16 @@ static void cambio_hecho(Op op, bool ok, lv_obj_t *info)
 static void cargado()
 {
     const DatosCargar &d = s_cargar;
+    uint8_t fc = 0, fd = 0;
+    // (V8) ¿De una versión más nueva? (la base de datos lo dice al leerla; si ni se lee, formato.txt)
+    bool nueva = d.hay_archivo && (d.res == BD_VERSION_NUEVA ||
+                                   (!d.leido && !s_prueba && formato_leer(CARPETA_SEGURA, &fc, &fd) && fd > BD_VERSION));
     if (!d.hay_archivo) {
         s_estado = BD_LISTA;   // bóveda nueva (o la vacía tras la coacción): se crea al guardar
+    } else if (nueva) {
+        s_estado = BD_NUEVA;   // no está dañada: no se toca la tarjeta y se dice tal cual
+        s_bd.vaciar();
+        if (!s_prueba) registro_error_grave(TXT(BD_NUEVA_AVISO), s_err_trabajo);
     } else if (!d.leido || d.res != BD_OK) {
         s_estado = BD_ROTA;    // no se toca la tarjeta: no se puede guardar encima
         s_bd.vaciar();
@@ -2138,6 +2152,10 @@ static void cargado()
         else if (d.origen >= SS_COPIA_1)
             aviso(TXT(EL_ARCHIVO_ESTABA_DANADO_SE_HA), C_AMBAR);
     }
+    // (V8) La versión del formato, apuntada en la tarjeta (formato.txt): una versión anterior a la que se vuelva sabrá
+    // decir que la bóveda es de una más nueva, en vez de «dañada».
+    if (s_estado == BD_LISTA && !s_prueba && auth_sesion_abierta())
+        formato_guardar(CARPETA_SEGURA, auth_cabecera().version, BD_VERSION);
     PantallaId a = pantalla_actual();
     if (!s_prueba && a == P_NOTAS) rehacer_notas();
     else if (!s_prueba && a == P_CLAVES) rehacer_claves();
@@ -2256,6 +2274,7 @@ static void guardado()
 // --- Lo que ven ui.cpp y ui_auth.cpp ----------------------------------------------------------------------
 void crear_pantallas_bd()
 {
+    flujo_fijar_ayuda(ui_bd_ayuda_flujo());   // (V8) quién da la privada de las grabaciones
     crear_lista(L_NOTAS, P_NOTAS, ICO_NOTA, TXT(NOTAS), C_AMBAR, TXT(NUEVA_NOTA), nueva_nota_cb);
     Pantalla &pn = pantalla(P_NOTAS);
     pn.al_mostrar = al_mostrar_notas;
@@ -3676,6 +3695,48 @@ bool ui_bd_poner_util_libre(bool si, void (*listo)(bool ok))
     return false;
 }
 
+// --- Grabaciones con clave pública (V8) ---------------------------------------------------------------------
+// La privada de las grabaciones sale de la cabecera de claves (envuelta con la DEK). La bóveda de prueba de
+// Diagnóstico no tiene cabecera propia: su par se deriva de su DEK, para que las pruebas no toquen el de verdad.
+static bool par_prueba(const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], uint8_t pub[X25519_TAM])
+{
+    static const char INFO[] = NO_T("BVDK prueba x25519");
+    bool ok = hkdf_sha256(nullptr, 0, dek, CLAVE_TAM, INFO, sizeof(INFO) - 1, priv, X25519_TAM) &&
+              x25519_publica(priv, pub);
+    if (!ok) cripto_borrar(priv, X25519_TAM);
+    return ok;
+}
+
+static bool proveedor_privada(const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], uint8_t pub[X25519_TAM])
+{
+    if (!dek) return false;
+    // (Llega una copia de la DEK: se compara el contenido.)
+    if (s_prueba && cripto_iguales(dek, s_dek_prueba, CLAVE_TAM)) return par_prueba(dek, priv, pub);
+    const CabeceraClaves &c = auth_cabecera();
+    // (Sin volver a comprobar la pública: se comprobó al entrar, y abrir una grabación no gasta un X25519 de más.)
+    if (!cab_tiene_x25519(c) || !cab_x25519_privada(c, dek, priv, false)) return false;
+    memcpy(pub, c.x_pub, X25519_TAM);
+    return true;
+}
+
+// (const: va en la flash, no gasta RAM interna)
+static const FlujoAyuda AYUDA_BD = {proveedor_privada, nullptr};
+const FlujoAyuda *ui_bd_ayuda_flujo() { return &AYUDA_BD; }
+
+bool ui_bd_publica(uint8_t pub[X25519_TAM])
+{
+    if (s_prueba) {
+        uint8_t priv[X25519_TAM];
+        bool ok = par_prueba(s_dek_prueba, priv, pub);
+        cripto_borrar(priv, sizeof(priv));
+        return ok;
+    }
+    const CabeceraClaves &c = auth_cabecera();
+    if (!cab_tiene_x25519(c)) return false;
+    memcpy(pub, c.x_pub, X25519_TAM);
+    return true;
+}
+
 // Transferir (Fase 7): la clave y la carpeta de la bóveda EN USO (la de prueba en Diagnóstico).
 const uint8_t *ui_bd_dek() { return s_prueba ? s_dek_prueba : auth_dek(); }
 const char *ui_bd_carpeta() { return s_prueba ? DIR_PRUEBA_F4 : CARPETA_SEGURA; }
@@ -3688,6 +3749,7 @@ const char *ui_bd_por_que_no()
     case BD_CERRADA: return TXT(LA_BOVEDA_NO_ESTA_ABIERTA_3);
     case BD_CARGANDO: return TXT(ABRIENDO_LA_BOVEDA_UN_MOMENTO);
     case BD_ROTA: return TXT(NO_SE_PUEDE_LEER_LA_BASE_DE_3);
+    case BD_NUEVA: return TXT(BD_NUEVA_AVISO);
     default: return trabajando() ? TXT(GUARDANDO_UN_MOMENTO) : "";
     }
 }

@@ -16,7 +16,7 @@
 
 import sys
 
-VERSION_LECTOR = "1.1.0"
+VERSION_LECTOR = "1.2.0"
 
 if sys.version_info < (3, 9):
     sys.stderr.write("E-LEC-13 Hace falta Python 3.9 o más nuevo / Python 3.9 or newer is required\n")
@@ -37,9 +37,10 @@ import wave
 
 try:
     from cryptography.exceptions import InvalidTag
-    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
     HAY_CRIPTO = True
 except ImportError:  # se avisa al abrir (E-LEC-12), con lo que hay que instalar
     HAY_CRIPTO = False
@@ -110,6 +111,16 @@ TEXTOS = {
         "La grabación «%s» se cortó (se fue la luz mientras grababa): se exporta lo que se guardó. (E-LEC-15)",
         "The recording «%s» was cut off (power was lost while recording): what was saved is exported. "
         "(E-LEC-15)"),
+    "A_X25519": (
+        "La clave de las grabaciones del archivo de claves está dañada: las grabaciones nuevas (desde la "
+        "v0.7.17) no se pueden exportar. (E-LEC-20)",
+        "The recordings key in the key file is damaged: the new recordings (since v0.7.17) can't be "
+        "exported. (E-LEC-20)"),
+    "A_RAPIDA_SIN_FIN": (
+        "La grabación rápida «%s» no terminó de guardarse (se apagó mientras grababa): se exporta lo que se "
+        "guardó. (E-LEC-21)",
+        "The quick recording «%s» didn't finish saving (the device turned off while recording): what was "
+        "saved is exported. (E-LEC-21)"),
     "A_COPIA_USADA": (
         "El archivo principal «%s» estaba dañado o faltaba: se ha usado «%s». (E-LEC-16)",
         "The main file «%s» was damaged or missing: «%s» was used instead. (E-LEC-16)"),
@@ -250,6 +261,7 @@ TEXTOS = {
     "X_RED": ("Red", "Network"),
     "X_CLAVE_WIFI": ("Contraseña", "Password"),
     "X_GRAB_SIN_NOMBRE": ("grabacion", "recording"),
+    "X_RAPIDA_SIN_NOMBRE": ("grabacion rapida", "quick recording"),
     "X_ARCH_SIN_NOMBRE": ("archivo", "file"),
 }
 
@@ -316,9 +328,11 @@ ARCHIVO_CLAVES_COPIA = "claves_copia.bvk"
 ARCHIVO_BD = "boveda.bvd"
 COPIAS_BD = 3
 
-CAB_TAM = 904
+CAB_TAM = 904      # versión 1 (hasta la V7)
+CAB_TAM_V2 = 996   # versión 2 (V8): + el par X25519 de las grabaciones
 CAB_MAGIA = b"BVDK"
 CAB_VERSION = 1
+CAB_VERSION_X25519 = 2
 CAB_KDF_PBKDF2 = 1
 CAB_MIN_ITER = 1000
 CAB_MAX_ITER = 10000000
@@ -326,18 +340,25 @@ CAB_MAX_PREGUNTAS = 3
 O_VERSION, O_KDF, O_NPREG, O_ITER = 4, 5, 7, 8
 O_SAL_M, O_NONCE_M, O_DEK_M, O_TAG_M = 16, 48, 60, 92
 O_SAL_R, O_NONCE_R, O_DEK_R, O_TAG_R = 108, 140, 172, 204
-O_HMAC, O_SUMA = 840, 872
+O_FIN_V1, O_FIN_V2 = 840, 932   # dónde empiezan el HMAC y la suma (v1 y v2)
+O_SUMA_MIN = O_FIN_V1 + 32
+O_XPUB, O_XNONCE, O_XPRIV, O_XTAG = 840, 872, 884, 916
 
 CONT_MAGIA = b"BVDA"
 CONT_CAB = 56
 CONT_MAX = 8 * 1024 * 1024
-CONT_BASE_DATOS, CONT_ARCHIVO, CONT_GRABACION = 1, 3, 4
+CONT_BASE_DATOS, CONT_ARCHIVO, CONT_GRABACION, CONT_GRAB_INFO = 1, 3, 4, 5
+FLUJO_MODO_DEK, FLUJO_MODO_PUBLICA = 1, 2
 TAG = 16
 BD_VERSION = 7  # la más nueva que conoce este lector
 
 INFO_CABECERA = b"BVDK v1 cabecera"
 INFO_CONTENEDOR = b"BVDA v1"
 INFO_FLUJO = b"BVDA v1 flujo"
+INFO_FLUJO_X25519 = b"BVDA v1 flujo x25519"
+INFO_X25519 = b"BVDK v2 x25519"
+RAPIDAS = "rapidas"
+RAP_MAGIA = b"BVRI"
 
 FID_RE = re.compile(r"^[0-9a-f]{16}$")
 
@@ -371,17 +392,25 @@ def gcm_descifrar(clave, nonce, aad, cifrado_y_tag):
         return None
 
 
+def o_hmac(b):
+    """Dónde empieza el HMAC de la cabecera: 840 (versión 1) o 932 (versión 2)."""
+    return O_FIN_V2 if b[O_VERSION] >= CAB_VERSION_X25519 else O_FIN_V1
+
+
 def cab_desde_bytes(b):
     """Comprueba la cabecera de claves como el firmware (cab_desde_bytes). Devuelve: 'ok', 'nueva' o 'mal'."""
-    if b is None or len(b) != CAB_TAM or b[0:4] != CAB_MAGIA:
+    if b is None or len(b) < CAB_TAM or b[0:4] != CAB_MAGIA:
         return "mal"
-    if not hmac.compare_digest(hashlib.sha256(b[:O_SUMA]).digest(), b[O_SUMA:O_SUMA + 32]):
+    if b[O_VERSION] > CAB_VERSION_X25519 or b[O_KDF] > CAB_KDF_PBKDF2:
+        # (de una versión más nueva: su tamaño no se conoce, pero la suma va siempre en los 32 últimos bytes)
+        ok = len(b) >= O_SUMA_MIN and hmac.compare_digest(hashlib.sha256(b[:-32]).digest(), b[-32:])
+        return "nueva" if ok else "mal"
+    suma = o_hmac(b) + 32
+    if len(b) != suma + 32 or not hmac.compare_digest(hashlib.sha256(b[:suma]).digest(), b[suma:suma + 32]):
         return "mal"
-    if b[O_VERSION] > CAB_VERSION or b[O_KDF] > CAB_KDF_PBKDF2:
-        return "nueva"
     it = struct.unpack_from("<I", b, O_ITER)[0]
-    if (b[O_VERSION] != CAB_VERSION or b[O_KDF] != CAB_KDF_PBKDF2 or b[O_NPREG] > CAB_MAX_PREGUNTAS
-            or it < CAB_MIN_ITER or it > CAB_MAX_ITER):
+    if (b[O_VERSION] not in (CAB_VERSION, CAB_VERSION_X25519) or b[O_KDF] != CAB_KDF_PBKDF2
+            or b[O_NPREG] > CAB_MAX_PREGUNTAS or it < CAB_MIN_ITER or it > CAB_MAX_ITER):
         return "mal"
     return "ok"
 
@@ -398,13 +427,13 @@ def buscar_carpeta(elegida):
 
 
 def cargar_cabecera(carpeta, avisos):
-    """Los 904 bytes de la cabecera buena: la principal, su .tmp, la copia o el .tmp de la copia (como el
+    """Los 904 (versión 1) o 996 bytes (versión 2) de la cabecera buena: la principal, su .tmp, la copia o el .tmp de la copia (como el
     firmware). Nunca repara nada."""
     hay_nueva = False
     hay_alguna = False
     candidatos = (ARCHIVO_CLAVES, ARCHIVO_CLAVES + ".tmp", ARCHIVO_CLAVES_COPIA, ARCHIVO_CLAVES_COPIA + ".tmp")
     for i, nombre in enumerate(candidatos):
-        b = leer(os.path.join(carpeta, nombre), CAB_TAM)
+        b = leer(os.path.join(carpeta, nombre), CAB_TAM_V2 + 64)
         if b is None:
             if os.path.exists(os.path.join(carpeta, nombre)):
                 hay_alguna = True
@@ -439,8 +468,9 @@ def normalizar_codigo(texto):
 
 
 def aad_ranura(cab, ranura, sal):
-    # magia, versión, KDF, N (4 bytes), 'M' o 'R' y su sal (como aad_ranura del firmware)
-    return cab[0:4] + cab[O_VERSION:O_VERSION + 2] + cab[O_ITER:O_ITER + 4] + ranura + sal
+    # magia, 1, KDF, N (4 bytes), 'M' o 'R' y su sal (como aad_ranura del firmware: siempre 1, también en la
+    # cabecera de la versión 2, que guarda las mismas ranuras)
+    return cab[0:4] + b"\x01" + cab[O_KDF:O_KDF + 1] + cab[O_ITER:O_ITER + 4] + ranura + sal
 
 
 def desenvolver(cab, secreto, ranura):
@@ -481,8 +511,36 @@ def abrir_dek(cab, contrasena):
 
 def comprobar_hmac_cabecera(cab, dek):
     k = hkdf(dek, None, INFO_CABECERA)
-    h = hmac.new(k, cab[:O_HMAC], hashlib.sha256).digest()
-    return hmac.compare_digest(h, cab[O_HMAC:O_HMAC + 32])
+    oh = o_hmac(cab)
+    h = hmac.new(k, cab[:oh], hashlib.sha256).digest()
+    return hmac.compare_digest(h, cab[oh:oh + 32])
+
+
+def x25519_privada(cab, dek):
+    """(V8) La privada X25519 de las grabaciones (bytearray), desenvuelta con la DEK y comprobada contra la
+    pública de la cabecera; None si la cabecera es de la versión 1 o no cuadra."""
+    if cab[O_VERSION] < CAB_VERSION_X25519:
+        return None
+    pub = cab[O_XPUB:O_XPUB + 32]
+    k = bytearray(hkdf(dek, None, INFO_X25519))
+    try:
+        priv = gcm_descifrar(k, cab[O_XNONCE:O_XNONCE + 12], CAB_MAGIA + b"X" + pub,
+                             cab[O_XPRIV:O_XPRIV + 32] + cab[O_XTAG:O_XTAG + 16])
+    finally:
+        borrar(k)
+    if priv is None:
+        return None
+    priv = bytearray(priv)
+    calculada = _pub_raw(priv)
+    if not hmac.compare_digest(calculada, pub):
+        borrar(priv)
+        return None
+    return priv
+
+
+def _pub_raw(priv):
+    return X25519PrivateKey.from_private_bytes(bytes(priv)).public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 
 def cont_descifrar(dek, d, tipo):
@@ -511,23 +569,49 @@ def cargar_datos(carpeta, nombre, dek, tipo, copias, avisos):
     return None
 
 
-def flujo_descifrar(dek, ruta, cortada):
-    """Grabación cifrada en flujo (modo 1). Devuelve (audio, completa) o (None, False) si está dañada.
-    'cortada': la base de datos la tiene como «grabando» (se fue la luz): se dan por buenos los bloques
-    llenos que descifran en orden aunque falte el final, como hace el T-Deck al recuperarla."""
+def flujo_subclave(cab, dek, par):
+    """Subclave de un archivo en flujo. Modo 1: HKDF(DEK, sal). Modo 2 (V8, con la clave pública):
+    HKDF(sal = efímera ‖ pública de la bóveda, X25519(privada de la bóveda, efímera)). 'par' = (privada,
+    pública) de la bóveda o None. None si no se puede (modo 2 sin par, o un secreto todo ceros)."""
+    if cab[6] == FLUJO_MODO_DEK:
+        return hkdf(dek, cab[8:40], INFO_FLUJO)
+    if cab[6] != FLUJO_MODO_PUBLICA or par is None:
+        return None
+    priv, pub = par
+    efimera = bytes(cab[8:40])
+    try:
+        secreto = bytearray(X25519PrivateKey.from_private_bytes(bytes(priv)).exchange(
+            X25519PublicKey.from_public_bytes(efimera)))
+    except ValueError:  # (todo ceros: se rechaza, como en el T-Deck)
+        return None
+    try:
+        return hkdf(secreto, efimera + bytes(pub), INFO_FLUJO_X25519)
+    finally:
+        borrar(secreto)
+
+
+def flujo_descifrar(dek, ruta, cortada, par=None, tipo=CONT_GRABACION, maximo=None):
+    """Grabación cifrada en flujo (modo 1 con la DEK; modo 2 con el par X25519 'par', V8). Devuelve (audio,
+    completa) o (None, False) si está dañada. 'cortada': la base de datos la tiene como «grabando» (se fue la
+    luz, o se bloqueó mientras grababa): se dan por buenos los bloques llenos que descifran en orden aunque
+    falte el final, como hace el T-Deck al recuperarla."""
     try:
         f = open(ruta, "rb")
     except OSError:
         return None, False
     with f:
         cab = f.read(CONT_CAB)
-        if (len(cab) != CONT_CAB or cab[0:4] != CONT_MAGIA or cab[4] != 1 or cab[5] != CONT_GRABACION
-                or cab[6] != 1):
+        if (len(cab) != CONT_CAB or cab[0:4] != CONT_MAGIA or cab[4] != 1 or cab[5] != tipo
+                or cab[6] not in (FLUJO_MODO_DEK, FLUJO_MODO_PUBLICA)):
             return None, False
         bloque = struct.unpack_from("<I", cab, 52)[0]
         if bloque != 8192:
             return None, False
-        k = hkdf(dek, cab[8:40], INFO_FLUJO)
+        if maximo is not None and os.fstat(f.fileno()).st_size > CONT_CAB + maximo:
+            return None, False
+        k = flujo_subclave(cab, dek, par)
+        if k is None:
+            return None, False
         aes = AESGCM(k)
         prefijo = cab[40:47]
         audio = bytearray()
@@ -589,8 +673,17 @@ class Boveda:
         self.carpeta = buscar_carpeta(elegida)
         cab = cargar_cabecera(self.carpeta, self.avisos)
         self.dek, self.como = abrir_dek(cab, contrasena)
+        self.par = None
         if not comprobar_hmac_cabecera(cab, self.dek):
             self.avisos.append(tr("A_CABECERA"))
+        elif cab[O_VERSION] >= CAB_VERSION_X25519:
+            # (V8) El par de las grabaciones: solo si la firma de la cabecera cuadra (si alguien cambió la
+            # pública, ya se avisa arriba).
+            priv = x25519_privada(cab, self.dek)
+            if priv is None:
+                self.avisos.append(tr("A_X25519"))
+            else:
+                self.par = (priv, bytes(cab[O_XPUB:O_XPUB + 32]))
         claro = cargar_datos(self.carpeta, ARCHIVO_BD, self.dek, CONT_BASE_DATOS, COPIAS_BD, self.avisos)
         if claro is None:
             self.cerrar()
@@ -617,9 +710,33 @@ class Boveda:
         self.redes = _lista(raiz.get("redes"))
         self.archivos = [o for o in _lista(raiz.get("arch")) if FID_RE.match(_txt(o.get("f")))]
         self.grabaciones = [o for o in _lista(raiz.get("grab")) if FID_RE.match(_txt(o.get("f")))]
+        self.rapidas = self._buscar_rapidas()
+
+    def _buscar_rapidas(self):
+        """(V8) Las grabaciones rápidas que aún están en rapidas/ (las de la pantalla de la contraseña que no
+        han pasado a la Grabadora): los identificadores con audio (.bvg), en orden."""
+        try:
+            nombres = os.listdir(os.path.join(self.carpeta, RAPIDAS))
+        except OSError:
+            return []
+        return sorted(n[:-4] for n in nombres if n.endswith(".bvg") and FID_RE.match(n[:-4]))
+
+    def _rapida_info(self, fid):
+        """(nombre, fecha) del archivo de nombre y fecha de la rápida 'fid'; ("", 0) si falta o está dañado."""
+        ruta = os.path.join(self.carpeta, RAPIDAS, fid + ".bvi")
+        claro, completa = flujo_descifrar(self.dek, ruta, False, self.par, CONT_GRAB_INFO, 10 + 64 + TAG)
+        if claro is None or not completa or len(claro) < 10 or claro[0:4] != RAP_MAGIA or claro[4] != 1 \
+                or claro[9] + 10 != len(claro):
+            return "", 0
+        fecha = struct.unpack_from("<I", claro, 5)[0]
+        return claro[10:].decode("utf-8", errors="replace"), fecha
 
     def cerrar(self):
         borrar(self.dek)
+        if self.par:
+            borrar(self.par[0])
+        self.par = None
+        self.rapidas = []
         self.notas = self.claves = self.dias = self.lugares = self.totp = []
         self.calc = self.redes = self.archivos = self.grabaciones = []
 
@@ -629,7 +746,7 @@ class Boveda:
     def cuantos(self):
         return {
             "notas": len(self.notas), "claves": len(self.claves), "hist": self.num_historial(),
-            "arch": len(self.archivos), "grab": len(self.grabaciones), "dias": len(self.dias),
+            "arch": len(self.archivos), "grab": len(self.grabaciones) + len(self.rapidas), "dias": len(self.dias),
             "lugares": len(self.lugares), "totp": len(self.totp), "calc": len(self.calc),
             "redes": len(self.redes),
         }
@@ -758,17 +875,22 @@ class Boveda:
     def _exp_grabaciones(self, destino, avisos):
         d = self._subcarpeta(destino, "X_DIR_GRAB")
         usados = set()
+        lista = []  # (nombre, fecha, ruta del audio, cortada, aviso si le falta el final)
         for g in self.grabaciones:
-            nombre = _txt(g.get("n")) or tr("X_GRAB_SIN_NOMBRE")
-            cortada = _num(g.get("e")) == 1
-            ruta = os.path.join(self.carpeta, "grabaciones", _txt(g.get("f")) + ".bvg")
-            audio, completa = flujo_descifrar(self.dek, ruta, cortada)
+            lista.append((_txt(g.get("n")) or tr("X_GRAB_SIN_NOMBRE"), _num(g.get("m")),
+                          os.path.join(self.carpeta, "grabaciones", _txt(g.get("f")) + ".bvg"),
+                          _num(g.get("e")) == 1, "A_GRAB_CORTADA"))
+        for fid in self.rapidas:  # (V8) las que no han pasado a la Grabadora: sin índice, quizá sin final
+            nombre, fecha = self._rapida_info(fid)
+            lista.append((nombre or tr("X_RAPIDA_SIN_NOMBRE"), fecha,
+                          os.path.join(self.carpeta, RAPIDAS, fid + ".bvg"), True, "A_RAPIDA_SIN_FIN"))
+        for nombre, m, ruta, cortada, aviso_corte in lista:
+            audio, completa = flujo_descifrar(self.dek, ruta, cortada, self.par)
             if audio is None:
                 avisos.append(tr("E_GRABACION", nombre))
                 continue
             if not completa:
-                avisos.append(tr("A_GRAB_CORTADA", nombre))
-            m = _num(g.get("m"))
+                avisos.append(tr(aviso_corte, nombre))
             pref = fecha_hora(m).replace(":", ".") + " - " if m else ""
             ruta_wav = os.path.join(d, nombre_unico(usados, pref + nombre, ".wav"))
             with self._abrir_nuevo(ruta_wav, True) as f:

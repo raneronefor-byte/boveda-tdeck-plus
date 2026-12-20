@@ -370,6 +370,18 @@ en E-CIF-13 gcm_descifrar: mbedtls_gcm_setkey
 @GCM_DESCIFRAR_MBEDTLS_GCM_AUTH
 es E-CIF-14 gcm_descifrar: mbedtls_gcm_auth_decrypt
 en E-CIF-14 gcm_descifrar: mbedtls_gcm_auth_decrypt
+@X25519_MBEDTLS_ECP_GROUP_LOAD
+es E-CIF-15 x25519: mbedtls_ecp_group_load
+en E-CIF-15 x25519: mbedtls_ecp_group_load
+@X25519_MBEDTLS_MPI
+es E-CIF-16 x25519: mbedtls_mpi (leer o escribir)
+en E-CIF-16 x25519: mbedtls_mpi (read or write)
+@X25519_MBEDTLS_ECP_MUL
+es E-CIF-17 x25519: mbedtls_ecp_mul
+en E-CIF-17 x25519: mbedtls_ecp_mul
+@X25519_SECRETO_CERO
+es E-CIF-18 x25519: el secreto sale todo ceros (clave pública no válida)
+en E-CIF-18 x25519: the shared secret is all zeros (invalid public key)
 
 # --- src/crypto_esp.cpp ---
 @TRNG_LLENAR_SIN_INICIAR
@@ -490,6 +502,9 @@ es E-SD-32 sd: cerrar por trozos
 en E-SD-32 sd: close in chunks
 
 # --- src/diag.cpp ---
+@SD_MOVER_UN_ARCHIVO
+es E-SD-33 sd: mover un archivo
+en E-SD-33 sd: move a file
 @EL_PROGRAMA_FALLO_Y_SE_VOLVIO_A
 es El programa falló (y se volvió a arrancar)
 en The program crashed (and was restarted)
@@ -1561,6 +1576,21 @@ en HKDF-SHA256 (RFC 5869, case 2)
 @HKDF_SHA256_RFC_5869_CASO_3
 es HKDF-SHA256 (RFC 5869, caso 3)
 en HKDF-SHA256 (RFC 5869, case 3)
+@X25519_RFC_7748_5_2_CASO_1
+es X25519 (RFC 7748 §5.2, caso 1)
+en X25519 (RFC 7748 §5.2, case 1)
+@X25519_RFC_7748_5_2_CASO_2
+es X25519 (RFC 7748 §5.2, caso 2)
+en X25519 (RFC 7748 §5.2, case 2)
+@X25519_RFC_7748_6_1_ALICIA_Y_BEATRIZ
+es X25519 (RFC 7748 §6.1: dos claves y su secreto)
+en X25519 (RFC 7748 §6.1: two keys and their secret)
+@X25519_RFC_7748_5_2_UNA_VUELTA
+es X25519 (RFC 7748 §5.2, 1 vuelta)
+en X25519 (RFC 7748 §5.2, 1 iteration)
+@X25519_RECHAZA_PUNTO_DE_ORDEN_PEQUENO
+es X25519: rechaza una clave pública de orden pequeño
+en X25519: rejects a small-order public key
 @CODIGO_DE_RECUPERACION_BASE32
 es Código de recuperación (base32)
 en Recovery code (base32)
@@ -2242,6 +2272,63 @@ en Tampered, moved, cut or extra blocks: rejected
 @CORTE_DE_LUZ_GRABANDO_SE_GUARDA
 es Corte de luz grabando: se guarda lo grabado
 en Power cut while recording: what was recorded is saved
+@CON_CLAVE_PUBLICA_IDA_Y_VUELTA
+es Con clave pública: cifrado por bloques de ida y vuelta
+en With public key: block encryption round trip
+@CON_CLAVE_PUBLICA_NADA_EN_CLARO
+es Con clave pública: nada de audio en claro y nada repetido
+en With public key: no plain audio and nothing repeated
+@CON_CLAVE_PUBLICA_MANIPULACIONES
+es Con clave pública: bloques alterados, movidos o cortados
+en With public key: altered, moved or cut blocks
+@CON_CLAVE_PUBLICA_CORTE_DE_LUZ
+es Con clave pública: corte de luz grabando
+en With public key: power cut while recording
+@CON_CLAVE_PUBLICA_QUIEN_LA_ABRE
+es Con clave pública: solo la abre la privada de su bóveda
+en With public key: only its vault's private key opens it
+@GRABACIONES_RAPIDAS_NOMBRE_LIMITE
+es Grabaciones rápidas: nombre y fecha cifrados, lista y límite
+en Quick recordings: encrypted name and date, list and limit
+@RAPIDAS_LA_CUENTA_NO_CUADRA
+es la cuenta de grabaciones rápidas no cuadra (%u)
+en the quick recordings count does not match (%u)
+@RAPIDAS_LA_LISTA_NO_CUADRA
+es la lista de grabaciones rápidas no cuadra
+en the quick recordings list does not match
+@RAPIDAS_EL_NOMBRE_NO_SE_LEE_BIEN
+es el nombre o la fecha no se leen bien, se leen con otra DEK o se ven en claro
+en the name or date are not read correctly, are read with another DEK or are visible in plain text
+@RAPIDAS_EL_LIMITE_NO_CUADRA
+es el límite (10 grabaciones o 2 horas) no cuadra
+en the limit (10 recordings or 2 hours) does not match
+@RAPIDAS_BIEN
+es 3 grabaciones: cuenta, lista, nombre y fecha cifrados; límite de 10 o 2 h
+en 3 recordings: count, list, encrypted name and date; limit of 10 or 2 h
+@CON_CLAVE_PUBLICA_LA_CABECERA_NO
+es la cabecera no es la de clave pública, o dos archivos llevan la misma clave efímera
+en the header is not the public-key one, or two files have the same ephemeral key
+@CON_CLAVE_PUBLICA_NO_SE_ABRE_CON
+es no se abre con la privada de su bóveda
+en it does not open with its vault's private key
+@CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU
+es se abre sin la privada de su bóveda (con otra, con la DEK sola o sin privada)
+en it opens without its vault's private key (with another one, with the DEK alone or with none)
+@CON_CLAVE_PUBLICA_EFIMERA_NUEVA_EN
+es efímera nueva en cada archivo; ni otra privada, ni la DEK sola, ni sin privada
+en new ephemeral key in each file; not another private key, nor the DEK alone, nor without a private key
+@MEMO_TITULO
+es Con clave pública: suena enseguida con la clave preparada al abrirla
+en With public key: plays at once with the key prepared when opening it
+@MEMO_NO_ABRE_SIN_CALCULAR
+es con la clave preparada no se abre sin calcularla otra vez (tardaría en empezar a sonar)
+en with the prepared key it does not open without computing it again (it would be slow to start playing)
+@MEMO_ABRE_OTRO
+es la clave preparada de una grabación abre otra (o abre estando a cero)
+en the prepared key of one recording opens another (or opens when zeroed)
+@MEMO_BIEN
+es abre esa grabación sin calcular nada (también la copia para escucharla); no abre otra ni a cero
+en opens that recording without computing anything (also the copy for playing it); does not open another nor when zeroed
 @BORRADO_SEGURO_CEROS_DE_UNA
 es Borrado seguro (ceros) de una grabación
 en Secure erase (zeros) of a recording
@@ -2251,9 +2338,9 @@ en .wav header for the web
 @EL_WAV_DE_LA_WEB_DESCIFRADO_POR
 es El .wav de la web, descifrado por trozos
 en The web .wav, decrypted in chunks
-@LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE
-es Límite de 2 minutos y espacio de la microSD
-en 2-minute limit and microSD space
+@LIMITE_DE_2_HORAS_Y_ESPACIO_DE
+es Límite de 2 horas y espacio de la microSD
+en 2-hour limit and microSD space
 @MEZCLA_DEL_MICROFONO_Y_VOLUMEN
 es Mezcla del micrófono y volumen
 en Microphone mix and volume
@@ -2527,8 +2614,8 @@ en Microphone key: starts and stops
 es Poco espacio en la microSD y límite
 en Little space on the microSD and limit
 @BLOQUEAR_MIENTRAS_GRABA_SE
-es Bloquear mientras graba: se guarda
-en Lock while recording: it is saved
+es Bloquear mientras graba: sigue grabando y se cierra al entrar
+en Lock while recording: it keeps recording and is closed on sign-in
 @CORTE_DE_LUZ_MIENTRAS_GRABA_SE
 es Corte de luz mientras graba: se recupera
 en Power cut while recording: it is recovered
@@ -3232,6 +3319,12 @@ en could not overwrite (%u %%)
 @TRAS_SOBRESCRIBIR_NO_TODO_ES
 es tras sobrescribir no todo es cero (o cambió de tamaño)
 en after overwriting, not everything is zero (or the size changed)
+@SOBRE_FALLA_NO_REPITE
+es si la tarjeta falla una vez al sobrescribir uno largo, no repite ese trozo (no queda todo a cero)
+en if the card fails once while overwriting a long one, it does not repeat that piece (not everything ends up zero)
+@SOBRE_FALLA_SIEMPRE
+es con la tarjeta fallando siempre al sobrescribir, no lo dice o no borra el archivo
+en with the card always failing while overwriting, it does not say so or does not delete the file
 @NO_SE_PUDO_ESCRIBIR_2
 es no se pudo escribir (2)
 en could not write (2)
@@ -3250,12 +3343,12 @@ en %ld bytes overwritten with zeros (checked) and deleted; nothing outside /carp
 @N_1_S_DE_AUDIO_EL_BYTE_ES_DEBERIA
 es 1 s de audio: el byte %u es %02X (debería %02X)
 en 1 s of audio: byte %u is %02X (should be %02X)
-@N_2_MIN_TAMANOS_MAL
-es 2 min: tamaños mal (%u, %u)
-en 2 min: wrong sizes (%u, %u)
+@N_2_H_TAMANOS_MAL
+es 2 h: tamaños mal (%u, %u)
+en 2 h: wrong sizes (%u, %u)
 @RIFF_WAVE_PCM_16_BITS_MONO_16
-es RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 min = %u bytes
-en RIFF/WAVE PCM 16-bit mono 16 kHz, byte by byte; 2 min = %u bytes
+es RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 h = %u bytes
+en RIFF/WAVE PCM 16-bit mono 16 kHz, byte by byte; 2 h = %u bytes
 @NO_SE_ABRE_BYTES
 es no se abre (%u bytes)
 en does not open (%u bytes)
@@ -3274,9 +3367,9 @@ en opens one that does not exist
 @CABECERA_Y_3_BLOQUES_DESCIFRADOS
 es cabecera y 3 bloques descifrados de uno en uno, byte a byte; con un bloque alterado se para ahí
 en header and 3 blocks decrypted one at a time, byte by byte; with an altered block it stops there
-@EL_LIMITE_NO_ES_DE_2_MINUTOS
-es el límite no es de 2 minutos
-en the limit is not 2 minutes
+@EL_LIMITE_NO_ES_DE_2_HORAS
+es el límite no es de 2 horas (o la copia para oír enseguida no es de 2 minutos)
+en the limit is not 2 hours (or the copy to play at once is not 2 minutes)
 @CON_BYTES_LIBRES_S_DEBERIAN
 es con %llu bytes libres: %u s (deberían %u)
 en with %llu bytes free: %u s (should be %u)
@@ -3289,15 +3382,18 @@ en 1:59 gives "%s"
 @N_2_00_SALE
 es 2:00 sale «%s»
 en 2:00 gives "%s"
+@N_2_00_00_SALE
+es 2:00:00 sale «%s»
+en 2:00:00 gives "%s"
 @N_5_00_SALE
 es 5:00 sale «%s»
 en 5:00 gives "%s"
 @DURACIONES_MAL
 es duraciones mal
 en wrong durations
-@N_2_MIN_COMO_MUCHO_BYTES_CON_POCO
-es 2 min como mucho (%u bytes); con poco espacio, solo lo que quepa dejando %u MB libres; menos de %u s: no empieza
-en 2 min at most (%u bytes); with little space, only what fits, leaving %u MB free; less than %u s: it does not start
+@N_2_H_COMO_MUCHO_BYTES_CON_POCO
+es 2 h como mucho (%u bytes); con poco espacio, solo lo que quepa dejando %u MB libres; menos de %u s: no empieza
+en 2 h at most (%u bytes); with little space, only what fits, leaving %u MB free; less than %u s: it does not start
 @LA_CONTINUA_NO_SE_QUITA_QUEDA
 es la continua no se quita (queda %u)
 en the DC offset is not removed (%u left)
@@ -3398,8 +3494,8 @@ en quiet voice → level %u, gain ×%u (at most ×8, never lowers it); isolated 
 es acepta una copia vacía
 en accepts an empty copy
 @ACEPTA_UNA_DE_MAS_DE_2_MIN
-es acepta una de más de 2 min
-en accepts one longer than 2 min
+es la copia acepta una de más de 2 min
+en the copy accepts one longer than 2 min
 @NO_SE_PREPARA
 es no se prepara
 en does not get ready
@@ -4592,8 +4688,8 @@ en In some TEST fields that are not shown: that the keyboard takes the bottom ha
 es Grabadora de voz
 en Voice recorder
 @PRIMERO_EL_CIFRADO_POR_TROZOS
-es Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 minutos, bloquear y cortar la luz mientras graba, renombrar, borrar y la autodestrucción. Al escuchar, la pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido (2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de verdad 3 segundos con la pantalla y la microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se apartan y vuelven intactas. Tarda menos de un minuto.
-en First the chunked encryption with FAKE audio in a test folder: that it decrypts the same, that nothing can be read in plain text, that no nonce is repeated, that it detects changed, removed or reordered chunks, that after a power cut what was recorded is recovered, secure deletion, the .wav, the filters (low end and hum), that if the card fails once it retries without losing anything, and the calculations. Then the real screens on the SEPARATE test vault, always with fake audio: recording with the red warning, playing (with the PSRAM copy: that it starts right away, pause, skips; and without it, in chunks), that the copy is zeroed when leaving, locking and deleting, the microphone key, low space and the 2-minute limit, locking and cutting the power while recording, renaming, deleting and self-destruct. While playing, the screen is redrawn completely nonstop and not a single chunk of sound must be lost. At the end, the microphone registers (that the chip accepts them and, if they can be read, that the gain is right), each microphone pair separately (half a second each), that Low and High really change the level, the hum (2 seconds of silence: if a fixed tone is heard, it is removed from the following recordings), the real microphone for 3 seconds with the screen and the microSD working at the same time (nothing is saved: only the lost chunks are counted) and a short tone through the speaker, to see that there are no dropouts and that they use little internal RAM and release it when they stop. Your recordings are set aside and come back intact. It takes less than a minute.
+es Primero el cifrado por trozos con audio FALSO en una carpeta de prueba: que se descifra igual, que no se lee nada en claro, que no se repite ningún nonce, que detecta trozos cambiados, quitados o en otro orden, que tras un corte de luz se recupera lo grabado, el borrado seguro, el .wav, los filtros (graves y zumbido), que si la tarjeta falla una vez se repite sin perder nada y los cálculos. Después las pantallas de verdad sobre la bóveda de prueba APARTE, siempre con audio falso: grabar con el aviso rojo, escuchar (con la copia de la PSRAM: que empiece enseguida, pausa, saltos; y sin ella, por trozos), que la copia se ponga a cero al salir, bloquear y borrar, la tecla del micrófono, poco espacio y el límite de 2 horas, que al bloquear sigue grabando (con la clave pública) y cortar la luz mientras graba, una grabación larga leída de la microSD sin cortes, la grabación rápida de la pantalla de la contraseña (límite, oírla justo después, descartar y pasarla a la lista), la luz que se apaga grabando, renombrar, borrar y la autodestrucción. Al escuchar, la pantalla se redibuja entera sin parar y no debe perderse ni un trozo de sonido. Al final, los registros del micrófono (que el chip los acepta y, si se pueden leer, que la ganancia queda bien), cada pareja de micrófonos por separado (medio segundo cada una), que Baja y Alta cambian el nivel de verdad, el zumbido (2 segundos en silencio: si se oye un tono fijo, se quita de las grabaciones siguientes), el micrófono de verdad 3 segundos con la pantalla y la microSD trabajando a la vez (no se guarda nada: solo se cuentan los trozos perdidos) y un tono corto por el altavoz, para ver que no hay cortes y que usan poca RAM interna y la sueltan al parar. Tus grabaciones se apartan y vuelven intactas. Tarda un minuto o dos.
+en First the chunked encryption with FAKE audio in a test folder: that it decrypts the same, that nothing can be read in plain text, that no nonce is repeated, that it detects changed, removed or reordered chunks, that after a power cut what was recorded is recovered, secure deletion, the .wav, the filters (low end and hum), that if the card fails once it retries without losing anything, and the calculations. Then the real screens on the SEPARATE test vault, always with fake audio: recording with the red warning, playing (with the PSRAM copy: that it starts right away, pause, skips; and without it, in chunks), that the copy is zeroed when leaving, locking and deleting, the microphone key, low space and the 2-hour limit, that it keeps recording when locked (with the public key) and cutting the power while recording, a long recording read from the microSD without dropouts, quick recording from the password screen (limit, playing it right after, discarding and moving it to the list), the screen light turning off while recording, renaming, deleting and self-destruct. While playing, the screen is redrawn completely nonstop and not a single chunk of sound must be lost. At the end, the microphone registers (that the chip accepts them and, if they can be read, that the gain is right), each microphone pair separately (half a second each), that Low and High really change the level, the hum (2 seconds of silence: if a fixed tone is heard, it is removed from the following recordings), the real microphone for 3 seconds with the screen and the microSD working at the same time (nothing is saved: only the lost chunks are counted) and a short tone through the speaker, to see that there are no dropouts and that they use little internal RAM and release it when they stop. Your recordings are set aside and come back intact. It takes one or two minutes.
 @TECLADO_USB
 es Teclado USB
 en USB keyboard
@@ -5204,6 +5300,15 @@ en {LV_SYMBOL_TRASH}  Start from scratch
 @NO_SE_PUEDE_ABRIR_LA_BOVEDA
 es No se puede abrir la bóveda
 en The vault cannot be opened
+@VN_TITULO
+es Bóveda de una versión más nueva
+en Vault from a newer version
+@VN_TEXTO
+es La bóveda de esta microSD la abrió una versión más nueva de Bóveda y esta versión no sabe leerla. No está dañada y no se ha borrado nada. (E-BOV-13)
+en The vault on this microSD was opened by a newer version of Bóveda, and this version cannot read it. It is not damaged and nothing has been deleted. (E-BOV-13)
+@VN_QUE_HACER
+es Para usarla, vuelve a instalar esa versión (o una más nueva). Si volviste a esta a propósito, pon en la microSD la copia de /carpeta_segura que hiciste antes de instalar la nueva y pulsa «Reintentar».
+en To use it, install that version again (or a newer one). If you came back to this one on purpose, put on the microSD the copy of /carpeta_segura you made before installing the new one and press "Retry".
 @EN_CARPETA_SEGURA_FALTA_LA
 es En /carpeta_segura falta la cabecera de claves (claves.bvk y su copia) o está dañada. Sin ella, lo que hay en esa carpeta no se puede descifrar. (E-BOV-01)
 en In /carpeta_segura the key header (claves.bvk and its copy) is missing or damaged. Without it, what is in that folder cannot be decrypted. (E-BOV-01)
@@ -6414,6 +6519,9 @@ en Recording deleted (overwritten with zeros and deleted).
 @GRABACION_BORRADA_DE_LA_MICROSD
 es Grabación borrada de la microSD; la lista se arreglará al volver a entrar.
 en Recording deleted from the microSD; the list will be fixed when you come back.
+@BORRADA_SIN_SOBRESCRIBIR_ENTERA
+es Borrada de la microSD, pero la tarjeta falló al sobrescribirla con ceros antes. Va cifrada: sin tu contraseña no se puede oír. (E-AUD-18)
+en Deleted from the microSD, but the card failed while overwriting it with zeros first. It is encrypted: it cannot be played without your password. (E-AUD-18)
 @BORRANDO_EN_UN_MOMENTO
 es Borrando en un momento…
 en Deleting in a moment…
@@ -6457,20 +6565,20 @@ en Saving…
 es Grabar
 en Record
 @TECLA_DEL_MICROFONO_EMPIEZA_Y_2
-es Tecla del micrófono: empieza y para. Hasta 2 minutos.
-en Microphone key: starts and stops. Up to 2 minutes.
+es Tecla del micrófono: empieza y para. Hasta 2 horas.
+en Microphone key: starts and stops. Up to 2 hours.
 @TECLA_DEL_MICROFONO_EMPIEZA_Y_3
 es Tecla del micrófono: empieza y para. Queda muy poco espacio en la microSD.
 en Microphone key: starts and stops. There is very little space left on the microSD.
 @TECLA_DEL_MICROFONO_EMPIEZA_Y_4
-es Tecla del micrófono: empieza y para. Hasta 2 minutos por grabación.
-en Microphone key: starts and stops. Up to 2 minutes per recording.
+es Tecla del micrófono: empieza y para. Hasta 2 horas por grabación.
+en Microphone key: starts and stops. Up to 2 hours per recording.
 @TECLA_DEL_MICROFONO_EMPIEZA_Y_5
 es Tecla del micrófono: empieza y para. Hasta %s (lo que cabe en la microSD).
 en Microphone key: starts and stops. Up to %s (what fits on the microSD).
 @CIFRADO_MIENTRAS_GRABA_BLOQUEAR
-es Cifrado mientras graba. Bloquear, salir o la tecla del micrófono lo paran y lo guardan.
-en Encrypted while recording. Locking, leaving or the microphone key stop it and save it.
+es Cifrado mientras graba. Salir o la tecla del micrófono lo paran y lo guardan. Si se bloquea, sigue grabando.
+en Encrypted while recording. Leaving or the microphone key stop it and save it. If it locks, it keeps recording.
 @GRABANDO_TIEMPO
 es GRABANDO  %s / %s
 en RECORDING  %s / %s
@@ -6528,9 +6636,9 @@ en {LV_SYMBOL_SAVE}  Save name
 @BORRAR_BORRADO_SEGURO
 es {LV_SYMBOL_TRASH}  Borrar (borrado seguro)
 en {LV_SYMBOL_TRASH}  Delete (secure deletion)
-@YA_VAN_2_MINUTOS_LO_MAXIMO_SE_HA
-es Ya van 2 minutos (lo máximo): se ha parado y guardado.
-en 2 minutes reached (the maximum): it has stopped and saved.
+@YA_VAN_2_HORAS_LO_MAXIMO_SE_HA
+es Ya van 2 horas (lo máximo): se ha parado y guardado.
+en 2 hours reached (the maximum): it has stopped and saved.
 @NO_CABE_MAS_EN_LA_MICROSD_SE_HA
 es No cabe más en la microSD: se ha parado y guardado.
 en Nothing more fits on the microSD: it has stopped and saved.
@@ -6540,9 +6648,6 @@ en Battery very low: it has stopped and saved what was recorded.
 @NO_LLEGA_SONIDO_DEL_MICROFONO
 es No llega sonido del micrófono (por ninguna de sus dos parejas).
 en No sound is coming from the microphone (through either of its two pairs).
-@SE_BLOQUEO_EL_T_DECK_SE_HA
-es Se bloqueó el T-Deck: se ha parado y guardado lo grabado.
-en The T-Deck locked: it has stopped and saved what was recorded.
 @LA_GRABADORA_SIGUE_OCUPADA
 es la Grabadora sigue ocupada (guardando, recuperando o borrando) tras 30 s
 en the Recorder is still busy (saving, recovering or deleting) after 30 s
@@ -6654,6 +6759,12 @@ en while playing, the button does not say "Pause"
 @TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A
 es tarda más de 0,5 s en empezar a sonar
 en it takes more than 0.5 s to start playing
+@GP_LLAVE_NO_SE_PREPARA
+es al abrir la grabación no se prepara su clave (así tardaría en empezar a sonar)
+en opening the recording does not prepare its key (so it would be slow to start playing)
+@GP_TARDA_EN_EMPEZAR
+es tarda %lu ms en empezar a sonar (con la clave preparada no debería pasar de 150 ms)
+en it takes %lu ms to start playing (with the key prepared it should not take more than 150 ms)
 @PAUSA_NO_PARA
 es «Pausa» no para
 en "Pause" does not stop
@@ -6793,8 +6904,8 @@ en with 1 GB free it does not start: %s
 es no termina de guardar
 en does not finish saving
 @CON_1_GB_LIBRE_EL_LIMITE_ES
-es con 1 GB libre el límite es %lu bytes, no 2 min
-en with 1 GB free the limit is %lu bytes, not 2 min
+es con 1 GB libre el límite es %lu bytes, no 2 h
+en with 1 GB free the limit is %lu bytes, not 2 h
 @CON_1_GB_LIBRE_AVISA_DE_POCO
 es con 1 GB libre avisa de poco espacio
 en with 1 GB free it warns of little space
@@ -6834,9 +6945,9 @@ en when locking, what was recorded is not saved
 @TRAS_RELEER_LA_BASE_DE_DATOS_NO
 es tras releer la base de datos no está como guardada
 en after rereading the database it is not marked as saved
-@AL_BLOQUEAR_SE_PARA_Y_SE_GUARDA
-es al bloquear se para y se guarda lo grabado (%s)
-en when locking it stops and saves what was recorded (%s)
+@AL_BLOQUEAR_SIGUE_GRABANDO
+es con la clave pública; al bloquear sigue grabando sin la bóveda y, al volver a entrar, queda entera en la lista (%s)
+en with the public key; when locking it keeps recording without the vault and, on sign-in, it is complete in the list (%s)
 @NO_ESCRIBE_EN_LA_MICROSD
 es no escribe en la microSD
 en does not write to the microSD
@@ -9818,6 +9929,9 @@ en The vault is not open.
 @ABRIENDO_LA_BOVEDA_UN_MOMENTO
 es Abriendo la bóveda… Un momento.
 en Opening the vault… One moment.
+@BD_NUEVA_AVISO
+es Estos datos son de una versión más nueva de Bóveda: esta no sabe leerlos y no guarda nada encima. Vuelve a instalar esa versión (o una más nueva). (E-BD-20)
+en This data is from a newer version of Bóveda: this one cannot read it and saves nothing over it. Install that version again (or a newer one). (E-BD-20)
 @NO_SE_PUEDE_LEER_LA_BASE_DE_3
 es No se puede leer la base de datos: no se guarda nada encima (mira Notas). (E-BD-07)
 en Cannot read the database: nothing is saved over it (see Notes). (E-BD-07)
@@ -10790,3 +10904,159 @@ en after closing it no longer sends keys to the computer
 @SB_P_TR_BIEN
 es suelta Ctrl y el botón, y las teclas siguen yendo al ordenador
 en it releases Ctrl and the button, and keys keep going to the computer
+
+# --- V8: acceso rápido desde la pantalla de la contraseña (5.9) ---
+@RAPIDA_TITULO
+es Grabación rápida
+en Quick recording
+@RAPIDA_GUARDADA
+es Guardada y cifrada (%s). Puedes oírla aquí ahora; al entrar con tu contraseña, estará en la Grabadora.
+en Saved and encrypted (%s). You can play it here now; when you sign in with your password, it will be in the Recorder.
+@RAPIDA_GUARDADA_AL_ENTRAR
+es Guardada y cifrada. Al entrar con tu contraseña, estará en la lista de la Grabadora.
+en Saved and encrypted. When you sign in with your password, it will be in the Recorder list.
+@RAPIDA_LIMITE_PARADA
+es Se llegó al límite sin contraseña (10 grabaciones o 2 horas en total): se ha parado y guardado.
+en The limit without password was reached (10 recordings or 2 hours in total): it has stopped and saved.
+@RAPIDA_CLAVE_NO_COINCIDE
+es No se puede grabar sin contraseña: la clave de las grabaciones de la microSD no es la que apuntó este T-Deck. Entra con tu contraseña. (E-BOV-12)
+en Cannot record without the password: the recording key on the microSD is not the one this T-Deck noted down. Sign in with your password. (E-BOV-12)
+@RAPIDA_ENTRA_PARA_GRABAR_MAS
+es Entra con tu contraseña para grabar más.
+en Sign in with your password to record more.
+@RAPIDA_INFO
+es Sin contraseña: hasta 10 grabaciones o 2 horas en total. Queda: %s. Se guardan cifradas; oírlas después pide la contraseña.
+en Without password: up to 10 recordings or 2 hours in total. Left: %s. They are saved encrypted; playing them later asks for the password.
+@RAPIDA_INFO_GRABANDO
+es Cifrado mientras graba. A los 30 s se apaga la luz de la pantalla: toca cualquier tecla para verla.
+en Encrypted while recording. After 30 s the screen light goes off: press any key to see it.
+@RAPIDA_INFO_SUELTA
+es Sigue la grabación de la Grabadora (la bóveda está bloqueada). Al parar se guarda; al entrar, estará en su lista.
+en The Recorder recording continues (the vault is locked). When you stop, it is saved; when you sign in, it will be in its list.
+@RAPIDA_PARA_PRIMERO
+es Para primero la grabación.
+en Stop the recording first.
+@RAPIDA_DESCARTAR
+es Descartar
+en Discard
+@RAPIDA_DESCARTAR_PREGUNTA
+es ¿Descartar la grabación que acabas de hacer? Se borra de forma segura. Las anteriores no se tocan.
+en Discard the recording you just made? It is deleted securely. The earlier ones are not touched.
+@RAPIDA_DESCARTADA
+es Descartada: borrada de forma segura.
+en Discarded: securely deleted.
+@RAPIDA_NO_SE_PUDO_DESCARTAR
+es No se pudo borrar de la microSD (¿se ha quitado?). Sigue cifrada en la tarjeta: al entrar con tu contraseña pasará a la Grabadora y podrás borrarla allí. (E-AUD-19)
+en Could not delete it from the microSD (was it removed?). It is still encrypted on the card: when you enter with your password it will go to the Recorder and you can delete it there. (E-AUD-19)
+@RAPIDA_YA_NO_SE_PUEDE_OIR
+es Ya no se puede oír aquí: entra con tu contraseña para oírla en la Grabadora.
+en It can no longer be played here: sign in with your password to play it in the Recorder.
+@RAPIDA_NOMBRE_SIN_HORA
+es Grabación rápida
+en Quick recording
+@TR_AVISO_DESDE_LOGIN
+es ¡Ojo! Lo que escribas va al ORDENADOR, no a la Bóveda: nunca escribas aquí tu contraseña. Se cierra solo a los 5 min sin usar.
+en Careful! What you type goes to the COMPUTER, not to the Vault: never type your password here. It closes by itself after 5 min unused.
+
+# --- V8: pruebas de Diagnóstico (Grabadora) ---
+@NO_VA_CON_LA_CLAVE_PUBLICA
+es no graba con la clave pública de la bóveda (modo 2)
+en it does not record with the vault public key (mode 2)
+@AL_BLOQUEAR_SE_PARA_LA_GRABACION
+es al bloquear se para la grabación (tenía que seguir)
+en locking stops the recording (it should continue)
+@CON_LA_BOVEDA_CERRADA_NO_SIGUE
+es con la bóveda cerrada no sigue escribiendo en la microSD
+en with the vault closed it does not keep writing to the microSD
+@ESCUCHAR_MAS_DE_2_MIN_LEYENDO
+es Escuchar una de más de 2 min leyendo la microSD (pantalla redibujándose): ni un corte
+en Play one longer than 2 min reading the microSD (screen redrawing): not a single dropout
+@NO_EMPIEZA_LEYENDO_LA_MICROSD
+es no empieza a sonar leyendo la microSD: %s
+en it does not start playing from the microSD: %s
+@TARDA_MAS_DE_3_S_EN_EMPEZAR
+es tarda más de 3 s en empezar a sonar
+en it takes more than 3 s to start playing
+@LARGA_DE_LA_MICROSD_BIEN
+es 2 min 5 s leyendo la microSD por trozos grandes: empieza en %lu ms y suena hasta el final sin cortes
+en 2 min 5 s read from the microSD in large chunks: starts in %lu ms and plays to the end without dropouts
+@GRABACION_RAPIDA_PRUEBA
+es Grabación rápida: sin índice, oírla solo con su clave, «Descartar» y pasar a la lista
+en Quick recording: no index, play it only with its key, "Discard" and move to the list
+@RAPIDA_P_NO_QUEDA_PARA_OIR
+es al parar no queda para oírla justo después
+en after stopping it cannot be played right after
+@RAPIDA_P_VA_AL_INDICE
+es la rápida aparece en el índice antes de entrar
+en the quick recording shows in the index before signing in
+@RAPIDA_P_NOMBRE
+es el nombre y la fecha no se leen con la DEK
+en the name and date cannot be read with the DEK
+@RAPIDA_P_NO_SE_OYE
+es no se oye entera justo después: %s
+en it does not play completely right after: %s
+@RAPIDA_P_SE_ABRE_SIN_CLAVE
+es después de olvidarla, se abre sin la DEK
+en after forgetting it, it opens without the DEK
+@RAPIDA_P_DESCARTAR_NO_BORRA
+es «Descartar» no la borra
+en "Discard" does not delete it
+@RAPIDA_P_DESCARTAR_AVISO
+es «Descartar» dice: «%s»
+en "Discard" says: "%s"
+@RAPIDA_P_DESCARTAR_BORRA_OTRA
+es «Descartar» borra también la anterior
+en "Discard" also deletes the earlier one
+@RAPIDA_P_NO_PASA
+es al entrar no pasa a la lista de la Grabadora
+en on sign-in it does not move to the Recorder list
+@RAPIDA_P_NOMBRE_O_DURACION
+es en la lista, el nombre, la fecha o la duración no cuadran
+en in the list, the name, date or length do not match
+@RAPIDA_P_SE_QUEDA
+es se queda también en la carpeta de las rápidas
+en it also stays in the quick recordings folder
+@RAPIDA_P_BIEN
+es graba sin índice, se oye entera solo con su clave, después ya no; «Descartar» borra solo esa; al entrar pasa a la lista (%s)
+en records with no index, plays completely only with its key, then no longer; "Discard" deletes only that one; on sign-in it moves to the list (%s)
+@LUZ_AL_GRABAR_PRUEBA
+es La luz al grabar: la primera tecla, toque o movimiento solo la enciende
+en The light while recording: the first key, touch or movement only turns it on
+@LUZ_P_CON_LUZ
+es con la luz encendida se traga una tecla o un toque
+en with the light on a key or touch is swallowed
+@LUZ_P_TECLA
+es con la luz apagada, una tecla no la enciende
+en with the light off, a key does not turn it on
+@LUZ_P_SEGUNDA
+es la tecla siguiente también se pierde
+en the next key is lost too
+@LUZ_P_TOQUE
+es el toque o el botón (%d) no se traga entero hasta soltarlo
+en the touch or button (%d) is not swallowed until released
+@LUZ_P_MOVER
+es mover la bola no enciende la luz
+en moving the ball does not turn on the light
+@LUZ_P_BIEN
+es apagada, la primera tecla, toque, clic o movimiento solo la enciende; lo siguiente ya funciona
+en when off, the first key, touch, click or movement only turns it on; what follows works normally
+
+# --- V8: pruebas de «Teclado y ratón» desde la pantalla de la contraseña ---
+@TR_P_DESDE_LOGIN
+es Desde la pantalla de la contraseña: aviso, se cierra a los 5 min sin usar
+en From the password screen: warning, closes after 5 min unused
+@TR_P_LOGIN_PUBLICA
+es se ve sin entrar cuando no se abrió desde la pantalla de la contraseña (o al revés)
+en it shows without signing in when it was not opened from the password screen (or the other way round)
+@TR_P_LOGIN_AVISO
+es no sale el aviso de que lo tecleado va al ordenador
+en the warning that typing goes to the computer does not show
+@TR_P_LOGIN_CADUCA
+es la cuenta de los 5 minutos sin usar no cuadra
+en the 5-minute unused count does not match
+@TR_P_LOGIN_USO
+es una tecla no cuenta como uso
+en a key does not count as use
+@TR_P_LOGIN_BIEN
+es se ve sin entrar solo si se abrió desde allí, con el aviso; se cierra a los 5 min sin usar y cada tecla cuenta como uso
+en it shows without signing in only if opened from there, with the warning; it closes after 5 min unused and each key counts as use

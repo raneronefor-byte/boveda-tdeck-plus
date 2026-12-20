@@ -53,6 +53,14 @@
 #define VF_GRAB_BYTES2 17000u                // escritos antes del «corte»
 #define VF_GRAB_FECHA  1765000000u
 #define VF_GRAB_NIVEL  1234
+// Desde la V8 (cabecera de claves v2): las grabaciones van con la clave pública, y hay dos grabaciones rápidas
+// (las de la pantalla de la contraseña, aún en rapidas/): una entera, con su nombre y fecha, y otra cortada, sin ellos.
+#define VF_RAP_FID     "a1b2c3d4e5f60718"
+#define VF_RAP_FID2    "0f1e2d3c4b5a6978"
+#define VF_RAP_NOMBRE  "Grabación rápida falsa"
+#define VF_RAP_FECHA   1766000000u
+#define VF_RAP_BYTES   9000u                 // un bloque lleno y un trozo
+#define VF_RAP_BYTES2  12000u                // escritos antes del «corte»
 
 // Ajustes de la NVS (valores que no son los de por defecto)
 #define VF_LIMITE      7

@@ -34,6 +34,8 @@ tus usuarios y contraseñas en el ordenador por el cable USB, como un teclado.
 - Esperas cada vez más largas tras cada fallo y un límite de fallos. Pasado el límite, hace una pregunta de
   seguridad: si también se falla, la bóveda se borra.
 - Código de coacción (opcional): una contraseña falsa que borra la bóveda y enseña una vacía, como si nada.
+- Grabaciones con clave pública (X25519, desde la v0.7.17): se pueden cifrar sin la contraseña, pero solo se abren
+  con ella.
 - Bloqueo automático tras unos minutos sin usarlo.
 - Copias de seguridad cifradas (las 3 últimas) y guardado a prueba de cortes de batería.
 - Bluetooth y LoRa, apagados. El Wi-Fi, también, salvo cuando hace falta.
@@ -117,6 +119,20 @@ Opción de Configuración → Seguridad, apagada al principio. Para entrar hace 
 - Bloquear a mano, encender el T-Deck o pasarse del límite de intentos lo bloquean del todo, como siempre. Todo
   sigue cifrado: con la bóveda cerrada no se guarda nada en la microSD.
 
+### Grabar y «Teclado y ratón» sin contraseña (desde la v0.7.17)
+En la pantalla de la contraseña, sin escribirla (como la cámara de un móvil bloqueado), hay dos botones y nada más:
+«Grabar» y «Teclado y ratón».
+- «Grabar» abre «Grabación rápida»: un botón grande para grabar y parar, el tiempo y el nivel. Al parar puedes
+  escucharla justo después (solo sin salir de esa pantalla y durante 2 minutos sin tocar nada) o descartarla (borra
+  solo esa). Después, oírla pide la contraseña maestra.
+- Sin entrar con la contraseña se pueden hacer como mucho 10 grabaciones rápidas o 2 horas en total. Al entrar con
+  la contraseña pasan solas a la lista de la Grabadora, con su nombre, fecha y duración.
+- Van cifradas con la clave pública de la bóveda: el T-Deck puede cifrarlas sin saber tu contraseña, pero
+  solo las abre con ella. Si alguien cambia esa clave en la microSD, el T-Deck lo nota y no graba.
+- «Teclado y ratón» funciona igual que dentro de la Bóveda, con un aviso grande: lo que tecleas va al ordenador
+  (no escribas ahí tu contraseña maestra). Se cierra solo a los 5 minutos sin usarlo.
+- Los botones salen después de entrar una vez con la v0.7.17 (en las bóvedas de antes).
+
 ### Utilidades
 Calculadora normal y científica, calendario con los festivos nacionales y notas para cada día, GPS con lugares
 guardados (distancia y dirección hasta ellos), generador de contraseñas y de frases, códigos de verificación en
@@ -134,8 +150,8 @@ sales del Generador sin guardarla, pregunta si quieres guardarla.
 ### Grabadora de voz
 - Graba con el micrófono del T-Deck Plus (16 kHz, mono): la tecla del micrófono (o un botón grande) empieza y
   para. Mientras graba se ve un aviso rojo con el tiempo y el nivel del sonido.
-- Hasta 2 minutos por grabación (unos 3,8 MB). Antes de empezar mira el espacio de la microSD: si no cabe
-  entera, avisa y graba lo que quepa; si queda muy poco, no empieza.
+- Hasta 2 horas por grabación (unos 230 MB; desde la v0.7.17). Antes de empezar mira el espacio de la microSD: si
+  no cabe entera, avisa y graba lo que quepa; si queda muy poco, no empieza.
 - Usa una pareja de micrófonos cada vez y, si por una no llega sonido, cambia sola a la otra. Quita los
   graves por debajo de 80 Hz (zumbidos y golpes).
 - La sensibilidad (Baja, Media o Alta) cambia de verdad la ganancia del micrófono (desde la v0.7.11).
@@ -145,13 +161,19 @@ sales del Generador sin guardarla, pregunta si quieres guardarla.
 - El sonido nunca se guarda sin cifrar: se cifra por trozos de 8 KB mientras se graba, dentro de
   `/carpeta_segura/`. En la tarjeta solo se ve un nombre al azar; el nombre de verdad, la fecha y la duración
   van en la base de datos cifrada.
-- Si se bloquea el T-Deck, se sale de la pantalla o se queda sin batería mientras graba, se guarda lo grabado
-  hasta ese momento (tras un corte de luz, como mucho se pierde el último segundo).
+- Desde la v0.7.17, las grabaciones nuevas se cifran con la clave pública de la bóveda: si el T-Deck se bloquea
+  mientras graba (a mano o por tiempo), sigue grabando en «Grabación rápida», y al entrar la tienes en la lista.
+- Grabando, la luz de la pantalla se apaga a los 30 s para ahorrar batería; cualquier tecla, toque o movimiento
+  de la bola la enciende (esa pulsación solo enciende la luz).
+- Si se sale de la pantalla o se queda sin batería mientras graba, se guarda lo grabado hasta ese momento (tras
+  un corte de luz, como mucho se pierde el último segundo).
 - Lista con fecha y duración. Cada grabación se escucha por el altavoz (con pausa, ±10 s y volumen), se
   renombra y se borra con borrado seguro.
 - Al escuchar suena enseguida: mientras tanto, el T-Deck descifra el resto en su memoria PSRAM. Cuando acaba,
   la pausa y los saltos son instantáneos. Esa copia se pone a cero al terminar, al salir, al bloquear y al
   borrar. El volumen se ajusta al nivel de cada grabación (una grabada bajita suena más fuerte).
+- Las de más de 2 minutos se escuchan leyendo la microSD: el T-Deck lee por adelantado trozos grandes (hasta
+  32 s) y no empieza a sonar hasta tener unos segundos, para que no haya tirones.
 - Desde la web de Transferir se escuchan en el móvil y se bajan como `.wav`.
 
 ### Configuración
@@ -212,8 +234,9 @@ sales del Generador sin guardarla, pregunta si quieres guardarla.
 Deja la microSD puesta: ahí están tus datos, cifrados. Para actualizar Bóveda, instala el `.bin` nuevo igual;
 tus datos siguen en la microSD.
 
-**Antes de actualizar, haz una copia de tu bóveda**, sobre todo de la v0.7.11 a la v0.7.12: la v0.7.12 guarda los
-datos con un formato nuevo, y en cuanto guarde algo la v0.7.11 ya no podrá abrirlos. Para hacer la copia:
+**Antes de actualizar, haz una copia de tu bóveda**, sobre todo de la v0.7.11 a la v0.7.12 y de la v0.7.16 a la
+v0.7.17: la más nueva guarda los datos con un formato nuevo, y en cuanto abra la bóveda la anterior ya no podrá
+abrirla. Para hacer la copia:
 1. Con la versión de antes todavía instalada, apaga el T-Deck y saca la microSD.
 2. En el ordenador, copia la carpeta `carpeta_segura` (está en la raíz de la microSD) entera a una carpeta del
    ordenador. Va cifrada: sin tu contraseña maestra no se puede leer.
@@ -222,6 +245,11 @@ datos con un formato nuevo, y en cuanto guarde algo la v0.7.11 ya no podrá abri
 Para volver a la versión de antes: instálala desde M5Launcher y, en la microSD, cambia la carpeta
 `carpeta_segura` por tu copia (borra la que hay y pon la copia con el mismo nombre). Se abre con la contraseña
 maestra que tenías al hacer la copia, y se pierde lo que hayas cambiado después.
+
+Si vuelves sin la copia, no se borra nada, pero la versión anterior no puede abrir la bóveda. Desde la v0.7.17 lo
+dice claramente («Bóveda de una versión más nueva», E-BOV-13). La v0.7.16 y las anteriores dicen en cambio que falta
+la cabecera de claves o está dañada (E-BOV-01) y ofrecen «Empezar de cero»: **no lo pulses** (borraría toda la
+bóveda); vuelve a instalar la versión nueva o pon tu copia.
 
 Bóveda nunca formatea la tarjeta. Solo usa `/carpeta_segura/`, y `/boveda_diagnostico/` para los informes de
 las pruebas (una carpeta por versión). M5Launcher y lo demás que tengas en la tarjeta no se tocan.

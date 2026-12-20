@@ -124,6 +124,10 @@ enum IdTexto : uint16_t {
     TX_GCM_CIFRAR_MBEDTLS_GCM_CRYPT_AND,   // E-CIF-12 gcm_cifrar: mbedtls_gcm_crypt_and_tag
     TX_GCM_DESCIFRAR_MBEDTLS_GCM_SETKEY,   // E-CIF-13 gcm_descifrar: mbedtls_gcm_setkey
     TX_GCM_DESCIFRAR_MBEDTLS_GCM_AUTH,   // E-CIF-14 gcm_descifrar: mbedtls_gcm_auth_decrypt
+    TX_X25519_MBEDTLS_ECP_GROUP_LOAD,   // E-CIF-15 x25519: mbedtls_ecp_group_load
+    TX_X25519_MBEDTLS_MPI,   // E-CIF-16 x25519: mbedtls_mpi (leer o escribir)
+    TX_X25519_MBEDTLS_ECP_MUL,   // E-CIF-17 x25519: mbedtls_ecp_mul
+    TX_X25519_SECRETO_CERO,   // E-CIF-18 x25519: el secreto sale todo ceros (clave pública no válida)
     TX_TRNG_LLENAR_SIN_INICIAR,   // E-TRNG-01 trng_llenar: sin iniciar
     TX_TRNG_LLENAR_CON_EL_WI_FI,   // E-TRNG-02 trng_llenar: con el Wi-Fi encendido no se usa
     TX_TRNG_LLENAR_CTR_DRBG,   // E-TRNG-03 trng_llenar: CTR_DRBG
@@ -162,6 +166,7 @@ enum IdTexto : uint16_t {
     TX_SD_LEER_POR_TROZOS,   // E-SD-30 sd: leer por trozos
     TX_SD_RECORTAR,   // E-SD-31 sd: recortar
     TX_SD_CERRAR_POR_TROZOS,   // E-SD-32 sd: cerrar por trozos
+    TX_SD_MOVER_UN_ARCHIVO,   // E-SD-33 sd: mover un archivo
     TX_EL_PROGRAMA_FALLO_Y_SE_VOLVIO_A,   // El programa falló (y se volvió a arrancar)
     TX_LO_REINICIO_UN_ORDENADOR_POR_USB,   // Lo reinició un ordenador por USB (por el USB de fábrica del chip)
     TX_ENCENDIDO_NORMAL,   // Encendido normal
@@ -508,6 +513,11 @@ enum IdTexto : uint16_t {
     TX_HKDF_SHA256_RFC_5869_CASO_1,   // HKDF-SHA256 (RFC 5869, caso 1)
     TX_HKDF_SHA256_RFC_5869_CASO_2,   // HKDF-SHA256 (RFC 5869, caso 2)
     TX_HKDF_SHA256_RFC_5869_CASO_3,   // HKDF-SHA256 (RFC 5869, caso 3)
+    TX_X25519_RFC_7748_5_2_CASO_1,   // X25519 (RFC 7748 §5.2, caso 1)
+    TX_X25519_RFC_7748_5_2_CASO_2,   // X25519 (RFC 7748 §5.2, caso 2)
+    TX_X25519_RFC_7748_6_1_ALICIA_Y_BEATRIZ,   // X25519 (RFC 7748 §6.1: dos claves y su secreto)
+    TX_X25519_RFC_7748_5_2_UNA_VUELTA,   // X25519 (RFC 7748 §5.2, 1 vuelta)
+    TX_X25519_RECHAZA_PUNTO_DE_ORDEN_PEQUENO,   // X25519: rechaza una clave pública de orden pequeño
     TX_CODIGO_DE_RECUPERACION_BASE32,   // Código de recuperación (base32)
     TX_TRNG_MONOBIT_FIPS_140_2,   // TRNG: monobit (FIPS 140-2)
     TX_TRNG_POKER_FIPS_140_2,   // TRNG: póker (FIPS 140-2)
@@ -733,10 +743,29 @@ enum IdTexto : uint16_t {
     TX_NADA_DE_AUDIO_EN_CLARO_EN_LA,   // Nada de audio en claro en la tarjeta; nonces nuevos
     TX_BLOQUES_ALTERADOS_MOVIDOS,   // Bloques alterados, movidos, cortados o de más: se rechazan
     TX_CORTE_DE_LUZ_GRABANDO_SE_GUARDA,   // Corte de luz grabando: se guarda lo grabado
+    TX_CON_CLAVE_PUBLICA_IDA_Y_VUELTA,   // Con clave pública: cifrado por bloques de ida y vuelta
+    TX_CON_CLAVE_PUBLICA_NADA_EN_CLARO,   // Con clave pública: nada de audio en claro y nada repetido
+    TX_CON_CLAVE_PUBLICA_MANIPULACIONES,   // Con clave pública: bloques alterados, movidos o cortados
+    TX_CON_CLAVE_PUBLICA_CORTE_DE_LUZ,   // Con clave pública: corte de luz grabando
+    TX_CON_CLAVE_PUBLICA_QUIEN_LA_ABRE,   // Con clave pública: solo la abre la privada de su bóveda
+    TX_GRABACIONES_RAPIDAS_NOMBRE_LIMITE,   // Grabaciones rápidas: nombre y fecha cifrados, lista y límite
+    TX_RAPIDAS_LA_CUENTA_NO_CUADRA,   // la cuenta de grabaciones rápidas no cuadra (%u)
+    TX_RAPIDAS_LA_LISTA_NO_CUADRA,   // la lista de grabaciones rápidas no cuadra
+    TX_RAPIDAS_EL_NOMBRE_NO_SE_LEE_BIEN,   // el nombre o la fecha no se leen bien, se leen con otra DEK o se ven...
+    TX_RAPIDAS_EL_LIMITE_NO_CUADRA,   // el límite (10 grabaciones o 2 horas) no cuadra
+    TX_RAPIDAS_BIEN,   // 3 grabaciones: cuenta, lista, nombre y fecha cifrados; límite de 10...
+    TX_CON_CLAVE_PUBLICA_LA_CABECERA_NO,   // la cabecera no es la de clave pública, o dos archivos llevan la mis...
+    TX_CON_CLAVE_PUBLICA_NO_SE_ABRE_CON,   // no se abre con la privada de su bóveda
+    TX_CON_CLAVE_PUBLICA_SE_ABRE_SIN_SU,   // se abre sin la privada de su bóveda (con otra, con la DEK sola o si...
+    TX_CON_CLAVE_PUBLICA_EFIMERA_NUEVA_EN,   // efímera nueva en cada archivo; ni otra privada, ni la DEK sola, ni ...
+    TX_MEMO_TITULO,   // Con clave pública: suena enseguida con la clave preparada al abrirla
+    TX_MEMO_NO_ABRE_SIN_CALCULAR,   // con la clave preparada no se abre sin calcularla otra vez (tardaría...
+    TX_MEMO_ABRE_OTRO,   // la clave preparada de una grabación abre otra (o abre estando a cero)
+    TX_MEMO_BIEN,   // abre esa grabación sin calcular nada (también la copia para escucha...
     TX_BORRADO_SEGURO_CEROS_DE_UNA,   // Borrado seguro (ceros) de una grabación
     TX_CABECERA_WAV_PARA_LA_WEB,   // Cabecera .wav para la web
     TX_EL_WAV_DE_LA_WEB_DESCIFRADO_POR,   // El .wav de la web, descifrado por trozos
-    TX_LIMITE_DE_2_MINUTOS_Y_ESPACIO_DE,   // Límite de 2 minutos y espacio de la microSD
+    TX_LIMITE_DE_2_HORAS_Y_ESPACIO_DE,   // Límite de 2 horas y espacio de la microSD
     TX_MEZCLA_DEL_MICROFONO_Y_VOLUMEN,   // Mezcla del micrófono y volumen
     TX_FILTRO_DE_GRAVES_DE_80_HZ_QUITA,   // Filtro de graves de 80 Hz: quita el zumbido, deja la voz
     TX_FILTRO_DE_MUESCA_QUITA_UN_TONO,   // Filtro de muesca: quita un tono fijo y deja lo demás
@@ -825,7 +854,7 @@ enum IdTexto : uint16_t {
     TX_EL_WAV_DE_LA_WEB_CABECERA_Y_CADA,   // El .wav de la web: cabecera y cada muestra
     TX_TECLA_DEL_MICROFONO_EMPIEZA_Y,   // Tecla del micrófono: empieza y para
     TX_POCO_ESPACIO_EN_LA_MICROSD_Y,   // Poco espacio en la microSD y límite
-    TX_BLOQUEAR_MIENTRAS_GRABA_SE,   // Bloquear mientras graba: se guarda
+    TX_BLOQUEAR_MIENTRAS_GRABA_SE,   // Bloquear mientras graba: sigue grabando y se cierra al entrar
     TX_CORTE_DE_LUZ_MIENTRAS_GRABA_SE,   // Corte de luz mientras graba: se recupera
     TX_RENOMBRAR_Y_BORRAR_BORRADO,   // Renombrar y borrar (borrado seguro)
     TX_AUTODESTRUCCION_Y_COACCION_LAS,   // Autodestrucción y coacción las borran
@@ -1057,28 +1086,31 @@ enum IdTexto : uint16_t {
     TX_A_MEDIAS_ENTRE_BLOQUES_COMPLETO,   // a medias, entre bloques, completo, bloque dañado, sin cabecera, sin...
     TX_NO_SE_PUDO_SOBRESCRIBIR,   // no se pudo sobrescribir (%u %%)
     TX_TRAS_SOBRESCRIBIR_NO_TODO_ES,   // tras sobrescribir no todo es cero (o cambió de tamaño)
+    TX_SOBRE_FALLA_NO_REPITE,   // si la tarjeta falla una vez al sobrescribir uno largo, no repite es...
+    TX_SOBRE_FALLA_SIEMPRE,   // con la tarjeta fallando siempre al sobrescribir, no lo dice o no bo...
     TX_NO_SE_PUDO_ESCRIBIR_2,   // no se pudo escribir (2)
     TX_EL_BORRADO_SEGURO_NO_LO_QUITA,   // el borrado seguro no lo quita
     TX_BORRAR_LO_QUE_YA_NO_ESTA_DEBERIA,   // borrar lo que ya no está debería valer
     TX_TOCA_ALGO_FUERA_DE_CARPETA,   // toca algo fuera de /carpeta_segura
     TX_BYTES_SOBRESCRITOS_CON_CEROS,   // %ld bytes sobrescritos con ceros (comprobado) y borrado; fuera de /...
     TX_N_1_S_DE_AUDIO_EL_BYTE_ES_DEBERIA,   // 1 s de audio: el byte %u es %02X (debería %02X)
-    TX_N_2_MIN_TAMANOS_MAL,   // 2 min: tamaños mal (%u, %u)
-    TX_RIFF_WAVE_PCM_16_BITS_MONO_16,   // RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 min = %u bytes
+    TX_N_2_H_TAMANOS_MAL,   // 2 h: tamaños mal (%u, %u)
+    TX_RIFF_WAVE_PCM_16_BITS_MONO_16,   // RIFF/WAVE PCM 16 bits mono 16 kHz, byte a byte; 2 h = %u bytes
     TX_NO_SE_ABRE_BYTES,   // no se abre (%u bytes)
     TX_EL_WAV_NO_SALE_BIEN_TROZOS_BYTES,   // el .wav no sale bien (%d trozos, %llu bytes, error %d)
     TX_NO_SE_PUDO_ALTERAR,   // no se pudo alterar
     TX_CON_UN_BLOQUE_ALTERADO_NO_SE,   // con un bloque alterado no se para a tiempo (%d trozos)
     TX_ABRE_UNA_QUE_NO_EXISTE,   // abre una que no existe
     TX_CABECERA_Y_3_BLOQUES_DESCIFRADOS,   // cabecera y 3 bloques descifrados de uno en uno, byte a byte; con un...
-    TX_EL_LIMITE_NO_ES_DE_2_MINUTOS,   // el límite no es de 2 minutos
+    TX_EL_LIMITE_NO_ES_DE_2_HORAS,   // el límite no es de 2 horas (o la copia para oír enseguida no es de ...
     TX_CON_BYTES_LIBRES_S_DEBERIAN,   // con %llu bytes libres: %u s (deberían %u)
     TX_LAS_ETIQUETAS_OCUPAN_MAS_DE_LO,   // las etiquetas ocupan más de lo calculado
     TX_N_1_59_SALE,   // 1:59 sale «%s»
     TX_N_2_00_SALE,   // 2:00 sale «%s»
+    TX_N_2_00_00_SALE,   // 2:00:00 sale «%s»
     TX_N_5_00_SALE,   // 5:00 sale «%s»
     TX_DURACIONES_MAL,   // duraciones mal
-    TX_N_2_MIN_COMO_MUCHO_BYTES_CON_POCO,   // 2 min como mucho (%u bytes); con poco espacio, solo lo que quepa de...
+    TX_N_2_H_COMO_MUCHO_BYTES_CON_POCO,   // 2 h como mucho (%u bytes); con poco espacio, solo lo que quepa deja...
     TX_LA_CONTINUA_NO_SE_QUITA_QUEDA,   // la continua no se quita (queda %u)
     TX_UN_SOLO_CANAL_PICO,   // un solo canal: pico %u
     TX_SATURADO_DEBERIA_32767,   // saturado: %d (debería 32767)
@@ -1112,7 +1144,7 @@ enum IdTexto : uint16_t {
     TX_LA_GANANCIA_NO_SE_APLICA_BIEN,   // la ganancia no se aplica bien
     TX_VOZ_FLOJA_NIVEL_GANANCIA_COMO,   // voz floja → nivel %u, ganancia ×%u (como mucho ×8, nunca baja); los...
     TX_ACEPTA_UNA_COPIA_VACIA,   // acepta una copia vacía
-    TX_ACEPTA_UNA_DE_MAS_DE_2_MIN,   // acepta una de más de 2 min
+    TX_ACEPTA_UNA_DE_MAS_DE_2_MIN,   // la copia acepta una de más de 2 min
     TX_NO_SE_PREPARA,   // no se prepara
     TX_BLOQUES_MAL,   // bloques mal
     TX_AL_EMPEZAR_NO_ESTA_NADA,   // al empezar no está nada
@@ -1708,6 +1740,9 @@ enum IdTexto : uint16_t {
     TX_BORRANDO_CARPETA_SEGURA_NADA_MAS,   // Borrando /carpeta_segura (nada más de la tarjeta)…
     TX_EMPEZAR_DE_CERO_2,   // {LV_SYMBOL_TRASH}  Empezar de cero
     TX_NO_SE_PUEDE_ABRIR_LA_BOVEDA,   // No se puede abrir la bóveda
+    TX_VN_TITULO,   // Bóveda de una versión más nueva
+    TX_VN_TEXTO,   // La bóveda de esta microSD la abrió una versión más nueva de Bóveda ...
+    TX_VN_QUE_HACER,   // Para usarla, vuelve a instalar esa versión (o una más nueva). Si vo...
     TX_EN_CARPETA_SEGURA_FALTA_LA,   // En /carpeta_segura falta la cabecera de claves (claves.bvk y su cop...
     TX_SI_TIENES_UNA_COPIA_DE_LA,   // Si tienes una copia de la carpeta en el ordenador, cópiala a la mic...
     TX_BOVEDA_NUEVA,   // Bóveda nueva
@@ -2110,6 +2145,7 @@ enum IdTexto : uint16_t {
     TX_HA_SONADO_ENTERA_SIN_CORTES,   // Ha sonado entera, sin cortes.
     TX_GRABACION_BORRADA_SOBRESCRITA,   // Grabación borrada (sobrescrita con ceros y borrada).
     TX_GRABACION_BORRADA_DE_LA_MICROSD,   // Grabación borrada de la microSD; la lista se arreglará al volver a ...
+    TX_BORRADA_SIN_SOBRESCRIBIR_ENTERA,   // Borrada de la microSD, pero la tarjeta falló al sobrescribirla con ...
     TX_BORRANDO_EN_UN_MOMENTO,   // Borrando en un momento…
     TX_BORRANDO_DE_FORMA_SEGURA,   // Borrando de forma segura (sobrescribiendo con ceros)…
     TX_BORRANDO_DE_FORMA_SEGURA_2,   // Borrando de forma segura… %u %%
@@ -2124,11 +2160,11 @@ enum IdTexto : uint16_t {
     TX_PARAR_Y_GUARDAR,   // Parar y guardar
     TX_GUARDANDO_2,   // Guardando…
     TX_GRABAR,   // Grabar
-    TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_2,   // Tecla del micrófono: empieza y para. Hasta 2 minutos.
+    TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_2,   // Tecla del micrófono: empieza y para. Hasta 2 horas.
     TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_3,   // Tecla del micrófono: empieza y para. Queda muy poco espacio en la m...
-    TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_4,   // Tecla del micrófono: empieza y para. Hasta 2 minutos por grabación.
+    TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_4,   // Tecla del micrófono: empieza y para. Hasta 2 horas por grabación.
     TX_TECLA_DEL_MICROFONO_EMPIEZA_Y_5,   // Tecla del micrófono: empieza y para. Hasta %s (lo que cabe en la mi...
-    TX_CIFRADO_MIENTRAS_GRABA_BLOQUEAR,   // Cifrado mientras graba. Bloquear, salir o la tecla del micrófono lo...
+    TX_CIFRADO_MIENTRAS_GRABA_BLOQUEAR,   // Cifrado mientras graba. Salir o la tecla del micrófono lo paran y l...
     TX_GRABANDO_TIEMPO,   // GRABANDO  %s / %s
     TX_AUN_NO_HAY_GRABACIONES,   // Aún no hay grabaciones.
     TX_GRABADORA,   // Grabadora
@@ -2148,11 +2184,10 @@ enum IdTexto : uint16_t {
     TX_NOMBRE_DE_LA_GRABACION,   // Nombre de la grabación
     TX_GUARDAR_NOMBRE,   // {LV_SYMBOL_SAVE}  Guardar nombre
     TX_BORRAR_BORRADO_SEGURO,   // {LV_SYMBOL_TRASH}  Borrar (borrado seguro)
-    TX_YA_VAN_2_MINUTOS_LO_MAXIMO_SE_HA,   // Ya van 2 minutos (lo máximo): se ha parado y guardado.
+    TX_YA_VAN_2_HORAS_LO_MAXIMO_SE_HA,   // Ya van 2 horas (lo máximo): se ha parado y guardado.
     TX_NO_CABE_MAS_EN_LA_MICROSD_SE_HA,   // No cabe más en la microSD: se ha parado y guardado.
     TX_BATERIA_MUY_BAJA_SE_HA_PARADO_Y,   // Batería muy baja: se ha parado y guardado lo grabado.
     TX_NO_LLEGA_SONIDO_DEL_MICROFONO,   // No llega sonido del micrófono (por ninguna de sus dos parejas).
-    TX_SE_BLOQUEO_EL_T_DECK_SE_HA,   // Se bloqueó el T-Deck: se ha parado y guardado lo grabado.
     TX_LA_GRABADORA_SIGUE_OCUPADA,   // la Grabadora sigue ocupada (guardando, recuperando o borrando) tras...
     TX_LA_BOVEDA_DE_PRUEBA_NO_ESTA_2,   // la bóveda de prueba no está lista
     TX_BOVEDA_DE_PRUEBA_EN,   // bóveda de prueba en %s
@@ -2190,6 +2225,8 @@ enum IdTexto : uint16_t {
     TX_PAUSA_2,   // Pausa
     TX_MIENTRAS_SUENA_EL_BOTON_NO_DICE,   // mientras suena, el botón no dice «Pausa»
     TX_TARDA_MAS_DE_0_5_S_EN_EMPEZAR_A,   // tarda más de 0,5 s en empezar a sonar
+    TX_GP_LLAVE_NO_SE_PREPARA,   // al abrir la grabación no se prepara su clave (así tardaría en empez...
+    TX_GP_TARDA_EN_EMPEZAR,   // tarda %lu ms en empezar a sonar (con la clave preparada no debería ...
     TX_PAUSA_NO_PARA,   // «Pausa» no para
     TX_CON_LA_PAUSA_SE_SUELTA_LA_COPIA,   // con la pausa se suelta la copia (debe quedarse hasta terminar o salir)
     TX_LA_PAUSA_NO_RECUERDA_POR_DONDE,   // la pausa no recuerda por dónde iba (byte %lu; iba por el %lu)
@@ -2236,7 +2273,7 @@ enum IdTexto : uint16_t {
     TX_CON_LA_MICROSD_CASI_LLENA_APUNTA,   // con la microSD casi llena apunta una grabación
     TX_CON_1_GB_LIBRE_NO_EMPIEZA,   // con 1 GB libre no empieza: %s
     TX_NO_TERMINA_DE_GUARDAR,   // no termina de guardar
-    TX_CON_1_GB_LIBRE_EL_LIMITE_ES,   // con 1 GB libre el límite es %lu bytes, no 2 min
+    TX_CON_1_GB_LIBRE_EL_LIMITE_ES,   // con 1 GB libre el límite es %lu bytes, no 2 h
     TX_CON_1_GB_LIBRE_AVISA_DE_POCO,   // con 1 GB libre avisa de poco espacio
     TX_CON_40_S_LIBRES_NO_EMPIEZA,   // con 40 s libres no empieza: %s
     TX_SOLO_CABEN_0_40,   // solo caben 0:40
@@ -2250,7 +2287,7 @@ enum IdTexto : uint16_t {
     TX_EL_BLOQUEO_SE_QUEDA_ESPERANDO_A,   // el bloqueo se queda esperando a la Grabadora
     TX_AL_BLOQUEAR_NO_SE_GUARDA_LO,   // al bloquear no se guarda lo grabado
     TX_TRAS_RELEER_LA_BASE_DE_DATOS_NO,   // tras releer la base de datos no está como guardada
-    TX_AL_BLOQUEAR_SE_PARA_Y_SE_GUARDA,   // al bloquear se para y se guarda lo grabado (%s)
+    TX_AL_BLOQUEAR_SIGUE_GRABANDO,   // con la clave pública; al bloquear sigue grabando sin la bóveda y, a...
     TX_NO_ESCRIBE_EN_LA_MICROSD,   // no escribe en la microSD
     TX_EL_ESCRITOR_NO_PARA,   // el escritor no para
     TX_NO_SE_PUDO_PREPARAR_EL_CORTE_EN,   // no se pudo preparar el corte en la tarjeta
@@ -3242,6 +3279,7 @@ enum IdTexto : uint16_t {
     TX_TUS_NOTAS_Y_CONTRASENAS_IGUALES,   // tus notas y contraseñas, iguales que antes (también tus archivos de...
     TX_LA_BOVEDA_NO_ESTA_ABIERTA_3,   // La bóveda no está abierta.
     TX_ABRIENDO_LA_BOVEDA_UN_MOMENTO,   // Abriendo la bóveda… Un momento.
+    TX_BD_NUEVA_AVISO,   // Estos datos son de una versión más nueva de Bóveda: esta no sabe le...
     TX_NO_SE_PUEDE_LEER_LA_BASE_DE_3,   // No se puede leer la base de datos: no se guarda nada encima (mira N...
     TX_GUARDANDO_UN_MOMENTO,   // Guardando… Un momento.
     TX_IDIOMA_LANGUAGE,   // Idioma · Language
@@ -3457,6 +3495,56 @@ enum IdTexto : uint16_t {
     TX_SB_P_TR_NO_SUELTA,   // al cerrarse se queda algo pulsado en el ordenador
     TX_SB_P_TR_NO_SIGUE,   // después de cerrarse ya no envía las teclas al ordenador
     TX_SB_P_TR_BIEN,   // suelta Ctrl y el botón, y las teclas siguen yendo al ordenador
+    TX_RAPIDA_TITULO,   // Grabación rápida
+    TX_RAPIDA_GUARDADA,   // Guardada y cifrada (%s). Puedes oírla aquí ahora; al entrar con tu ...
+    TX_RAPIDA_GUARDADA_AL_ENTRAR,   // Guardada y cifrada. Al entrar con tu contraseña, estará en la lista...
+    TX_RAPIDA_LIMITE_PARADA,   // Se llegó al límite sin contraseña (10 grabaciones o 2 horas en tota...
+    TX_RAPIDA_CLAVE_NO_COINCIDE,   // No se puede grabar sin contraseña: la clave de las grabaciones de l...
+    TX_RAPIDA_ENTRA_PARA_GRABAR_MAS,   // Entra con tu contraseña para grabar más.
+    TX_RAPIDA_INFO,   // Sin contraseña: hasta 10 grabaciones o 2 horas en total. Queda: %s....
+    TX_RAPIDA_INFO_GRABANDO,   // Cifrado mientras graba. A los 30 s se apaga la luz de la pantalla: ...
+    TX_RAPIDA_INFO_SUELTA,   // Sigue la grabación de la Grabadora (la bóveda está bloqueada). Al p...
+    TX_RAPIDA_PARA_PRIMERO,   // Para primero la grabación.
+    TX_RAPIDA_DESCARTAR,   // Descartar
+    TX_RAPIDA_DESCARTAR_PREGUNTA,   // ¿Descartar la grabación que acabas de hacer? Se borra de forma segu...
+    TX_RAPIDA_DESCARTADA,   // Descartada: borrada de forma segura.
+    TX_RAPIDA_NO_SE_PUDO_DESCARTAR,   // No se pudo borrar de la microSD (¿se ha quitado?). Sigue cifrada en...
+    TX_RAPIDA_YA_NO_SE_PUEDE_OIR,   // Ya no se puede oír aquí: entra con tu contraseña para oírla en la G...
+    TX_RAPIDA_NOMBRE_SIN_HORA,   // Grabación rápida
+    TX_TR_AVISO_DESDE_LOGIN,   // ¡Ojo! Lo que escribas va al ORDENADOR, no a la Bóveda: nunca escrib...
+    TX_NO_VA_CON_LA_CLAVE_PUBLICA,   // no graba con la clave pública de la bóveda (modo 2)
+    TX_AL_BLOQUEAR_SE_PARA_LA_GRABACION,   // al bloquear se para la grabación (tenía que seguir)
+    TX_CON_LA_BOVEDA_CERRADA_NO_SIGUE,   // con la bóveda cerrada no sigue escribiendo en la microSD
+    TX_ESCUCHAR_MAS_DE_2_MIN_LEYENDO,   // Escuchar una de más de 2 min leyendo la microSD (pantalla redibuján...
+    TX_NO_EMPIEZA_LEYENDO_LA_MICROSD,   // no empieza a sonar leyendo la microSD: %s
+    TX_TARDA_MAS_DE_3_S_EN_EMPEZAR,   // tarda más de 3 s en empezar a sonar
+    TX_LARGA_DE_LA_MICROSD_BIEN,   // 2 min 5 s leyendo la microSD por trozos grandes: empieza en %lu ms ...
+    TX_GRABACION_RAPIDA_PRUEBA,   // Grabación rápida: sin índice, oírla solo con su clave, «Descartar» ...
+    TX_RAPIDA_P_NO_QUEDA_PARA_OIR,   // al parar no queda para oírla justo después
+    TX_RAPIDA_P_VA_AL_INDICE,   // la rápida aparece en el índice antes de entrar
+    TX_RAPIDA_P_NOMBRE,   // el nombre y la fecha no se leen con la DEK
+    TX_RAPIDA_P_NO_SE_OYE,   // no se oye entera justo después: %s
+    TX_RAPIDA_P_SE_ABRE_SIN_CLAVE,   // después de olvidarla, se abre sin la DEK
+    TX_RAPIDA_P_DESCARTAR_NO_BORRA,   // «Descartar» no la borra
+    TX_RAPIDA_P_DESCARTAR_AVISO,   // «Descartar» dice: «%s»
+    TX_RAPIDA_P_DESCARTAR_BORRA_OTRA,   // «Descartar» borra también la anterior
+    TX_RAPIDA_P_NO_PASA,   // al entrar no pasa a la lista de la Grabadora
+    TX_RAPIDA_P_NOMBRE_O_DURACION,   // en la lista, el nombre, la fecha o la duración no cuadran
+    TX_RAPIDA_P_SE_QUEDA,   // se queda también en la carpeta de las rápidas
+    TX_RAPIDA_P_BIEN,   // graba sin índice, se oye entera solo con su clave, después ya no; «...
+    TX_LUZ_AL_GRABAR_PRUEBA,   // La luz al grabar: la primera tecla, toque o movimiento solo la enci...
+    TX_LUZ_P_CON_LUZ,   // con la luz encendida se traga una tecla o un toque
+    TX_LUZ_P_TECLA,   // con la luz apagada, una tecla no la enciende
+    TX_LUZ_P_SEGUNDA,   // la tecla siguiente también se pierde
+    TX_LUZ_P_TOQUE,   // el toque o el botón (%d) no se traga entero hasta soltarlo
+    TX_LUZ_P_MOVER,   // mover la bola no enciende la luz
+    TX_LUZ_P_BIEN,   // apagada, la primera tecla, toque, clic o movimiento solo la enciend...
+    TX_TR_P_DESDE_LOGIN,   // Desde la pantalla de la contraseña: aviso, se cierra a los 5 min si...
+    TX_TR_P_LOGIN_PUBLICA,   // se ve sin entrar cuando no se abrió desde la pantalla de la contras...
+    TX_TR_P_LOGIN_AVISO,   // no sale el aviso de que lo tecleado va al ordenador
+    TX_TR_P_LOGIN_CADUCA,   // la cuenta de los 5 minutos sin usar no cuadra
+    TX_TR_P_LOGIN_USO,   // una tecla no cuenta como uso
+    TX_TR_P_LOGIN_BIEN,   // se ve sin entrar solo si se abrió desde allí, con el aviso; se cier...
     TX_N
 };
 

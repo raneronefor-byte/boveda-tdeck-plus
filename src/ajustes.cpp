@@ -190,3 +190,23 @@ bool ajustes_set_idioma(AjusteIdioma idioma)
     if (ok) s_idioma = idioma;
     return ok;
 }
+
+bool ajustes_xpub(uint8_t pub[32])
+{
+    Preferences p;
+    if (!p.begin(NS, true)) return false;
+    bool ok = p.isKey("xpub") && p.getBytesLength("xpub") == 32 && p.getBytes("xpub", pub, 32) == 32;
+    p.end();
+    return ok;
+}
+
+bool ajustes_set_xpub(const uint8_t pub[32])
+{
+    uint8_t antes[32];
+    if (ajustes_xpub(antes) && memcmp(antes, pub, 32) == 0) return true;
+    Preferences p;
+    if (!p.begin(NS, false)) return false;
+    bool ok = p.putBytes("xpub", pub, 32) == 32;
+    p.end();
+    return ok;
+}

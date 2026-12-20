@@ -99,9 +99,13 @@ enum EstadoArranque : uint8_t {
     ARR_PREGUNTA,            // límite de fallos superado: pregunta de autodestrucción
     ARR_VINCULAR,            // la bóveda es de otro T-Deck: pregunta de vinculación (5.6)
     ARR_LOGIN,               // pedir la contraseña
+    ARR_VERSION_NUEVA,       // (V8) la bóveda es de una versión de Bóveda más nueva: decirlo, sin «Empezar de cero»
 };
 // Lee la NVS, carga la cabecera de la tarjeta (auth_cabecera) y decide.
 EstadoArranque auth_arranque(bool sd_lista);
+// (V8) ¿La bóveda de la tarjeta es de una versión más nueva que esta? (cabecera de claves de una versión que esta no
+// conoce, o formato.txt con una cabecera o unos datos más nuevos). 'cab' y 'datos': lo que dice (0 si no lo dice).
+bool auth_version_nueva(uint8_t *cab, uint8_t *datos);
 const CabeceraClaves &auth_cabecera();
 bool auth_mac_coincide();                  // la cabecera es de este T-Deck
 
@@ -198,6 +202,11 @@ struct TrabajoActualizar {
     uint8_t dek[CLAVE_TAM];
     bool ok;
     bool coaccion_es_clave;              // el código de coacción abre la bóveda: no vale
+    // (V8) La pública de las grabaciones que apuntó este T-Deck (NVS "xpub"), para reparar una cabecera a la que
+    // le cambiaron la pública. x25519_nuevo: no se pudo y el par se cambió por uno nuevo.
+    bool con_xpub;
+    uint8_t xpub[32];
+    bool x25519_nuevo;
 };
 void auth_trabajo_actualizar(void *t);
 void auth_actualizar_borrar(TrabajoActualizar *t);

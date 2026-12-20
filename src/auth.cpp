@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "auth.h"
+#include "basedatos.h"
 #include "crypto.h"
+#include "memoria.h"
 #include "storage_seguro.h"
 #include "utf8.h"
 
@@ -18,12 +20,25 @@ static AuthConfig s_cfg;
 static AuthContadores s_cnt;
 static bool s_iniciado = false;
 
-static CabeceraClaves s_cab;          // la cabecera de la tarjeta (no es secreta: está en la SD)
+// La cabecera de la tarjeta (no es secreta: está en la SD) y una copia de trabajo (la pila de la tarea de fondo es
+// pequeña; un trabajo cada vez). En la PSRAM (V8: crece con el par X25519, sección 2): un solo puntero fijo.
+struct CabsAuth {
+    CabeceraClaves cab, tmp;
+};
+static CabsAuth *s_cabs = nullptr;
+static CabsAuth &cabs()
+{
+    if (!s_cabs) {
+        s_cabs = (CabsAuth *)mem_reservar(sizeof(CabsAuth));   // a cero
+        if (!s_cabs) abort();   // (sin 2 KB de PSRAM al arrancar no hay nada que hacer: queda como fallo registrado)
+    }
+    return *s_cabs;
+}
+#define s_cab (cabs().cab)
+#define s_tmp_cab (cabs().tmp)
 static bool s_cab_cargada = false;
 static bool s_sesion = false;
 static uint8_t s_dek[CLAVE_TAM];      // la DEK, solo con la sesión abierta
-// Copia de trabajo: estática porque la pila de la tarea de fondo es pequeña (un trabajo cada vez).
-static CabeceraClaves s_tmp_cab;
 
 // --- Estado ----------------------------------------------------------------------------
 AuthConfig auth_config_defecto()
@@ -204,6 +219,16 @@ static bool hay_archivo_cabecera()
     return false;
 }
 
+bool auth_version_nueva(uint8_t *cab, uint8_t *datos)
+{
+    uint8_t vc = cab_version_en_tarjeta(CARPETA_SEGURA), fc = 0, fd = 0;
+    bool fmt = formato_leer(CARPETA_SEGURA, &fc, &fd);
+    if (fc > vc) vc = fc;
+    if (cab) *cab = vc;
+    if (datos) *datos = fmt ? fd : 0;
+    return vc > CAB_VERSION_MAX || (fmt && fd > BD_VERSION);
+}
+
 EstadoArranque auth_arranque(bool sd_lista)
 {
     auth_iniciar();
@@ -220,6 +245,8 @@ EstadoArranque auth_arranque(bool sd_lista)
         return ARR_LOGIN;
     }
     memset(&s_cab, 0, sizeof(s_cab));
+    // (V8) De una versión más nueva (p. ej. tras volver a esta sin la copia de la bóveda): se dice tal cual.
+    if (auth_version_nueva(nullptr, nullptr)) return ARR_VERSION_NUEVA;
     // Sin cabecera válida: si hay archivos de cabecera o datos, NO se empieza de cero sin
     // preguntar (quizá el usuario tiene una copia de la carpeta en el ordenador).
     static const char *const IGNORAR[2] = {AUTH_CARPETA_BORRADO, NOMBRE_PRUEBA_DIAG};
@@ -341,6 +368,7 @@ static bool crear(TrabajoCrear *t, uint8_t k[CLAVE_TAM], char norm[CODIGO_REC_NO
     auth_mac_equipo(mac);
     cab_poner_mac(&t->cab, mac);
     if (!trng_llenar(t->dek, CLAVE_TAM)) return false;
+    if (!cab_poner_x25519(&t->cab, t->dek)) return false;   // (V8) el par de las grabaciones, desde el principio
     if (!codigo_rec_generar(t->codigo) || !codigo_rec_normalizar(t->codigo, norm)) return false;
     t->paso = 2;
     if (!cab_derivar(t->cab, t->cab.sal_m, t->contrasena, strlen(t->contrasena), k) ||
@@ -405,6 +433,45 @@ static void vincular(const uint8_t dek[CLAVE_TAM])
     cripto_borrar(&s_tmp_cab, sizeof(s_tmp_cab));
 }
 
+// V8: el par X25519 de las grabaciones. Las bóvedas de antes (cabecera v1) lo reciben al entrar la primera vez: la
+// cabecera pasa a la versión 2 (con ella, la V7 ya no abre la bóveda: 7.1). Si no se puede guardar, sigue como
+// estaba (se volverá a intentar la próxima vez) y sin grabar con clave pública.
+static void asegurar_x25519(const uint8_t dek[CLAVE_TAM])
+{
+    if (cab_tiene_x25519(s_cab)) return;
+    s_tmp_cab = s_cab;
+    if (cab_poner_x25519(&s_tmp_cab, dek) && cab_guardar(CARPETA_SEGURA, &s_tmp_cab, dek)) s_cab = s_tmp_cab;
+    cripto_borrar(&s_tmp_cab, sizeof(s_tmp_cab));
+}
+
+// V8: ¿la privada de las grabaciones se abre con esta DEK y da la pública de la cabecera? (Sin par, nada que mirar.)
+static bool x25519_ok(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM])
+{
+    if (!cab_tiene_x25519(c)) return true;
+    uint8_t p[X25519_TAM];
+    bool ok = cab_x25519_privada(c, dek, p);
+    cripto_borrar(p, sizeof(p));
+    return ok;
+}
+
+// V8, al reparar una cabecera manipulada: si el par X25519 no cuadra (alguien cambió la pública), se prueba con la
+// copia de la pública que apuntó este T-Deck en la NVS ('conocida'). Si tampoco, el par se cambia por uno nuevo (las
+// grabaciones con el par de antes ya no se podían abrir): así nunca se graba hacia una pública que no es la suya.
+static bool reparar_x25519(CabeceraClaves *c, const uint8_t dek[CLAVE_TAM], const uint8_t *conocida, bool *nuevo)
+{
+    *nuevo = false;
+    if (x25519_ok(*c, dek)) return true;
+    if (conocida) {
+        uint8_t antes[X25519_TAM];
+        memcpy(antes, c->x_pub, X25519_TAM);
+        memcpy(c->x_pub, conocida, X25519_TAM);
+        if (x25519_ok(*c, dek)) return true;
+        memcpy(c->x_pub, antes, X25519_TAM);
+    }
+    *nuevo = true;
+    return cab_poner_x25519(c, dek);
+}
+
 // Coacción (5.5 y D3). Primero se destruyen las cabeceras (sobrescritas con el TRNG): sin
 // ellas, nada de lo que hay se puede descifrar. Después se aparta todo lo demás (renombrar
 // es instantáneo; se borra en segundo plano) y se crea una bóveda VACÍA con la misma pinta
@@ -422,9 +489,11 @@ static void boveda_vacia(const uint8_t k[CLAVE_TAM], uint8_t dek[CLAVE_TAM])
     auth_mac_equipo(mac);
     cab_poner_mac(&n, mac);
     // La ranura de recuperación queda inservible (la bóveda vacía no tiene código en papel).
+    // (V8) Con su propio par X25519 nuevo (el de antes se va con la DEK de antes).
     bool ok = trng_llenar(dek, CLAVE_TAM) && cab_nueva_sal_recuperacion(&n) &&
               trng_llenar(n.nonce_r, NONCE_TAM) && trng_llenar(n.dek_r, CLAVE_TAM) &&
-              trng_llenar(n.tag_r, TAG_TAM) && cab_quitar_coaccion(&n) && cab_envolver_maestra(&n, k, dek);
+              trng_llenar(n.tag_r, TAG_TAM) && cab_quitar_coaccion(&n) && cab_envolver_maestra(&n, k, dek) &&
+              cab_poner_x25519(&n, dek);
     if (ok) ok = cab_guardar(CARPETA_SEGURA, &n, dek);
     // La cabecera de antes desaparece también de la RAM.
     cripto_borrar(&s_cab, sizeof(s_cab));
@@ -451,8 +520,9 @@ void auth_trabajo_entrar(void *arg)
             t->cabecera_ok = true;
             r = CLAVE_OK;   // nada lo delata
         } else if (r == CLAVE_OK) {
-            t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek);
+            t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek) && x25519_ok(s_cab, t->dek);
             if (t->cabecera_ok && t->vincular) vincular(t->dek);
+            if (t->cabecera_ok) asegurar_x25519(t->dek);
         }
         t->res = r;
     }
@@ -470,7 +540,8 @@ void auth_trabajo_recuperar(void *arg)
     cripto_borrar(t->codigo, sizeof(t->codigo));
     if (ok && cab_abrir_recuperacion(s_cab, k, t->dek)) {
         t->ok = true;
-        t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek);
+        t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek) && x25519_ok(s_cab, t->dek);
+        if (t->cabecera_ok) asegurar_x25519(t->dek);
     } else {
         cripto_borrar(t->dek, sizeof(t->dek));
     }
@@ -540,7 +611,8 @@ void auth_trabajo_actualizar(void *arg)
     t->coaccion_es_clave = false;
     s_tmp_cab = s_cab;
     CabeceraClaves &c = s_tmp_cab;
-    bool ok = s_cab_cargada && auth_aplicar_cambios(&c, t);
+    bool ok = s_cab_cargada && auth_aplicar_cambios(&c, t) &&
+              reparar_x25519(&c, t->dek, t->con_xpub ? t->xpub : nullptr, &t->x25519_nuevo);
     if (ok) {
         uint8_t mac[6];
         auth_mac_equipo(mac);
