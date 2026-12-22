@@ -170,14 +170,19 @@ struct TrabajoEntrar {
     bool vincular;                       // tras entrar, poner la MAC de este T-Deck (5.6)
     ResultadoClave res;
     bool coaccion;                       // (solo para saber qué limpiar después)
-    bool cabecera_ok;                    // el HMAC de la cabecera cuadra (nadie la tocó)
+    uint8_t cabecera_ok : 1;             // el HMAC de la cabecera cuadra (nadie la tocó)
+    uint8_t antes : 2;                   // (V9) copia antes de cambiar de formato: AuthAntes (mismo byte)
     uint8_t dek[CLAVE_TAM];
 };
 void auth_trabajo_entrar(void *t);
+// (V9, 7.1) Al entrar, antes de escribir nada: si la bóveda es de un formato más viejo, la copia de antes.
+enum AuthAntes : uint8_t { ANTES_NADA = 0, ANTES_HECHA, ANTES_FALLO };
 
 struct TrabajoRecuperar {
     char codigo[AUTH_CODIGO_MAX];        // tal como se tecleó
-    bool ok, cabecera_ok;
+    bool ok;
+    uint8_t cabecera_ok : 1;
+    uint8_t antes : 2;                   // (V9) AuthAntes (mismo byte que cabecera_ok)
     uint8_t dek[CLAVE_TAM];
 };
 void auth_trabajo_recuperar(void *t);

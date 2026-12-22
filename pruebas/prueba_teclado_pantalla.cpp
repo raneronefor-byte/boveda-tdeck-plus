@@ -33,6 +33,7 @@ EstadoMod entrada_estado_mod(Modificador m) { return s_mod[m]; }
 void entrada_set_estado_mod(Modificador m, EstadoMod e) { s_mod[m] = e; }
 static int16_t s_zona;
 void entrada_set_zona_teclado(int16_t y) { s_zona = y; }
+void entrada_prueba_borde(bool) {}
 static bool s_hay_toque;
 static lv_point_t s_toque;
 static uint32_t s_toque_ms;

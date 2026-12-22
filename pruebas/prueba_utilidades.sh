@@ -8,6 +8,6 @@ cd "$(dirname "$0")/.."
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 g++ -std=gnu++17 -O1 -Wall -Wextra -Isrc -Ipruebas/mbedtls_pi \
-    src/utilidades.cpp src/palabras_es.cpp src/palabras_en.cpp src/autoprueba_util.cpp src/crypto.cpp src/errores.cpp src/textos.cpp src/idioma.cpp \
+    src/utilidades.cpp src/bateria.cpp src/memoria.cpp src/palabras_es.cpp src/palabras_en.cpp src/autoprueba_util.cpp src/crypto.cpp src/errores.cpp src/textos.cpp src/idioma.cpp \
     pruebas/sustitutos_mbedtls.cpp pruebas/prueba_utilidades.cpp -lcrypto -o "$OUT/prueba"
 "$OUT/prueba"

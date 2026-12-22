@@ -16,7 +16,7 @@
 
 import sys
 
-VERSION_LECTOR = "1.2.0"
+VERSION_LECTOR = "1.3.0"
 
 if sys.version_info < (3, 9):
     sys.stderr.write("E-LEC-13 Hace falta Python 3.9 o más nuevo / Python 3.9 or newer is required\n")
@@ -31,6 +31,7 @@ import locale
 import os
 import re
 import struct
+import tarfile
 import unicodedata
 import urllib.parse
 import wave
@@ -130,6 +131,19 @@ TEXTOS = {
     "E_INESPERADO": (
         "Fallo inesperado del lector (%s). Avisa abriendo una incidencia en GitHub. (E-LEC-19)",
         "Unexpected reader failure (%s). Please report it by opening an issue on GitHub. (E-LEC-19)"),
+    "E_TAR": (
+        "No se puede abrir esa copia de seguridad (.tar): %s (E-LEC-22)",
+        "That backup (.tar) can't be opened: %s (E-LEC-22)"),
+    "A_TAR_INCOMPLETA": (
+        "La copia de seguridad está incompleta: le falta MANIFIESTO.txt (la descarga se cortó). Se abre lo que "
+        "hay, pero puede faltar algo. (E-LEC-23)",
+        "The backup is incomplete: MANIFIESTO.txt is missing (the download was cut off). What is there is "
+        "opened, but something may be missing. (E-LEC-23)"),
+    "A_TAR_DANADA": (
+        "La copia de seguridad está dañada: %d archivo(s) no coinciden con MANIFIESTO.txt (%s). Se abre lo que "
+        "hay, pero puede faltar algo. (E-LEC-24)",
+        "The backup is damaged: %d file(s) don't match MANIFIESTO.txt (%s). What is there is opened, but "
+        "something may be missing. (E-LEC-24)"),
     "E_CARPETA": (
         "No se puede leer la carpeta elegida: %s (E-LEC-18)",
         "The chosen folder can't be read: %s (E-LEC-18)"),
@@ -145,6 +159,8 @@ TEXTOS = {
         "it changes nothing in the folder."),
     "CARPETA": ("Carpeta de la bóveda:", "Vault folder:"),
     "ELEGIR": ("Elegir…", "Choose…"),
+    "ELEGIR_TAR": ("Copia (.tar)…", "Backup (.tar)…"),
+    "TAR_TIPO": ("Copia de seguridad de la Bóveda", "Bóveda backup"),
     "SIN_CARPETA": ("(ninguna elegida)", "(none chosen)"),
     "CONTRASENA": (
         "Contraseña maestra o código de recuperación:",
@@ -323,6 +339,7 @@ class ErrorLector(Exception):
 # Formato de la bóveda (docs/FORMATO.md). Solo lectura.
 # ======================================================================================================
 CARPETA_SEGURA = "carpeta_segura"
+MANIFIESTO = "MANIFIESTO.txt"  # (al final de la copia de seguridad .tar de Transferir)
 ARCHIVO_CLAVES = "claves.bvk"
 ARCHIVO_CLAVES_COPIA = "claves_copia.bvk"
 ARCHIVO_BD = "boveda.bvd"
@@ -415,27 +432,166 @@ def cab_desde_bytes(b):
     return "ok"
 
 
-def buscar_carpeta(elegida):
-    """La carpeta de la bóveda: la elegida si tiene claves.bvk (o su copia); si no, su «carpeta_segura»."""
+# ======================================================================================================
+# De dónde se leen los archivos de la bóveda: una carpeta o la copia de seguridad (.tar) de Transferir.
+# Las rutas son relativas a la carpeta de la bóveda y con «/» («backup/boveda.bvd.1»). Solo lectura.
+# ======================================================================================================
+class OrigenCarpeta:
+    def __init__(self, carpeta):
+        self.carpeta = carpeta
+        self.ruta_real = carpeta  # (exportar nunca escribe dentro)
+
+    def _r(self, rel):
+        return os.path.join(self.carpeta, *rel.split("/"))
+
+    def leer(self, rel, maximo):
+        return leer(self._r(rel), maximo)
+
+    def existe(self, rel):
+        return os.path.exists(self._r(rel))
+
+    def abrir(self, rel):
+        """Archivo binario abierto (o None)."""
+        ruta = self._r(rel)
+        try:
+            return open(ruta, "rb")
+        except OSError:
+            return None
+
+    def tam(self, rel):
+        try:
+            return os.path.getsize(self._r(rel))
+        except OSError:
+            return -1
+
+    def listar(self, rel):
+        try:
+            return os.listdir(self._r(rel))
+        except OSError:
+            return []
+
+    def cerrar(self):
+        pass
+
+
+class OrigenTar:
+    """La copia de seguridad de Transferir (V9): un .tar con carpeta_segura/… y MANIFIESTO.txt al final. Se lee
+    tal cual, sin descomprimir nada en el disco. Comprueba el MANIFIESTO (tamaño y SHA-256 de cada archivo)."""
+
+    def __init__(self, ruta, avisos):
+        self.ruta_real = None
+        try:
+            self.tar = tarfile.open(ruta, "r:")
+        except (OSError, tarfile.TarError) as e:
+            raise ErrorLector("E_TAR", getattr(e, "strerror", None) or str(e))
+        self.miembros = {}
+        hay_manifiesto = False
+        try:
+            for m in self.tar:
+                if m.name == MANIFIESTO:
+                    hay_manifiesto = True
+                    self.manifiesto = m
+                elif m.isfile() and m.name.startswith(CARPETA_SEGURA + "/"):
+                    rel = m.name[len(CARPETA_SEGURA) + 1:]
+                    if rel and ".." not in rel.split("/"):
+                        self.miembros[rel] = m
+        except (OSError, tarfile.TarError):
+            hay_manifiesto = False  # (cortada a mitad de un archivo: se usa lo que se leyó entero)
+        if not hay_manifiesto:
+            avisos.append(tr("A_TAR_INCOMPLETA"))
+        else:
+            self._comprobar(avisos)
+
+    def _comprobar(self, avisos):
+        texto = self._datos(self.manifiesto)
+        mal = []
+        vistos = set()
+        for linea in (texto or b"").decode("utf-8", errors="replace").splitlines():
+            p = linea.split(" ", 2)
+            if len(p) != 3 or len(p[0]) != 64 or not p[2].startswith(CARPETA_SEGURA + "/"):
+                continue
+            rel = p[2][len(CARPETA_SEGURA) + 1:]
+            vistos.add(rel)
+            m = self.miembros.get(rel)
+            d = self._datos(m) if m is not None else None
+            if d is None or str(len(d)) != p[1] or hashlib.sha256(d).hexdigest() != p[0]:
+                mal.append(rel)
+        mal += sorted(r for r in self.miembros if r not in vistos)
+        if mal:
+            avisos.append(tr("A_TAR_DANADA", len(mal), ", ".join(mal[:5]) + (" …" if len(mal) > 5 else "")))
+
+    def _datos(self, m):
+        try:
+            f = self.tar.extractfile(m)
+            return f.read() if f else None
+        except (OSError, tarfile.TarError):
+            return None
+
+    def leer(self, rel, maximo):
+        m = self.miembros.get(rel)
+        if m is None or m.size > maximo:
+            return None
+        return self._datos(m)
+
+    def existe(self, rel):
+        return rel in self.miembros
+
+    def abrir(self, rel):
+        m = self.miembros.get(rel)
+        if m is None:
+            return None
+        try:
+            return self.tar.extractfile(m)
+        except (OSError, tarfile.TarError):
+            return None
+
+    def tam(self, rel):
+        m = self.miembros.get(rel)
+        return m.size if m is not None else -1
+
+    def listar(self, rel):
+        pref = rel.rstrip("/") + "/"
+        return [r[len(pref):] for r in self.miembros if r.startswith(pref) and "/" not in r[len(pref):]]
+
+    def cerrar(self):
+        try:
+            self.tar.close()
+        except OSError:
+            pass
+
+
+def es_tar(ruta):
+    return os.path.isfile(ruta) and ruta.lower().endswith(".tar")
+
+
+def buscar_carpeta(elegida, avisos=None):
+    """De dónde leer la bóveda: la copia de seguridad (.tar) elegida, o la carpeta elegida si tiene claves.bvk (o
+    su copia), o su «carpeta_segura»."""
+    if es_tar(elegida):
+        o = OrigenTar(elegida, avisos if avisos is not None else [])
+        if not (o.existe(ARCHIVO_CLAVES) or o.existe(ARCHIVO_CLAVES_COPIA)):
+            o.cerrar()
+            raise ErrorLector("E_SIN_CLAVES")
+        return o
     for c in (elegida, os.path.join(elegida, CARPETA_SEGURA)):
         if (os.path.isfile(os.path.join(c, ARCHIVO_CLAVES)) or
                 os.path.isfile(os.path.join(c, ARCHIVO_CLAVES_COPIA))):
-            return c
+            return OrigenCarpeta(c)
     if not os.path.isdir(elegida):
         raise ErrorLector("E_CARPETA", elegida)
     raise ErrorLector("E_SIN_CLAVES")
 
 
-def cargar_cabecera(carpeta, avisos):
+def cargar_cabecera(origen, avisos):
     """Los 904 (versión 1) o 996 bytes (versión 2) de la cabecera buena: la principal, su .tmp, la copia o el .tmp de la copia (como el
     firmware). Nunca repara nada."""
     hay_nueva = False
     hay_alguna = False
     candidatos = (ARCHIVO_CLAVES, ARCHIVO_CLAVES + ".tmp", ARCHIVO_CLAVES_COPIA, ARCHIVO_CLAVES_COPIA + ".tmp")
     for i, nombre in enumerate(candidatos):
-        b = leer(os.path.join(carpeta, nombre), CAB_TAM_V2 + 64)
+        b = origen.leer(nombre, CAB_TAM_V2 + 64)
         if b is None:
-            if os.path.exists(os.path.join(carpeta, nombre)):
+            if origen.existe(nombre):
                 hay_alguna = True
             continue
         hay_alguna = True
@@ -554,17 +710,17 @@ def cont_descifrar(dek, d, tipo):
     return gcm_descifrar(k, d[40:52], d[:CONT_CAB], d[CONT_CAB:])
 
 
-def cargar_datos(carpeta, nombre, dek, tipo, copias, avisos):
+def cargar_datos(origen, nombre, dek, tipo, copias, avisos):
     """Como datos_cargar del firmware: el archivo, su .tmp y backup/<nombre>.1 … .copias; el primero que
     descifra. Nunca repara ni renombra nada."""
-    dirn, base = os.path.split(nombre)
+    dirn, _, base = nombre.rpartition("/")
     candidatos = [nombre, nombre + ".tmp"]
-    candidatos += [os.path.join(dirn, "backup", "%s.%d" % (base, i)) for i in range(1, copias + 1)]
+    candidatos += [(dirn + "/" if dirn else "") + "backup/%s.%d" % (base, i) for i in range(1, copias + 1)]
     for i, c in enumerate(candidatos):
-        claro = cont_descifrar(dek, leer(os.path.join(carpeta, c), CONT_CAB + CONT_MAX + TAG), tipo)
+        claro = cont_descifrar(dek, origen.leer(c, CONT_CAB + CONT_MAX + TAG), tipo)
         if claro is not None:
             if i > 0:
-                avisos.append(tr("A_COPIA_USADA", nombre.replace(os.sep, "/"), c.replace(os.sep, "/")))
+                avisos.append(tr("A_COPIA_USADA", nombre, c))
             return claro
     return None
 
@@ -590,14 +746,13 @@ def flujo_subclave(cab, dek, par):
         borrar(secreto)
 
 
-def flujo_descifrar(dek, ruta, cortada, par=None, tipo=CONT_GRABACION, maximo=None):
+def flujo_descifrar(dek, origen, rel, cortada, par=None, tipo=CONT_GRABACION, maximo=None):
     """Grabación cifrada en flujo (modo 1 con la DEK; modo 2 con el par X25519 'par', V8). Devuelve (audio,
     completa) o (None, False) si está dañada. 'cortada': la base de datos la tiene como «grabando» (se fue la
     luz, o se bloqueó mientras grababa): se dan por buenos los bloques llenos que descifran en orden aunque
     falte el final, como hace el T-Deck al recuperarla."""
-    try:
-        f = open(ruta, "rb")
-    except OSError:
+    f = origen.abrir(rel)
+    if f is None:
         return None, False
     with f:
         cab = f.read(CONT_CAB)
@@ -607,7 +762,7 @@ def flujo_descifrar(dek, ruta, cortada, par=None, tipo=CONT_GRABACION, maximo=No
         bloque = struct.unpack_from("<I", cab, 52)[0]
         if bloque != 8192:
             return None, False
-        if maximo is not None and os.fstat(f.fileno()).st_size > CONT_CAB + maximo:
+        if maximo is not None and origen.tam(rel) > CONT_CAB + maximo:
             return None, False
         k = flujo_subclave(cab, dek, par)
         if k is None:
@@ -670,9 +825,13 @@ class Boveda:
         if not HAY_CRIPTO:
             raise ErrorLector("E_SIN_CRIPTO")
         self.avisos = []
-        self.carpeta = buscar_carpeta(elegida)
-        cab = cargar_cabecera(self.carpeta, self.avisos)
-        self.dek, self.como = abrir_dek(cab, contrasena)
+        self.origen = buscar_carpeta(elegida, self.avisos)
+        try:
+            cab = cargar_cabecera(self.origen, self.avisos)
+            self.dek, self.como = abrir_dek(cab, contrasena)
+        except ErrorLector:
+            self.origen.cerrar()
+            raise
         self.par = None
         if not comprobar_hmac_cabecera(cab, self.dek):
             self.avisos.append(tr("A_CABECERA"))
@@ -684,7 +843,7 @@ class Boveda:
                 self.avisos.append(tr("A_X25519"))
             else:
                 self.par = (priv, bytes(cab[O_XPUB:O_XPUB + 32]))
-        claro = cargar_datos(self.carpeta, ARCHIVO_BD, self.dek, CONT_BASE_DATOS, COPIAS_BD, self.avisos)
+        claro = cargar_datos(self.origen, ARCHIVO_BD, self.dek, CONT_BASE_DATOS, COPIAS_BD, self.avisos)
         if claro is None:
             self.cerrar()
             raise ErrorLector("E_BD")
@@ -715,16 +874,12 @@ class Boveda:
     def _buscar_rapidas(self):
         """(V8) Las grabaciones rápidas que aún están en rapidas/ (las de la pantalla de la contraseña que no
         han pasado a la Grabadora): los identificadores con audio (.bvg), en orden."""
-        try:
-            nombres = os.listdir(os.path.join(self.carpeta, RAPIDAS))
-        except OSError:
-            return []
+        nombres = self.origen.listar(RAPIDAS)
         return sorted(n[:-4] for n in nombres if n.endswith(".bvg") and FID_RE.match(n[:-4]))
 
     def _rapida_info(self, fid):
         """(nombre, fecha) del archivo de nombre y fecha de la rápida 'fid'; ("", 0) si falta o está dañado."""
-        ruta = os.path.join(self.carpeta, RAPIDAS, fid + ".bvi")
-        claro, completa = flujo_descifrar(self.dek, ruta, False, self.par, CONT_GRAB_INFO, 10 + 64 + TAG)
+        claro, completa = flujo_descifrar(self.dek, self.origen, RAPIDAS + "/" + fid + ".bvi", False, self.par, CONT_GRAB_INFO, 10 + 64 + TAG)
         if claro is None or not completa or len(claro) < 10 or claro[0:4] != RAP_MAGIA or claro[4] != 1 \
                 or claro[9] + 10 != len(claro):
             return "", 0
@@ -739,6 +894,7 @@ class Boveda:
         self.rapidas = []
         self.notas = self.claves = self.dias = self.lugares = self.totp = []
         self.calc = self.redes = self.archivos = self.grabaciones = []
+        self.origen.cerrar()
 
     def num_historial(self):
         return sum(len(_lista(c.get("h"))) + (1 if _txt(c.get("pp")) else 0) for c in self.claves)
@@ -757,10 +913,11 @@ class Boveda:
         cuantos()). Devuelve (ruta de la carpeta, avisos)."""
         ahora = ahora or datetime.datetime.now()
         padre = os.path.realpath(destino_padre)
-        boveda = os.path.realpath(self.carpeta)
-        p_, b_ = os.path.normcase(padre), os.path.normcase(boveda)  # (Windows: sin mirar mayúsculas)
-        if p_ == b_ or p_.startswith(b_.rstrip(os.sep) + os.sep):
-            raise ErrorLector("E_DESTINO_DENTRO")
+        if self.origen.ruta_real:  # (de un .tar no hay carpeta que proteger: se lee del archivo)
+            boveda = os.path.realpath(self.origen.ruta_real)
+            p_, b_ = os.path.normcase(padre), os.path.normcase(boveda)  # (Windows: sin mirar mayúsculas)
+            if p_ == b_ or p_.startswith(b_.rstrip(os.sep) + os.sep):
+                raise ErrorLector("E_DESTINO_DENTRO")
         destino = os.path.join(padre, tr("X_CARPETA", ahora.strftime("%Y-%m-%d_%H%M%S")))
         try:
             os.mkdir(destino, 0o700)
@@ -863,8 +1020,8 @@ class Boveda:
         usados = set()
         for a in self.archivos:
             nombre = _txt(a.get("n")) or tr("X_ARCH_SIN_NOMBRE")
-            ruta = os.path.join("archivos", _txt(a.get("f")) + ".bva")
-            claro = cargar_datos(self.carpeta, ruta, self.dek, CONT_ARCHIVO, 0, [])
+            ruta = "archivos/" + _txt(a.get("f")) + ".bva"
+            claro = cargar_datos(self.origen, ruta, self.dek, CONT_ARCHIVO, 0, [])
             if claro is None:
                 avisos.append(tr("E_ARCHIVO", nombre))
                 continue
@@ -878,14 +1035,14 @@ class Boveda:
         lista = []  # (nombre, fecha, ruta del audio, cortada, aviso si le falta el final)
         for g in self.grabaciones:
             lista.append((_txt(g.get("n")) or tr("X_GRAB_SIN_NOMBRE"), _num(g.get("m")),
-                          os.path.join(self.carpeta, "grabaciones", _txt(g.get("f")) + ".bvg"),
+                          "grabaciones/" + _txt(g.get("f")) + ".bvg",
                           _num(g.get("e")) == 1, "A_GRAB_CORTADA"))
         for fid in self.rapidas:  # (V8) las que no han pasado a la Grabadora: sin índice, quizá sin final
             nombre, fecha = self._rapida_info(fid)
             lista.append((nombre or tr("X_RAPIDA_SIN_NOMBRE"), fecha,
-                          os.path.join(self.carpeta, RAPIDAS, fid + ".bvg"), True, "A_RAPIDA_SIN_FIN"))
+                          RAPIDAS + "/" + fid + ".bvg", True, "A_RAPIDA_SIN_FIN"))
         for nombre, m, ruta, cortada, aviso_corte in lista:
-            audio, completa = flujo_descifrar(self.dek, ruta, cortada, self.par)
+            audio, completa = flujo_descifrar(self.dek, self.origen, ruta, cortada, self.par)
             if audio is None:
                 avisos.append(tr("E_GRABACION", nombre))
                 continue
@@ -1089,6 +1246,14 @@ def ventana(carpeta_inicial=None, al_empezar=None):
             if c:
                 estado["carpeta"] = os.path.normpath(c)
                 etiqueta.configure(text=estado["carpeta"])
+
+        def elegir_tar():  # (V9) la copia de seguridad que se descarga desde Transferir
+            c = filedialog.askopenfilename(parent=raiz, title=tr("ELEGIR_TAR"),
+                                           filetypes=[(tr("TAR_TIPO"), "*.tar"), ("*", "*")])
+            if c:
+                estado["carpeta"] = os.path.normpath(c)
+                etiqueta.configure(text=estado["carpeta"])
+        ttk.Button(fila, text=tr("ELEGIR_TAR"), command=elegir_tar).pack(side="right", padx=(6, 0))
         ttk.Button(fila, text=tr("ELEGIR"), command=elegir).pack(side="right")
 
         ttk.Label(marco, text=tr("CONTRASENA")).pack(anchor="w")

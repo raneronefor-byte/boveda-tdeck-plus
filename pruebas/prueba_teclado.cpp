@@ -196,7 +196,39 @@ int main()
         comprobar_si("dos toques: dos avisos; las letras siguen igual", g_micros == 2 && g_sal == U"a");
         defecto(); g_micros = 0; pulsar(SYM); toque(MIC); soltar(SYM);
         comprobar_si("Sym + micrófono: el 0 de siempre, sin aviso", g_micros == 0 && g_sal == U"0");
+        defecto(); g_micros = 0; pulsar(SYM); toque(MIC); toque(MIC); soltar(SYM);
+        comprobar_si("Sym + micrófono dos veces: «00», sin aviso (no graba)", g_micros == 0 && g_sal == U"00");
         g_s = &S;
+    }
+
+    printf("Atajo del micrófono: dos pulsaciones (V9)\n");
+    {
+        MicDoble m = {0, 0, 0};
+        bool trag = true;
+        bool sola = mic_doble_pulsar(m, 1000, false);
+        comprobar_si("una pulsación: cuenta como sola y no es pareja", sola && mic_doble_tomar(m, &trag) == 0);
+        bool otra = mic_doble_pulsar(m, 1300, false);
+        comprobar_si("dos en 0,3 s: una pareja; la segunda no cuenta como sola",
+                     !otra && mic_doble_tomar(m, &trag) == 1 && !trag);
+        comprobar_si("recogida la pareja, no queda nada", mic_doble_tomar(m, &trag) == 0);
+        m = MicDoble{0, 0, 0};
+        mic_doble_pulsar(m, 5000, false);
+        sola = mic_doble_pulsar(m, 5600, false);
+        comprobar_si("dos separadas 0,6 s: no son pareja (dos solas)", sola && mic_doble_tomar(m, &trag) == 0);
+        m = MicDoble{0, 0, 0};
+        mic_doble_pulsar(m, 9000, false);
+        mic_doble_pulsar(m, 9200, false);
+        sola = mic_doble_pulsar(m, 9400, false);
+        comprobar_si("tres seguidas: una pareja y la tercera empieza otra", sola && mic_doble_tomar(m, &trag) == 1);
+        m = MicDoble{0, 0, 0};
+        sola = mic_doble_pulsar(m, 20000, true);
+        mic_doble_pulsar(m, 20300, false);
+        comprobar_si("luz apagada: la primera solo la enciende y las dos paran (pareja con la primera tragada)",
+                     !sola && mic_doble_tomar(m, &trag) == 1 && trag);
+        m = MicDoble{0, 0, 0};
+        mic_doble_pulsar(m, 0xFFFFFF00u, false);
+        mic_doble_pulsar(m, 0x00000080u, false);   // (el reloj da la vuelta entre las dos)
+        comprobar_si("también cuando el reloj da la vuelta", mic_doble_tomar(m, &trag) == 1);
     }
 
     printf("\n%s: %d pruebas, %d fallos\n", g_fallos ? "HAY FALLOS" : "TODO BIEN", g_pruebas, g_fallos);

@@ -14,6 +14,8 @@
 #include <sys/random.h>
 #include "../src/ajustes.h"
 #include "../src/auth.h"
+#include "../src/copia_antes.h"
+#include "../src/version.h"
 #include "../src/basedatos.h"
 #include "../src/boveda.h"
 #include "../src/crypto.h"
@@ -144,7 +146,62 @@ static bool cargar_bd(const char *ruta, const uint8_t dek[CLAVE_TAM], BaseDatos 
     return ok;
 }
 
+// (V8) Las grabaciones con clave pública (modo 2) se abren con la privada de la bóveda abierta, como en el T-Deck.
+static bool privada_bov(const uint8_t dek[CLAVE_TAM], uint8_t priv[X25519_TAM], uint8_t pub[X25519_TAM])
+{
+    if (!cab_tiene_x25519(auth_cabecera()) || !cab_x25519_privada(auth_cabecera(), dek, priv)) return false;
+    memcpy(pub, auth_cabecera().x_pub, X25519_TAM);
+    return true;
+}
+static const FlujoAyuda AYUDA_BOV = {privada_bov, nullptr};
+
 // Lee una grabación entera y la compara con el audio falso. 'n' = bytes de claro.
+// V9: los archivos que se copian antes de cambiar de formato, tal como estaban (formato.txt: si existía).
+struct Original {
+    const char *nombre;
+    uint8_t *d;
+    size_t n;
+    bool hay;
+};
+static const char *const NOMBRES_ORIG[] = {"claves.bvk", "claves_copia.bvk", "boveda.bvd", "backup/boveda.bvd.1",
+                                           "backup/boveda.bvd.2", "backup/boveda.bvd.3", "formato.txt"};
+static const size_t N_ORIG = sizeof(NOMBRES_ORIG) / sizeof(NOMBRES_ORIG[0]);
+
+static void leer_originales(Original *o)
+{
+    for (size_t i = 0; i < N_ORIG; i++) {
+        char r[SS_RUTA_MAX];
+        snprintf(r, sizeof(r), "%s/%s", CARPETA_SEGURA, NOMBRES_ORIG[i]);
+        o[i].nombre = NOMBRES_ORIG[i];
+        o[i].hay = ss_existe(r);
+        o[i].d = o[i].hay ? ss_leer(r, &o[i].n, 16u << 20) : nullptr;
+    }
+}
+
+// ¿Están en 'dir' igual que eran? (formato.txt se llama formato_original.txt en la copia; lo que no había, no está)
+static bool iguales_en(const Original *o, const char *dir)
+{
+    bool copia = strstr(dir, "/antes") != nullptr;
+    for (size_t i = 0; i < N_ORIG; i++) {
+        char r[SS_RUTA_MAX];
+        const char *nom = (copia && !strcmp(o[i].nombre, "formato.txt")) ? "formato_original.txt" : o[i].nombre;
+        snprintf(r, sizeof(r), "%s/%s", dir, nom);
+        if (!o[i].hay) {
+            if (ss_existe(r)) return false;
+            continue;
+        }
+        size_t n = 0;
+        uint8_t *d = ss_leer(r, &n, 16u << 20);
+        bool ok = d && n == o[i].n && !memcmp(d, o[i].d, n);
+        free(d);
+        if (!ok) {
+            printf("    (distinto: %s)\n", r);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool leer_grabacion(const char *ruta, const uint8_t dek[CLAVE_TAM], uint64_t *n)
 {
     *n = 0;
@@ -198,6 +255,11 @@ static void probar(const char *version, const char *carpeta)
     // Cabecera de claves
     comprobar("al arrancar: pide la contraseña (y es de este T-Deck)", auth_arranque(true) == ARR_LOGIN &&
                                                                            auth_mac_coincide());
+    // V9 (7.1): lo que hay ahora, para comparar con la copia de antes de cambiar de formato.
+    const bool convierte = antes_hace_falta(CARPETA_SEGURA);
+    const uint8_t cab_antes = cab_version_en_tarjeta(CARPETA_SEGURA);
+    Original orig[N_ORIG];
+    leer_originales(orig);
     TrabajoEntrar te;
     memset(&te, 0, sizeof(te));
     snprintf(te.entrada, sizeof(te.entrada), "%s", "Contrasena-Que-No-Es-1");
@@ -207,6 +269,16 @@ static void probar(const char *version, const char *carpeta)
     snprintf(te.entrada, sizeof(te.entrada), "%s", VF_CONTRASENA);
     auth_trabajo_entrar(&te);
     comprobar("la contraseña abre la bóveda (cabecera intacta)", te.res == CLAVE_OK && !te.coaccion && te.cabecera_ok);
+    {
+        AntesInfo ai;
+        bool hay = antes_hay(CARPETA_SEGURA, &ai);
+        if (convierte)
+            comprobar("V9: antes de convertir, la copia de antes (cabecera, base de datos y backup/ iguales)",
+                      te.antes == ANTES_HECHA && hay && ai.cab == cab_antes &&
+                          !strcmp(ai.hecha_por, BOVEDA_VERSION) && iguales_en(orig, "/carpeta_segura/antes"));
+        else
+            comprobar("V9: ya tiene el formato de ahora: no hace falta la copia de antes", te.antes == ANTES_NADA && !hay);
+    }
     uint8_t dek[CLAVE_TAM];
     memcpy(dek, te.dek, CLAVE_TAM);
     cripto_borrar(&te, sizeof(te));
@@ -259,6 +331,7 @@ static void probar(const char *version, const char *carpeta)
 
     // Grabaciones
     if (v >= 6) {
+        flujo_fijar_ayuda(&AYUDA_BOV);
         uint64_t q = 0;
         comprobar("la grabación se escucha entera", leer_grabacion("/carpeta_segura/grabaciones/" VF_GRAB_FID ".bvg",
                                                                    dek, &q) && q == VF_GRAB_BYTES);
@@ -272,6 +345,7 @@ static void probar(const char *version, const char *carpeta)
             bd.grabaciones[1].recuperada = 1;
             bd.grabaciones[1].bytes = (uint32_t)q;
         }
+        flujo_fijar_ayuda(nullptr);
     }
 
     // Guardar con el formato de ahora y volver a abrir
@@ -293,12 +367,35 @@ static void probar(const char *version, const char *carpeta)
     bd2.vaciar();
     bd3.vaciar();
 
+    // V9 (7.1): «Preparar para volver a la versión anterior» deja la bóveda como estaba; al entrar otra vez, convierte
+    // otra vez y hace otra copia.
+    if (convierte) {
+        comprobar("V9: volver a la versión anterior deja la cabecera, la base de datos y formato.txt como estaban",
+                  antes_restaurar(CARPETA_SEGURA) && iguales_en(orig, CARPETA_SEGURA) &&
+                      cab_version_en_tarjeta(CARPETA_SEGURA) == cab_antes && !antes_hay(CARPETA_SEGURA, nullptr));
+        auth_cerrar_sesion();
+        auth_iniciar();
+        auth_arranque(true);
+        memset(&te, 0, sizeof(te));
+        snprintf(te.entrada, sizeof(te.entrada), "%s", VF_CONTRASENA);
+        auth_trabajo_entrar(&te);
+        comprobar("  y al entrar otra vez convierte otra vez (con otra copia)",
+                  te.res == CLAVE_OK && te.cabecera_ok && te.antes == ANTES_HECHA &&
+                      cab_version_en_tarjeta(CARPETA_SEGURA) == CAB_VERSION_MAX && iguales_en(orig, "/carpeta_segura/antes"));
+        cripto_borrar(&te, sizeof(te));
+    }
+
     // Coacción, al final (destruye la bóveda de esta copia)
     memset(&te, 0, sizeof(te));
     snprintf(te.entrada, sizeof(te.entrada), "%s", VF_COACCION);
     auth_trabajo_entrar(&te);
     comprobar("el código de coacción de esa versión sigue funcionando", te.res == CLAVE_OK && te.coaccion &&
                                                                           !cripto_iguales(te.dek, dek, CLAVE_TAM));
+    if (convierte)
+        comprobar("V9: la coacción destruye también la cabecera de la copia de antes",
+                  !ss_existe("/carpeta_segura/antes/claves.bvk") &&
+                      !ss_existe("/carpeta_segura/" AUTH_CARPETA_BORRADO "/antes/claves.bvk") &&
+                      !ss_existe("/carpeta_segura/" AUTH_CARPETA_BORRADO "/antes/claves_copia.bvk"));
     cripto_borrar(&te, sizeof(te));
     cripto_borrar(dek, sizeof(dek));
     auth_cerrar_sesion();

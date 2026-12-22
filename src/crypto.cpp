@@ -11,6 +11,7 @@
 #endif
 #include "crypto.h"
 #include "errores.h"
+#include "memoria.h"
 #include "textos.h"
 
 // Desde la v0.4.3 cada fallo apunta el código exacto de mbedTLS (errores.h) para el registro
@@ -47,6 +48,37 @@ bool sha256(const void *datos, size_t n, uint8_t out[HASH_TAM])
 {
     const mbedtls_md_info_t *info = md_sha256();
     return info && apuntar_si_falla(TX_SHA256_MBEDTLS_MD, mbedtls_md(info, (const unsigned char *)datos, n, out)) == 0;
+}
+
+struct Sha256Partes {
+    mbedtls_md_context_t c;
+    bool ok;
+};
+
+Sha256Partes *sha256_partes_nuevo()
+{
+    Sha256Partes *s = (Sha256Partes *)mem_reservar(sizeof(Sha256Partes));
+    if (!s) return nullptr;
+    mbedtls_md_init(&s->c);
+    const mbedtls_md_info_t *info = md_sha256();
+    s->ok = info && mbedtls_md_setup(&s->c, info, 0) == 0 && mbedtls_md_starts(&s->c) == 0;
+    return s;
+}
+
+bool sha256_partes_sumar(Sha256Partes *s, const void *datos, size_t n)
+{
+    if (!s || !s->ok) return false;
+    if (n && mbedtls_md_update(&s->c, (const unsigned char *)datos, n) != 0) s->ok = false;
+    return s->ok;
+}
+
+bool sha256_partes_acabar(Sha256Partes *s, uint8_t out[HASH_TAM])
+{
+    if (!s) return false;
+    bool ok = s->ok && (!out || mbedtls_md_finish(&s->c, out) == 0);
+    mbedtls_md_free(&s->c);
+    mem_liberar(s);
+    return ok;
 }
 
 bool hmac_sha256(const void *clave, size_t nclave, const void *datos, size_t n, uint8_t out[HASH_TAM])

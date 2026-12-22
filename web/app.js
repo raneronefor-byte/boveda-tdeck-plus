@@ -617,6 +617,58 @@
       msg("msg", fmt(TXT(PW_DESCARGADO_YA_NO_VA_CIFRADO), a.n), "bien");
     } catch (e) { fallo(e); }
   }
+  // --- Copia de seguridad: pedirla, esperar el «Sí» del T-Deck y bajarla con su enlace de un solo uso ---------
+  var copiaPide = null;
+  function copiaBotones(activos) { $("copia-completa").disabled = $("copia-sin").disabled = !activos; }
+  async function pedirCopia(sin) {
+    copiaBotones(false);
+    $("copia-numero").hidden = true;
+    msg("msg-copia", TXT(COMPROBANDO));
+    try {
+      var j = await api("POST", "/api/copia/pedir", { sin: sin });
+      if (!j.pide) throw new Error(fmt(TXT(PW_ERROR_DEL_TDECK), 500));
+      copiaPide = j.pide;
+      $("copia-numero").textContent = j.numero;
+      $("copia-numero").hidden = false;
+      msg("msg-copia", TXT(PW_COPIA_RESPONDE_EN_EL_TDECK));
+      setTimeout(preguntarCopia, 1000);
+    } catch (e) {
+      copiaBotones(true);
+      fallo(e, "msg-copia");
+    }
+  }
+  async function preguntarCopia() {
+    if (!copiaPide) return;
+    try {
+      var r = await pedir("POST", "/api/copia/pedido", JSON.stringify({ pide: copiaPide }));
+      var j = await leer(r);
+      if (r.ok && j.espera) { setTimeout(preguntarCopia, 1000); return; }
+      copiaPide = null;
+      $("copia-numero").hidden = true;
+      copiaBotones(true);
+      if (!r.ok || !j.descargar) {
+        msg("msg-copia", j.error || fmt(TXT(PW_ERROR_DEL_TDECK), r.status), "mal");
+        return;
+      }
+      // El navegador la guarda en el disco según llega (puede ser grande): un enlace normal, no fetch.
+      var enlace = el("a");
+      enlace.href = "/api/copia?d=" + encodeURIComponent(j.descargar);
+      enlace.download = "";
+      enlace.rel = "noreferrer";
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      msg("msg-copia", TXT(PW_COPIA_DESCARGANDO), "bien");
+    } catch (e) {
+      copiaPide = null;
+      $("copia-numero").hidden = true;
+      copiaBotones(true);
+      fallo(e, "msg-copia");
+    }
+  }
+  $("copia-completa").addEventListener("click", function () { pedirCopia(false); });
+  $("copia-sin").addEventListener("click", function () { pedirCopia(true); });
+
   async function borrarArchivo(a) {
     if ((await preguntar(fmt(TXT(PW_BORRAR_DEL_TDECK), a.n), TXT(PW_BORRAR), TXT(CANCELAR_2))) !== 1) return;
     try {

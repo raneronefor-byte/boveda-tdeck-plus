@@ -166,7 +166,7 @@ EstadoSol sol_horas(int y, int m, int d, double lat, double lon, double *salida,
                     double *mediodia);
 
 // --- 8. Estado del equipo -------------------------------------------------------------------------------
-int bateria_porcentaje(uint32_t mv);   // batería LiPo: 4200 mV = 100 %, 3300 mV = 0 %
+int bateria_porcentaje(uint32_t mv);   // batería LiPo (curva de bateria.h, BAT_CURVA_LITIO): 4200 mV = 100 %, 3270 mV = 0 %
 void texto_tamano(uint64_t bytes, char *out, size_t n);   // "512 MB", "29,7 GB" · "29.7 GB"
 
 // --- 9. Dados y moneda ---------------------------------------------------------------------------------

@@ -19,6 +19,7 @@ v0.7.13 71db12f
 v0.7.14 4fa6076
 v0.7.15 0ac8a6a
 v0.7.16 41cc3dd
+v0.7.17 8663b57
 "
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -39,7 +40,7 @@ echo "$VERSIONES" | while read -r v c; do
     else git archive "$c" src pruebas lib/ArduinoJson | tar -x -C "$d"; fi
     fuentes=""
     for f in auth basedatos memoria crypto boveda storage_seguro utf8 errores utilidades palabras_es \
-             palabras_en textos idioma flujo rapidas; do
+             palabras_en textos idioma flujo rapidas copia_antes; do
         [ -f "$d/src/$f.cpp" ] && fuentes="$fuentes $d/src/$f.cpp"
     done
     g++ -std=gnu++17 -O1 -w -I"$d/src" -I"$d/pruebas/mbedtls_pi" -I"$d/lib/ArduinoJson/src" \

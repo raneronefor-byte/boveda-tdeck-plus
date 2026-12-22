@@ -10,6 +10,6 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 mkdir -p "$OUT/tarjeta"
 g++ -std=gnu++17 -O1 -Wall -Wextra -Isrc -Ipruebas/mbedtls_pi \
-    src/crypto.cpp src/boveda.cpp src/storage_seguro.cpp src/autoprueba.cpp src/errores.cpp src/textos.cpp src/idioma.cpp \
+    src/crypto.cpp src/memoria.cpp src/boveda.cpp src/storage_seguro.cpp src/autoprueba.cpp src/copia_antes.cpp src/errores.cpp src/textos.cpp src/idioma.cpp \
     pruebas/sustitutos_mbedtls.cpp pruebas/prueba_cripto.cpp -lcrypto -o "$OUT/prueba"
 "$OUT/prueba" "$OUT/tarjeta"

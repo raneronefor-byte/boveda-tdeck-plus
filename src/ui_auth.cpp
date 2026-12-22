@@ -133,7 +133,7 @@ static lv_obj_t *cabecera_fija(Pantalla &p, const char *icono, const char *titul
     if (ico_out) *ico_out = ico;
     lv_obj_t *t = lv_label_create(barra);
     lv_obj_set_style_text_font(t, &font_es_18, 0);
-    lv_obj_set_width(t, ANCHO - 52);
+    lv_obj_set_width(t, ANCHO - 52 - ui_bateria_ancho());   // (V9) a la derecha, la batería
     lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
     lv_label_set_text(t, titulo);
     lv_obj_align(t, LV_ALIGN_LEFT_MID, 48, 1);
@@ -1164,6 +1164,7 @@ static void crear_nueva()
     cabecera_fija(p, ICO_CANDADO, TXT(CONTRASENA_NUEVA), C_TURQUESA);
     lv_obj_t *c = cuerpo(p, true);
     parrafo(c, T_PEQ, C_VERDE, TXT(CODIGO_CORRECTO_PON_UNA));
+    parrafo(c, T_PEQ, C_AMBAR, TXT(ANTES_AVISO_RECUPERAR));   // (7.1: la copia de antes lleva la contraseña de antes)
     campo(f, c, p.grp, true, TXT(CONTRASENA_NUEVA), AUTH_MAX_CONTRASENA);
     campo(f, c, p.grp, true, TXT(REPITELA), AUTH_MAX_CONTRASENA);
     parrafo(c, T_PEQ, C_TEXTO2,
@@ -1398,7 +1399,13 @@ static void terminado(Pedido p)
                 mostrar(P_REPARAR);
             } else {
                 if (s_entrar.coaccion || auth_hay_apartado()) s_apartado_pendiente = true;
+                bool antes_mal = s_entrar.antes == ANTES_FALLO;
                 entrar(s_entrar.dek);
+                // (V9, 7.1) Sin la copia de antes no se convierte la cabecera (se intentará otra vez al entrar).
+                if (antes_mal) {
+                    registro_error_grave(TXT(ANTES_E_COPIAR_AVISO), err_ultimo());
+                    ui_nota(TXT(ANTES_E_COPIAR_AVISO));
+                }
             }
         } else {
             fallo_intento(F_LOGIN, TXT(CONTRASENA_INCORRECTA));

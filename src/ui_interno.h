@@ -80,6 +80,8 @@ enum PantallaId : uint8_t {
     P_GRAB_RAPIDA,
     // (V8) La bóveda de la tarjeta es de una versión más nueva (ui_auth.cpp; se ve SIN haber entrado).
     P_VERSION_NUEVA,
+    // (V9, 6.8) Configuración → «Batería» (también desde Diagnóstico; ui_bateria.cpp).
+    P_BATERIA,
     P_N
 };
 
@@ -97,6 +99,8 @@ struct Pantalla {
 extern lv_style_t st_tarjeta, st_tarjeta_foco, st_fila_foco;
 
 Pantalla &nueva_pantalla(PantallaId id, PantallaId padre);
+// (V9, 6.8) Lo que ocupa el indicador de batería arriba a la derecha: las cabeceras le dejan ese sitio.
+lv_coord_t ui_bateria_ancho();
 Pantalla &pantalla(PantallaId id);
 const char *nombre_pantalla(PantallaId id);   // "Calculadora"… (para los registros y las pruebas)
 
@@ -277,10 +281,17 @@ void ui_bd_paso();   // lanza y recoge los guardados pendientes (para las prueba
 bool ui_bd_prueba_archivo_tiene(const char *claro, bool *tiene);   // ¿se lee 'claro' sin cifrar en la tarjeta?
 void ui_bd_prueba_cerrar_editor();
 
+// (V9, 6.8) La pantalla «Batería» (ui_bateria.cpp).
+void crear_pantalla_bateria();
+void ui_bateria_loop();   // la pinta cada segundo mientras se ve
+
 // Transferir, Fase 7 (ui_transferir.cpp): la parte web.
 void crear_pantallas_transferir();
 void ui_transferir_loop();                 // peticiones del navegador, encender/apagar, tiempos y pantalla
 bool ui_transferir_activo();               // encendido (o encendiéndose o apagándose)
+bool ui_transferir_copia_en_marcha();     // se está descargando la copia de seguridad: no se guarda nada
+bool ui_diag_en_marcha();                  // (ui_cripto.cpp) corre una prueba de Diagnóstico
+void ui_nota(const char *t);              // (ui_grabadora.cpp) aviso corto encima de todo, unos segundos
 void ui_transferir_al_bloquear();          // 5.7: la sesión web se cierra al momento y se pide apagar
 bool ui_transferir_listo_para_bloquear();  // pide apagar; true cuando ya está apagado del todo
 void ui_transferir_cerrar();               // al bloquear: lo de Transferir fuera de la RAM

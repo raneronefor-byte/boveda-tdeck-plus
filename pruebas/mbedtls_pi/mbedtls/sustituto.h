@@ -12,7 +12,7 @@
 // (mismos números que en mbedTLS 2.28; SHA-1 y SHA-512 para los códigos TOTP de la Fase 5)
 typedef enum { MBEDTLS_MD_NONE = 0, MBEDTLS_MD_SHA1 = 4, MBEDTLS_MD_SHA256 = 6, MBEDTLS_MD_SHA512 = 8 } mbedtls_md_type_t;
 struct mbedtls_md_info_t;
-typedef struct { void *mac; const char *digest; size_t largo; } mbedtls_md_context_t;
+typedef struct { void *mac; const char *digest; size_t largo; void *md; } mbedtls_md_context_t;
 const mbedtls_md_info_t *mbedtls_md_info_from_type(mbedtls_md_type_t t);
 void mbedtls_md_init(mbedtls_md_context_t *ctx);
 void mbedtls_md_free(mbedtls_md_context_t *ctx);
@@ -23,6 +23,9 @@ int mbedtls_md_hmac(const mbedtls_md_info_t *info, const unsigned char *key, siz
 int mbedtls_md_hmac_starts(mbedtls_md_context_t *ctx, const unsigned char *key, size_t keylen);
 int mbedtls_md_hmac_update(mbedtls_md_context_t *ctx, const unsigned char *in, size_t n);
 int mbedtls_md_hmac_finish(mbedtls_md_context_t *ctx, unsigned char *out);
+int mbedtls_md_starts(mbedtls_md_context_t *ctx);
+int mbedtls_md_update(mbedtls_md_context_t *ctx, const unsigned char *in, size_t n);
+int mbedtls_md_finish(mbedtls_md_context_t *ctx, unsigned char *out);
 
 // --- pkcs5.h ------------------------------------------------------------------------
 int mbedtls_pkcs5_pbkdf2_hmac(mbedtls_md_context_t *ctx, const unsigned char *pwd, size_t plen,

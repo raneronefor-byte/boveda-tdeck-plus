@@ -22,6 +22,7 @@
 #include "ajustes.h"
 #include "auth.h"
 #include "basedatos.h"
+#include "copia_antes.h"
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
@@ -31,6 +32,7 @@
 #include "memoria.h"
 #include "net.h"
 #include "registro.h"
+#include "storage_seguro.h"
 #include "textos.h"
 #include "ui_interno.h"
 #include "utf8.h"
@@ -1483,11 +1485,150 @@ static void se_opcion_cb(lv_event_t *e)
 
 static lv_obj_t *s_co_tit, *s_co_campo, *s_co_btn, *s_co_gira, *s_co_estado;
 
-static void se_accion_cb(lv_event_t *e)
+// --- (V9, 7.1) La copia de antes de cambiar de formato -----------------------------------------------------------
+// Sin RAM interna nueva: su estado va en la PSRAM y se encuentra por el user_data de s_se_info.
+struct AntesUi {
+    DialogoAj dlg;
+    lv_obj_t *cont, *info, *botones;
+    AntesInfo ai;
+    bool hay;
+    AccionSeg pendiente;   // la acción que espera a que se acepte el aviso (cambiar la contraseña o el código)
+    char msg[360];
+};
+static AntesUi *antes_ui() { return s_se_info ? (AntesUi *)lv_obj_get_user_data(s_se_info) : nullptr; }
+
+// La versión a la que se vuelve: la que escribió los datos (V8 y siguientes la apuntan en formato.txt) o, si no se
+// sabe, la explicación.
+static void antes_version_txt(const AntesInfo &i, char *out, size_t n)
 {
-    s_accion = (AccionSeg)(uintptr_t)lv_event_get_user_data(e);
+    if (i.firmware[0]) snprintf(out, n, NO_T("v%s"), i.firmware);
+    else snprintf(out, n, "%s", TXT(ANTES_VERSION_SIN_APUNTAR));
+}
+
+static void antes_pintar()
+{
+    AntesUi *u = antes_ui();
+    if (!u) return;
+    u->hay = antes_hay(CARPETA_SEGURA, &u->ai);
+    ver(u->botones, u->hay);
+    if (!u->hay) {
+        lv_label_set_text(u->info, TXT(ANTES_NO_HAY_COPIA));
+        return;
+    }
+    char v[96];
+    antes_version_txt(u->ai, v, sizeof(v));
+    snprintf(u->msg, sizeof(u->msg), TXT(ANTES_HAY_COPIA), v);
+    lv_label_set_text(u->info, u->msg);
+}
+
+static void antes_dlg_cerrar()
+{
+    AntesUi *u = antes_ui();
+    if (u) dlg_cerrar(u->dlg);
+}
+
+static void antes_ocupado(char *out, size_t n)
+{
+    out[0] = 0;
+    if (s_guardando || ui_bd_ocupada()) snprintf(out, n, "%s", TXT(GUARDANDO_LO_ANTERIOR_UN_MOMENTO));
+    else if (ui_grab_ocupada()) snprintf(out, n, "%s", TXT(ANTES_GRABADORA_OCUPADA));
+    else if (ui_transferir_activo()) snprintf(out, n, "%s", TXT(ANTES_TRANSFERIR_ENCENDIDO));
+}
+
+static void antes_bloquear() { ui_auth_bloquear(TXT(ANTES_LISTA_BLOQUEO)); }
+
+static void antes_volver_si()
+{
+    AntesUi *u = antes_ui();
+    if (!u) return;
+    char t[96];
+    antes_ocupado(t, sizeof(t));
+    if (t[0]) {
+        mensaje(s_se_info, C_AMBAR, t);
+        return;
+    }
+    char v[96];
+    antes_version_txt(u->ai, v, sizeof(v));
+    if (!antes_restaurar(CARPETA_SEGURA)) {
+        registro_error_grave(TXT(ANTES_E_VOLVER), err_ultimo());
+        mensaje(s_se_info, C_ROJO, TXT(ANTES_E_VOLVER));
+        antes_pintar();
+        return;
+    }
+    // Ya está: nada más se guarda con esta versión (se bloquea al aceptar; al entrar otra vez, convertiría otra vez).
+    snprintf(u->msg, sizeof(u->msg), TXT(ANTES_VUELTA_LISTA), v);
+    dlg_abrir(u->dlg, u->msg, TXT(ANTES_ACEPTAR_BLOQUEAR), antes_bloquear, nullptr, nullptr, nullptr, nullptr);
+}
+
+static void antes_volver_cb(lv_event_t *)
+{
+    AntesUi *u = antes_ui();
+    if (!u || !u->hay) return;
+    char v[96];
+    antes_version_txt(u->ai, v, sizeof(v));
+    snprintf(u->msg, sizeof(u->msg), TXT(ANTES_VOLVER_PREGUNTA), v);
+    dlg_abrir(u->dlg, u->msg, TXT(ANTES_VOLVER_SI), antes_volver_si, NO_T(LV_SYMBOL_CLOSE "  No"), nullptr, nullptr,
+              nullptr);
+}
+
+static void antes_borrar_si()
+{
+    char t[96];
+    antes_ocupado(t, sizeof(t));
+    if (t[0]) {
+        mensaje(s_se_info, C_AMBAR, t);
+        return;
+    }
+    bool ok = antes_borrar(CARPETA_SEGURA);
+    antes_pintar();
+    if (ok) mensaje(s_se_info, C_TEXTO2, TXT(ANTES_BORRADA));
+    else mensaje(s_se_info, C_ROJO, TXT(ANTES_E_BORRAR));
+}
+
+static void antes_borrar_cb(lv_event_t *)
+{
+    AntesUi *u = antes_ui();
+    if (!u || !u->hay) return;
+    dlg_abrir(u->dlg, TXT(ANTES_BORRAR_PREGUNTA), TXT(BORRAR_4), antes_borrar_si, NO_T(LV_SYMBOL_CLOSE "  No"),
+              nullptr, nullptr, nullptr);
+}
+
+static void ir_a_comprobar(AccionSeg a)
+{
+    s_accion = a;
     s_permiso = false;
     mostrar(P_AJ_COMPROBAR);
+}
+
+static void antes_aviso_seguir()
+{
+    AntesUi *u = antes_ui();
+    if (u) ir_a_comprobar(u->pendiente);
+}
+
+static void se_accion_cb(lv_event_t *e)
+{
+    AccionSeg a = (AccionSeg)(uintptr_t)lv_event_get_user_data(e);
+    // Cambiar la contraseña o el código de recuperación borra la copia de antes (lleva la DEK envuelta con los de
+    // entonces): se avisa antes.
+    AntesUi *u = antes_ui();
+    if (u && (a == AS_CONTRASENA || a == AS_CODIGO) && antes_hay(CARPETA_SEGURA, nullptr)) {
+        u->pendiente = a;
+        dlg_abrir(u->dlg, TXT(ANTES_AVISO_CAMBIO), TXT(ANTES_SEGUIR), antes_aviso_seguir, NO_T(LV_SYMBOL_CLOSE "  No"),
+                  nullptr, nullptr, nullptr);
+        return;
+    }
+    ir_a_comprobar(a);
+}
+
+static bool seguridad_puede_salir(PantallaId)
+{
+    AntesUi *u = antes_ui();
+    if (u && u->dlg.abierto) {   // Atrás con la pregunta abierta = cerrarla
+        antes_dlg_cerrar();
+        return false;
+    }
+    return true;
 }
 
 static void borrar_codigo_nuevo();
@@ -1498,6 +1639,7 @@ static void al_mostrar_seguridad()
     s_permiso = false;
     borrar_codigo_nuevo();
     texto_opciones_seg();
+    antes_pintar();
     if (s_seg_msg[0]) {
         mensaje(s_se_info, s_seg_color, s_seg_msg);
         s_seg_msg[0] = 0;
@@ -1536,8 +1678,25 @@ static void crear_seguridad()
          se_accion_cb, (void *)(uintptr_t)AS_CODIGO);
     parrafo(c, T_PEQ, C_TEXTO2,
             TXT(ANTES_DE_ESTOS_CAMBIOS_SE_VUELVE));
+    // (V9, 7.1) La copia de antes de cambiar de formato: los botones solo si la hay; si no, por qué no la hay.
+    AntesUi *u = (AntesUi *)mem_reservar(sizeof(AntesUi));
+    if (u) {
+        u->cont = columna(c);
+        seccion(u->cont, TXT(ANTES_TITULO));
+        u->info = parrafo(u->cont, T_PEQ, C_TEXTO2, "");
+        lv_obj_t *k3 = columna(u->cont);
+        u->botones = k3;
+        fila(k3, p.grp, LV_SYMBOL_LOOP, C_AMBAR, TXT(ANTES_VOLVER_BOTON), TXT(ANTES_VOLVER_SUB), antes_volver_cb,
+             nullptr);
+        fila(k3, p.grp, LV_SYMBOL_TRASH, C_ROJO, TXT(ANTES_BORRAR_BOTON), TXT(ANTES_BORRAR_SUB), antes_borrar_cb,
+             nullptr);
+        dlg_crear(u->dlg, p, P_AJ_SEGURIDAD);
+        lv_obj_set_user_data(s_se_info, u);
+        ver(k3, false);
+    }
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = al_mostrar_seguridad;
+    p.puede_salir = seguridad_puede_salir;
 }
 
 // --- Comprobar la contraseña actual ---------------------------------------------------------------------------

@@ -6,6 +6,7 @@
 #include <TouchDrvGT911.hpp>
 #include "mbedtls/platform_util.h"
 #include "board.h"
+#include "borde.h"
 #include "entrada.h"
 #include "memoria.h"
 #include "teclado.h"
@@ -262,11 +263,23 @@ void entrada_simular_micro()
     if (s_micros < 9) s_micros = s_micros + 1;
 }
 
+// Dos pulsaciones seguidas: el atajo para grabar desde cualquier pantalla (teclado.cpp, mic_doble_*).
+static MicDoble s_mic2 = {0, 0, 0};
+
+static void micro_pulsado(uint32_t ahora)
+{
+    if (mic_doble_pulsar(s_mic2, ahora, luz_tragar(LUZ_TECLA, true))) entrada_simular_micro();
+}
+
+uint8_t entrada_tomar_micro_doble(bool *primera_tragada) { return mic_doble_tomar(s_mic2, primera_tragada); }
+
+void entrada_simular_micro_tecla(uint32_t ahora) { micro_pulsado(ahora); }
+
 uint32_t entrada_prueba_tecla(uint32_t k) { return traducir_tecla(k); }
 
 static void registrar(uint8_t origen, uint8_t col, uint8_t fila, uint8_t mods, uint8_t byte, uint32_t res)
 {
-    if (res == RES_MICRO && !luz_tragar(LUZ_TECLA, true)) entrada_simular_micro();
+    if (res == RES_MICRO) micro_pulsado(millis());
     if (!s_captura) return;
     uint8_t sig = (s_ev_fin + 1) % 16;
     if (sig == s_ev_ini) s_ev_ini = (s_ev_ini + 1) % 16;   // lleno: se pierde el más viejo
@@ -527,6 +540,13 @@ static void bola_sondear()
 // Modo ratón: flechita con aceleración. El clic se entrega al soltar
 // (así la pulsación larga no pulsa nada).
 static lv_coord_t s_rx = 160, s_ry = 120;
+// Desplazar en los bordes: su estado en la PSRAM (aquí solo el puntero); las pruebas lo apagan mientras lo mueven.
+static BordeEstado *s_borde = nullptr;
+void entrada_prueba_borde(bool si)
+{
+    if (!s_borde) s_borde = (BordeEstado *)mem_reservar(sizeof(BordeEstado));
+    if (s_borde) s_borde->prueba = si;
+}
 static void leer_raton(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     static bool pulsado = false;
@@ -546,6 +566,12 @@ static void leer_raton(lv_indev_drv_t *drv, lv_indev_data_t *data)
     }
     data->point.x = s_rx;
     data->point.y = s_ry;
+    // Desplazar en los bordes (6.9): nunca en «Teclado y ratón» ni con la bola pulsada (arrastrar).
+    if (!s_borde) s_borde = (BordeEstado *)mem_reservar(sizeof(BordeEstado));
+    if (s_borde) {
+        if (s_borde->prueba) borde_reiniciar(*s_borde);   // (una prueba lo mueve a mano)
+        else borde_paso(*s_borde, ajustes_borde() && !s_hid && !s_btn_abajo, s_rx, s_ry, millis());
+    }
     if (pulsado) {
         pulsado = false;
         data->state = LV_INDEV_STATE_RELEASED;

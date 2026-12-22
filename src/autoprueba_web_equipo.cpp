@@ -24,6 +24,7 @@
 #include "auth.h"
 #include "autoprueba.h"
 #include "basedatos.h"
+#include "copia_tar.h"
 #include "crypto.h"
 #include "mbedtls/md.h"
 #include "mbedtls/platform.h"
@@ -188,6 +189,70 @@ static bool cabecera_de(const char *cab, const char *nombre, char *out, size_t n
     return false;
 }
 
+// Respuesta «por trozos» (Transfer-Encoding: chunked, la copia de seguridad): 'ya' bytes ya leídos tras las
+// cabeceras están en 'pend'. Hasta 600 000 bytes.
+static bool cli_trozos(Cliente &c, const char *pend, size_t ya)
+{
+    const size_t MAX = 600000;
+    uint8_t b[512];
+    size_t bi = 0, bn = 0;
+    auto byte = [&](int *out) -> bool {
+        if (ya) {
+            *out = (uint8_t)*pend++;
+            ya--;
+            return true;
+        }
+        uint32_t t0 = millis();
+        while (bi == bn) {
+            ssize_t r = cli_rx(b, sizeof(b));
+            if (r > 0) {
+                bi = 0;
+                bn = (size_t)r;
+                break;
+            }
+            if ((r == ESP_TLS_ERR_SSL_WANT_READ || r == ESP_TLS_ERR_SSL_WANT_WRITE) && millis() - t0 < 20000) {
+                vTaskDelay(1);
+                continue;
+            }
+            return false;
+        }
+        *out = b[bi++];
+        return true;
+    };
+    size_t total = 0;
+    for (;;) {
+        char linea[20];
+        size_t k = 0;
+        int x = 0;
+        for (;;) {   // «<tamaño en hex>\r\n»
+            if (!byte(&x)) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_CORTADA)), false;
+            if (x == '\n') break;
+            if (x != '\r' && k + 1 < sizeof(linea)) linea[k++] = (char)x;
+        }
+        linea[k] = 0;
+        size_t t = (size_t)strtoul(linea, nullptr, 16);
+        if (!t) {   // el último: «0\r\n\r\n»
+            int a = 0, z = 0;
+            if (!byte(&a) || !byte(&z)) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_CORTADA)), false;
+            break;
+        }
+        if (total + t > MAX) return snprintf(c.error, sizeof(c.error), TXT(CONTENT_LENGTH_RARO)), false;
+        char *nr = (char *)mem_redimensionar(c.resp, total + t + 1);
+        if (!nr) return snprintf(c.error, sizeof(c.error), TXT(SIN_MEMORIA_PARA_LA_RESPUESTA_2)), false;
+        c.resp = nr;
+        for (size_t i = 0; i < t; i++) {
+            if (!byte(&x)) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_CORTADA)), false;
+            c.resp[total++] = (char)x;
+        }
+        int a = 0, z = 0;   // «\r\n» tras los datos
+        if (!byte(&a) || !byte(&z)) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_CORTADA)), false;
+    }
+    if (!c.resp && !(c.resp = (char *)mem_reservar(1))) return false;
+    c.resp[total] = 0;
+    c.n_resp = total;
+    return true;
+}
+
 static bool cli_leer(Cliente &c, bool *cerrar)
 {
     size_t k = 0;
@@ -213,8 +278,15 @@ static bool cli_leer(Cliente &c, bool *cerrar)
     int estado = 0;
     if (sscanf(c.cab, NO_T("HTTP/1.1 %d"), &estado) != 1) return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_RARA)), false;
     char v[24];
-    if (!cabecera_de(c.cab, NO_T("Content-Length"), v, sizeof(v)))
-        return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_SIN_CONTENT_LENGTH)), false;
+    if (!cabecera_de(c.cab, NO_T("Content-Length"), v, sizeof(v))) {
+        if (!cabecera_de(c.cab, NO_T("Transfer-Encoding"), v, sizeof(v)) || strcasecmp(v, NO_T("chunked")))
+            return snprintf(c.error, sizeof(c.error), TXT(RESPUESTA_SIN_CONTENT_LENGTH)), false;
+        *cerrar = cabecera_de(c.cab, NO_T("Connection"), v, sizeof(v)) && !strcasecmp(v, "close");
+        bool ok = cli_trozos(c, c.cab + ncab, k - ncab);
+        c.cab[ncab] = 0;   // (solo las cabeceras)
+        if (ok) c.estado = estado;
+        return ok;
+    }
     long len = strtol(v, nullptr, 10);
     if (len < 0 || len > 600000) return snprintf(c.error, sizeof(c.error), TXT(CONTENT_LENGTH_RARO)), false;
     *cerrar = cabecera_de(c.cab, NO_T("Connection"), v, sizeof(v)) && !strcasecmp(v, "close");
@@ -1062,6 +1134,232 @@ static bool t_http_aprobar(char *d, size_t n)
     return ok;
 }
 
+// La línea del MANIFIESTO para un archivo: «<sha256> <bytes> carpeta_segura/<rel>\n».
+static void linea_manifiesto(const uint8_t h[HASH_TAM], unsigned long t, const char *rel, char *linea, size_t nl)
+{
+    int k = 0;
+    for (size_t i = 0; i < HASH_TAM; i++) k += snprintf(linea + k, nl - (size_t)k, "%02x", h[i]);
+    snprintf(linea + k, nl - (size_t)k, " %lu %s%s\n", t, COPIA_PREFIJO, rel);
+}
+
+// ¿Lleva el MANIFIESTO la línea de 'rel' (relativa a la carpeta de la bóveda) con el SHA-256 y el tamaño de lo que
+// llegó dentro del .tar? Con 'tarjeta', además, igual que el archivo de la tarjeta (solo para uno que no cambia
+// durante la prueba: boveda.bvd se guarda justo al acabar la descarga, que lo hace esperar).
+static bool manifiesto_cuadra(const char *man, const char *t, size_t nt, const char *rel, bool tarjeta)
+{
+    char nombre[100], linea[200];
+    snprintf(nombre, sizeof(nombre), "%s%s", COPIA_PREFIJO, rel);
+    const char *dat = nullptr;
+    unsigned long tam = 0;
+    for (size_t i = 0; i + 512 <= nt; i += 512) {
+        if (memcmp(t + i + 257, "ustar", 6)) continue;
+        unsigned long tm = strtoul(t + i + 124, nullptr, 8);
+        if (!strcmp(t + i, nombre)) {
+            dat = t + i + 512;
+            tam = tm;
+            if (i + 512 + tm > nt) return false;
+            break;
+        }
+        i += (tm + 511) / 512 * 512;
+    }
+    uint8_t h[HASH_TAM];
+    if (!dat || !sha256(dat, tam, h)) return false;
+    linea_manifiesto(h, tam, rel, linea, sizeof(linea));
+    if (!strstr(man, linea)) return false;
+    if (!tarjeta) return true;
+    char ruta[SS_RUTA_MAX];
+    snprintf(ruta, sizeof(ruta), "%s/%s", ui_bd_carpeta(), rel);
+    if (ss_tamano(ruta) != (long)tam) return false;
+    uint8_t *b = (uint8_t *)mem_reservar(4096);
+    Sha256Partes *sp = b ? sha256_partes_nuevo() : nullptr;
+    SsArchivo *a = sp ? ss_abrir(ruta, SS_LEER) : nullptr;
+    bool ok = a != nullptr;
+    for (unsigned long pos = 0; ok && pos < tam;) {
+        size_t q = tam - pos > 4096 ? 4096 : (size_t)(tam - pos);
+        ok = ss_leer_en(a, pos, b, q) == q && sha256_partes_sumar(sp, b, q);
+        pos += q;
+    }
+    ss_cerrar(a);
+    uint8_t h2[HASH_TAM];
+    ok = sha256_partes_acabar(sp, ok ? h2 : nullptr) && ok;
+    mem_liberar(b);
+    return ok && !memcmp(h, h2, HASH_TAM);
+}
+
+// ¿Lleva el .tar recibido alguna entrada que empiece por 'pref'?
+static bool tar_lleva(const char *t, size_t nt, const char *pref)
+{
+    for (size_t i = 0; i + 512 <= nt; i += 512)
+        if (!strncmp(t + i, pref, strlen(pref)) && !memcmp(t + i + 257, "ustar", 6)) return true;
+    return false;
+}
+
+// Pide la copia y dice «Sí» en el T-Deck: el enlace de un solo uso en 'ruta'. false si algo no va.
+static bool copia_aprobada(bool sin, char *ruta, size_t nr, char *d, size_t n)
+{
+    char pide[40], b[64], llave[40];
+    bool ok = false;
+    do {
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedir"), sin ? "{\"sin\":true}" : "{\"sin\":false}") ||
+            s_c->estado != 200 || !json_txt("pide", pide, sizeof(pide))) {
+            mal(d, n, TXT(APR_PEDIR_MAL), que_paso());
+            break;
+        }
+        snprintf(b, sizeof(b), "{\"pide\":\"%s\"}", pide);
+        ui_transferir_prueba_apr_responder(true);
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedido"), b) || s_c->estado != 200 ||
+            !json_txt("descargar", llave, sizeof(llave)) || strlen(llave) != 32) {
+            mal(d, n, TXT(COPIA_P_SIN_ENLACE), que_paso());
+            break;
+        }
+        snprintf(ruta, nr, NO_T("/api/copia?d=%s"), llave);
+        ok = true;
+    } while (false);
+    cripto_borrar(pide, sizeof(pide));
+    cripto_borrar(b, sizeof(b));
+    cripto_borrar(llave, sizeof(llave));
+    return ok;
+}
+
+// Descargar copia de seguridad (7.6, V9): pedirla, el T-Deck pregunta («No» y «Sí»), el enlace vale una vez y el
+// .tar llega entero (ustar, el MANIFIESTO al final con el SHA-256 de cada archivo y dos bloques de ceros).
+#define COPIA_P_FIJO "prueba_copia.bin"
+static bool t_http_copia(char *d, size_t n)
+{
+    char pide[40], num[8], b[64], panel[320], ruta[120], fijo[SS_RUTA_MAX];
+    bool ok = false;
+    // Un archivo falso, de más de un trozo, que nadie cambia (la bóveda de prueba no tiene cabecera de claves).
+    snprintf(fijo, sizeof(fijo), "%s/%s", ui_bd_carpeta(), COPIA_P_FIJO);
+    const size_t TAM_FIJO = 9001;
+    uint8_t *f = (uint8_t *)mem_reservar(TAM_FIJO);
+    for (size_t i = 0; f && i < TAM_FIJO; i++) f[i] = (uint8_t)(i * 31 + (i >> 8));
+    bool puesto = f && ss_escribir_atomico(fijo, f, TAM_FIJO, nullptr, nullptr, 0);
+    mem_liberar(f);
+    if (!puesto) return mal(d, n, TXT(NO_SE_PUEDE_ESCRIBIR_EN_LA));
+    do {
+        // Un enlace inventado no vale, y sin la sesión no se puede pedir.
+        if (!pedir(NO_T("GET"), NO_T("/api/copia?d=00112233445566778899aabbccddeeff"), nullptr, false) ||
+            s_c->estado != 403) {
+            mal(d, n, TXT(COPIA_P_ENLACE_INVENTADO), que_paso());
+            break;
+        }
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedir"), "{\"sin\":false}", false) || s_c->estado != 401) {
+            mal(d, n, TXT(COPIA_P_SIN_SESION), que_paso());
+            break;
+        }
+        // «No».
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedir"), "{\"sin\":false}") || s_c->estado != 200 ||
+            !json_txt("pide", pide, sizeof(pide)) || !json_txt("numero", num, sizeof(num))) {
+            mal(d, n, TXT(APR_PEDIR_MAL), que_paso());
+            break;
+        }
+        if (!ui_transferir_prueba_apr_panel(panel, sizeof(panel)) || !strstr(panel, num)) {
+            mal(d, n, TXT(APR_EL_PANEL_NO_ENSENA_EL_NUMERO), num);
+            break;
+        }
+        snprintf(b, sizeof(b), "{\"pide\":\"%s\"}", pide);
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedido"), b) || s_c->estado != 200 || !resp_tiene("\"espera\":true")) {
+            mal(d, n, TXT(APR_NO_ESPERA), que_paso());
+            break;
+        }
+        ui_transferir_prueba_apr_responder(false);
+        if (!pedir(NO_T("POST"), NO_T("/api/copia/pedido"), b) || s_c->estado != 403) {
+            mal(d, n, TXT(APR_EL_NO_NO_LLEGA_2), que_paso());
+            break;
+        }
+        // «Sí»: la copia completa.
+        if (!copia_aprobada(false, ruta, sizeof(ruta), d, n)) break;
+        if (!pedir(NO_T("GET"), ruta, nullptr, false) || s_c->estado != 200) {
+            mal(d, n, TXT(COPIA_P_NO_LLEGA), que_paso());
+            break;
+        }
+        const char *t = s_c->resp;
+        size_t nt = s_c->n_resp;
+        bool ceros = nt >= 2048 && nt % 512 == 0;
+        for (size_t i = nt >= 1024 ? nt - 1024 : 0; ceros && i < nt; i++) ceros = t[i] == 0;
+        if (!ceros || strncmp(t, COPIA_PREFIJO, strlen(COPIA_PREFIJO)) || memcmp(t + 257, "ustar", 6) ||
+            !strstr(s_c->cab, NO_T("application/x-tar")) || !strstr(s_c->cab, NO_T(".tar"))) {
+            mal(d, n, TXT(COPIA_P_NO_ES_UN_TAR), (unsigned)nt);
+            break;
+        }
+        // El MANIFIESTO: la última entrada (la cabecera de 512 B va delante del texto).
+        const char *man = nullptr;
+        for (size_t i = 0; i + 512 <= nt; i += 512)
+            if (!strcmp(t + i, COPIA_MANIFIESTO) && !memcmp(t + i + 257, "ustar", 6)) man = t + i + 512;
+        const char *na = man ? strstr(man, NO_T("archivos ")) : nullptr;
+        const char *malo = nullptr;
+        if (!man || !na || strncmp(man, NO_T("BOVEDA-COPIA-DE-SEGURIDAD\n"), 26) || !strstr(man, NO_T("tipo completa")))
+            malo = COPIA_MANIFIESTO;
+        else if (!manifiesto_cuadra(man, t, nt, COPIA_P_FIJO, true)) malo = COPIA_P_FIJO;
+        else if (!manifiesto_cuadra(man, t, nt, NO_T("boveda.bvd"), false)) malo = NO_T("boveda.bvd");
+        if (malo) {
+            mal(d, n, TXT(COPIA_P_MANIFIESTO_MAL), malo);
+            break;
+        }
+        unsigned archivos = (unsigned)strtoul(na + 9, nullptr, 10);
+        // El enlace ya no vale otra vez, y nada se queda «descargando».
+        if (!pedir(NO_T("GET"), ruta, nullptr, false) || s_c->estado != 403 || ui_transferir_copia_en_marcha()) {
+            mal(d, n, TXT(COPIA_P_ENLACE_DOS_VECES), que_paso());
+            break;
+        }
+        // Sin grabaciones.
+        if (!copia_aprobada(true, ruta, sizeof(ruta), d, n)) break;
+        if (!pedir(NO_T("GET"), ruta, nullptr, false) || s_c->estado != 200 || !strstr(s_c->cab, NO_T("sin-grabaciones"))) {
+            mal(d, n, TXT(COPIA_P_NO_LLEGA), que_paso());
+            break;
+        }
+        if (tar_lleva(s_c->resp, s_c->n_resp, NO_T("carpeta_segura/grabaciones/")) ||
+            tar_lleva(s_c->resp, s_c->n_resp, NO_T("carpeta_segura/rapidas/"))) {
+            mal(d, n, TXT(COPIA_P_LLEVA_GRABACIONES));
+            break;
+        }
+        snprintf(d, n, TXT(COPIA_P_BIEN), (unsigned)nt, archivos);
+        ok = true;
+    } while (false);
+    cripto_borrar(ruta, sizeof(ruta));
+    cripto_borrar(pide, sizeof(pide));
+    cripto_borrar(b, sizeof(b));
+    soltar_respuesta();
+    ss_borrar(fijo);
+    return ok;
+}
+
+// El servidor DHCP: una petición de dirección (DISCOVER) de un aparato inventado, desde el propio T-Deck. Tiene que
+// contestar, y también con la respuesta directa (web_esp.cpp). Esa dirección se olvida al apagar.
+static bool t_dhcp(char *d, size_t n)
+{
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return mal(d, n, TXT(AP_P_NO_CONTESTA), 1);
+    const size_t TAM = 300;
+    uint8_t *m = (uint8_t *)mem_reservar(TAM);
+    bool enviado = false;
+    uint32_t antes = web_srv_dhcp_directas(), t0 = millis();
+    if (m) {
+        static const uint8_t YO[6] = {0x02, 0xB0, 0xDA, 0x00, 0x00, 0x01};
+        static const uint8_t OPC[] = {0x63, 0x82, 0x53, 0x63, 53, 1, 1, 255};   // DISCOVER
+        memset(m, 0, TAM);
+        m[0] = 1, m[1] = 1, m[2] = 6;
+        m[4] = 0x42, m[5] = 0x56, m[6] = 0x44, m[7] = 0x41;
+        m[10] = 0x80;   // (que conteste en difusión)
+        memcpy(m + 28, YO, sizeof(YO));
+        memcpy(m + 236, OPC, sizeof(OPC));
+        struct sockaddr_in a;
+        memset(&a, 0, sizeof(a));
+        a.sin_family = AF_INET;
+        a.sin_port = htons(67);
+        a.sin_addr.s_addr = inet_addr(WEB_IP);
+        enviado = sendto(s, m, TAM, 0, (struct sockaddr *)&a, sizeof(a)) == (int)TAM;
+    }
+    while (enviado && web_srv_dhcp_directas() == antes && millis() - t0 < 2000) delay(5);
+    uint32_t t = millis() - t0;
+    close(s);
+    mem_liberar(m);
+    if (!enviado) return mal(d, n, TXT(AP_P_NO_CONTESTA), 2);
+    if (web_srv_dhcp_directas() == antes) return mal(d, n, TXT(AP_P_NO_CONTESTA), 3);
+    snprintf(d, n, TXT(AP_P_BIEN), (unsigned)t);
+    return true;
+}
+
 // ¿'a' y 'b' son el mismo texto sin contar los saltos de línea? (el lector quita los de donde parte un trozo)
 static bool igual_sin_saltos(const char *a, size_t na, const char *b, size_t nb)
 {
@@ -1236,8 +1534,10 @@ const Prueba PRUEBAS_WEB_EQUIPO[] = {
     {TX_ENTRAR_POR_HTTP_CODIGO_QR_Y, 0, encendido<t_http_entrar>},
     {TX_BOTONES_ESCRIBIR_POR_USB_DE_TRANSFERIR, 0, encendido<t_http_usb>},
     {TX_ENTRAR_APROBANDO_EN_EL_TDECK_DE_VERDAD, 0, encendido<t_http_aprobar>},
+    {TX_COPIA_P_NOMBRE, 0, encendido<t_http_copia>},
     {TX_ARCHIVOS_GUARDADOS_LISTA_Y, 0, encendido<t_http_lector>},
     {TX_UN_TXT_SUBIDO_POR_LA_WEB_SE_ESCRIBE, 0, encendido<t_http_txt>},
+    {TX_AP_P_NOMBRE, 0, encendido<t_dhcp>},
     {TX_APAGAR_NO_QUEDA_NADA_ENCENDIDO, PR_SIEMPRE, t_apagar},
     {TX_DEVOLVER_TUS_DATOS_Y_BORRAR_LA, PR_SIEMPRE, t_devolver},
 };

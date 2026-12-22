@@ -455,7 +455,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "no se encendió",   // NO_SE_ENCENDIO
     "al terminar sigue encendido",   // AL_TERMINAR_SIGUE_ENCENDIDO
     "el Wi-Fi no avisó al generador aleatorio de que se encendía",   // EL_WI_FI_NO_AVISO_AL_GENERADOR
-    "la NVS cambió (%u entradas usadas antes, %u después)",   // LA_NVS_CAMBIO_ENTRADAS_USADAS
+    "la NVS cambió (%u claves antes, %u después, sin contar la calibración de la radio)",   // LA_NVS_CAMBIO_ENTRADAS_USADAS
     "la RAM interna no vuelve: %ld B menos tras la 2.ª vez",   // LA_RAM_INTERNA_NO_VUELVE_B_MENOS
     "%u redes cerca; encendido %s; el generador esperó %s; RAM interna %lu KB (mín. %lu KB con el Wi-Fi); NVS igual",   // REDES_CERCA_ENCENDIDO_EL
     "la bóveda no está lista: la parte con Internet se salta",   // LA_BOVEDA_NO_ESTA_LISTA_LA_PARTE
@@ -465,7 +465,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "sin redes guardadas: no se prueba con Internet (añade la de casa en Configuración → Wi-Fi)",   // SIN_REDES_GUARDADAS_NO_SE_PRUEBA
     "no se pudo empezar (Wi-Fi ocupado, NVS o memoria)",   // NO_SE_PUDO_EMPEZAR_WI_FI_OCUPADO
     "no termina (más de 90 s)",   // NO_TERMINA_MAS_DE_90_S
-    "la NVS cambió al conectarse (%u entradas usadas antes, %u después)",   // LA_NVS_CAMBIO_AL_CONECTARSE
+    "la NVS cambió al conectarse (%u claves antes, %u después, sin contar la calibración de la radio)",   // LA_NVS_CAMBIO_AL_CONECTARSE
     "ninguna de tus redes guardadas está cerca: se salta (repítela en casa)",   // NINGUNA_DE_TUS_REDES_GUARDADAS
     "no se pudo conectar a una red guardada: %s",   // NO_SE_PUDO_CONECTAR_A_UNA_RED
     "conectado, pero sin hora por Internet: %s",   // CONECTADO_PERO_SIN_HORA_POR
@@ -1031,10 +1031,10 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Tromsø en diciembre: falta la noche polar",   // TROMS_EN_DICIEMBRE_FALTA_LA
     "Tromsø en junio: falta el sol de medianoche",   // TROMS_EN_JUNIO_FALTA_EL_SOL_DE
     "Madrid 21-jun: 6:45 y 21:49 (hora de verano); noche polar y sol de medianoche",   // MADRID_21_JUN_6_45_Y_21_49_HORA
-    "porcentaje de batería mal (4,2 V = 100 %%, 3,7 V = 30 %%, 3,3 V = 0 %%)",   // PORCENTAJE_DE_BATERIA_MAL_4_2_V
+    "porcentaje de batería mal (4,2 V = 100 %%, 3,8 V = 40 %%, 3,27 V = 0 %%)",   // PORCENTAJE_DE_BATERIA_MAL_4_2_V
     "el porcentaje baja al subir la tensión",   // EL_PORCENTAJE_BAJA_AL_SUBIR_LA
     "%llu bytes se escriben «%s» (debería ser «%s»)",   // BYTES_SE_ESCRIBEN_DEBERIA_SER
-    "batería: 3,7 V = 30 %%; tarjeta: «29,7 GB»",   // BATERIA_3_7_V_30_TARJETA_29_7_GB
+    "batería: 3,8 V = 40 %%; tarjeta: «29,7 GB»",   // BATERIA_3_7_V_30_TARJETA_29_7_GB
     "un dado de 6 dio %lu",   // UN_DADO_DE_6_DIO
     "dado cargado dos veces seguidas: chi² = %.1f (límite 20,5)",   // DADO_CARGADO_DOS_VECES_SEGUIDAS
     "un dado de %lu dio %lu",   // UN_DADO_DE_DIO
@@ -2647,7 +2647,7 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "Ignorar repeticiones: #26C6DA %s#",   // IGNORAR_REPETICIONES_26C6DA
     "Para escribir con los pulgares sin pulsar varias teclas a la vez. Toca una opción para cambiarla.",   // PARA_ESCRIBIR_CON_LOS_PULGARES
     "Aviso: el teclado no está en modo raw; las teclas persistentes y la pulsación larga no funcionan (usa $ + letra o la capa «ñá» del teclado en pantalla).",   // AVISO_EL_TECLADO_NO_ESTA_EN_MODO
-    "Teclas persistentes: toca Mayús, Alt o Sym y suéltala; vale para la siguiente tecla. Doble toque = fija (Mayús fija = Bloq Mayús). Otro toque la quita. Arriba a la derecha se ve cuál está activa (tócala para quitarla).\nPulsación larga: mantén n, a, e, i, o, u, ? o ! para ñ, á, é, í, ó, ú, ¿, ¡.\nTeclado en pantalla: toca el icono del teclado a la derecha de un campo. La tecla «ñá» lleva a las tildes, la ñ, ¿ ¡ € ° y Bloq Mayús. Se cierra con la X, Alt+C, deslizando el dedo hacia abajo sobre él o tocando fuera; lo escrito se queda.\nIgnorar repeticiones: la misma tecla pulsada otra vez antes de ese tiempo no cuenta (ojo con las letras dobles: ll, rr, cc).",   // TECLAS_PERSISTENTES_TOCA_MAYUS
+    "Teclas persistentes: toca Mayús, Alt o Sym y suéltala; vale para la siguiente tecla. Doble toque = fija (Mayús fija = Bloq Mayús). Otro toque la quita. Arriba a la derecha se ve cuál está activa (tócala para quitarla).\nPulsación larga: mantén n, a, e, i, o, u, ? o ! para ñ, á, é, í, ó, ú, ¿, ¡.\nTeclado en pantalla: toca el icono del teclado a la derecha de un campo. La tecla «ñá» lleva a las tildes, la ñ, ¿ ¡ € ° y Bloq Mayús. Se cierra con la X, Alt+C, deslizando el dedo hacia abajo sobre él o tocando fuera; lo escrito se queda.\nIgnorar repeticiones: la misma tecla pulsada otra vez antes de ese tiempo no cuenta (ojo con las letras dobles: ll, rr, cc).\nDesplazar en los bordes: con la flecha de la bola, déjala junto al borde de arriba o de abajo de una lista, una nota o un aviso largo y se desplaza sola (despacio y luego más rápido); para al apartarla.",   // TECLAS_PERSISTENTES_TOCA_MAYUS
     "Memoria (RAM interna y PSRAM)",   // MEMORIA_RAM_INTERNA_Y_PSRAM
     "Pruebas de cifrado (NIST, RFC)",   // PRUEBAS_DE_CIFRADO_NIST_RFC
     "Bóveda de prueba en la SD",   // BOVEDA_DE_PRUEBA_EN_LA_SD
@@ -2856,7 +2856,6 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "\xEF\x84\xA4" "  Otro sitio (GPS o lugares)",   // OTRO_SITIO_GPS_O_LUGARES
     "Hora de aquí (España), con 1 o 2 minutos de error (método de la NOAA).",   // HORA_DE_AQUI_ESPANA_CON_1_O_2
     "Batería: %s V · %d %%%s",   // BATERIA_V
-    " (cargando: marca de más)",   // CARGANDO_MARCA_DE_MAS
     "Batería: no se puede leer",   // BATERIA_NO_SE_PUEDE_LEER
     "microSD: %s libres de %s (usados %s)",   // MICROSD_LIBRES_DE_USADOS
     "microSD: no se puede leer (¿está puesta?)",   // MICROSD_NO_SE_PUEDE_LEER_ESTA
@@ -3542,6 +3541,161 @@ static const char *const TEXTOS_ES[TX_N + 1] = {
     "la cuenta de los 5 minutos sin usar no cuadra",   // TR_P_LOGIN_CADUCA
     "una tecla no cuenta como uso",   // TR_P_LOGIN_USO
     "se ve sin entrar solo si se abrió desde allí, con el aviso; se cierra a los 5 min sin usar y cada tecla cuenta como uso",   // TR_P_LOGIN_BIEN
+    "con cable",   // BAT_CON_CABLE
+    "%d %%",   // BAT_PCT
+    "%s%s%s V",   // BAT_ICONO_V
+    "%s%s%s\n%s V",   // BAT_ICONO_PCT_V
+    "Calibración de la batería (descarga)",   // BAT_CAL_TITULO
+    "Factor: %u (×10000) · calibración de fábrica del ADC: %u\nUna línea por minuto: minuto;mV (crudos: ×2, sin el factor)\n",   // BAT_CAL_CABECERA
+    "# Cancelada\n",   // BAT_CAL_CANCELADA_LINEA
+    "# Parada: se puso el cable\n",   // BAT_CAL_CABLE_LINEA
+    "# Parada: más de 48 horas\n",   // BAT_CAL_DEMASIADO_LINEA
+    "# Curva guardada (%u minutos). mV crudos del 100 %% al 0 %%:",   // BAT_CAL_RESULTADO_LINEA
+    "# No vale para calibrar (%u minutos): muy corta, con muchos huecos o sin bajar lo normal\n",   // BAT_CAL_NO_VALE_LINEA
+    "Batería",   // BAT_TITULO
+    "No hay memoria para medir la batería.",   // BAT_SIN_MEMORIA
+    "Con cable: con el cable puesto no se puede medir la batería. Si carga, lo dice la luz azul del lateral.",   // BAT_ESTADO_CABLE
+    "Midiendo la batería…",   // BAT_ESTADO_MIDIENDO
+    "%d %% · %s V",   // BAT_ESTADO_PCT_V
+    "la de esta batería (descarga de %u h %u min)",   // BAT_CURVA_PROPIA
+    "la normal de una batería de litio",   // BAT_CURVA_LITIO_TXT
+    "ninguna (valores por defecto)",   // BAT_ADC_NINGUNA
+    "tensión de referencia",   // BAT_ADC_VREF
+    "dos puntos",   // BAT_ADC_DOS_PUNTOS
+    "dos puntos y curva",   // BAT_ADC_CURVA
+    "ajustado con «Batería llena ahora»",   // BAT_AJUSTADO
+    "sin ajustar",   // BAT_SIN_AJUSTAR
+    "Lectura: %s V (sin corregir) · corrección ×%s (%s)\nCurva: %s\nCalibración de fábrica del ADC: %s",   // BAT_DETALLE
+    "Arriba a la derecha se ve:",   // BAT_MOSTRAR_TXT
+    "Porcentaje",   // BAT_VER_PCT_BOTON
+    "Voltaje",   // BAT_VER_V_BOTON
+    "Los dos",   // BAT_VER_AMBOS_BOTON
+    "Para afinar el voltaje: carga el T-Deck hasta que se apague la luz azul del lateral, quita el cable, espera un minuto sin tocar nada y pulsa «Batería llena ahora».",   // BAT_LLENA_EXPLICA
+    "Batería llena ahora",   // BAT_LLENA_BOTON
+    "Quitar el ajuste",   // BAT_QUITAR_AJUSTE_BOTON
+    "Ajustado: la corrección es ×%s. A partir de ahora marca 4,20 V con la batería llena.",   // BAT_LLENA_HECHO
+    "Quita el cable primero: con él no se puede medir la batería.",   // BAT_LLENA_QUITA_CABLE
+    "Espera un poco más: hace falta medir 30 segundos sin cable y sin Wi-Fi, grabar ni sonido.",   // BAT_LLENA_ESPERA_TXT
+    "La lectura no es la de una batería llena (está muy lejos de 4,20 V). No se ha cambiado nada.",   // BAT_LLENA_RARA_TXT
+    "Ajuste quitado: vuelve la corrección normal.",   // BAT_AJUSTE_QUITADO
+    "Calibrar con una descarga (mejor de noche): carga el T-Deck del todo, quita el cable y pulsa el botón. Apunta el voltaje cada minuto en la microSD hasta que se apague solo; no lo uses mientras tanto. Al encenderlo otra vez, calcula la curva de tu batería.",   // BAT_CAL_EXPLICA
+    "Calibrar con una descarga",   // BAT_CAL_EMPEZAR_BOTON
+    "Cancelar la calibración (%lu min)",   // BAT_CAL_CANCELAR_BOTON
+    "Calibrando. Déjalo así hasta que se apague solo. Se apunta en %s",   // BAT_CAL_EMPEZADA
+    "Calibración cancelada.",   // BAT_CAL_CANCELADA
+    "Quita el cable primero: la calibración mide cómo se descarga la batería.",   // BAT_CAL_QUITA_CABLE
+    "Volver a la curva normal",   // BAT_QUITAR_CURVA_BOTON
+    "Vuelve la curva normal de una batería de litio.",   // BAT_CURVA_QUITADA
+    "No se pudo guardar el ajuste de la batería (E-BAT-01)",   // BAT_E_GUARDAR
+    "No se pudo empezar: no se puede escribir en la microSD (E-BAT-02)",   // BAT_E_CAL_ARCHIVO
+    "Con Transferir encendido no se puede grabar. Pulsa «Detener» en Transferir y vuelve a pulsar dos veces la tecla del micrófono.",   // ATAJO_CON_TRANSFERIR
+    "Desplazar en los bordes: %s",   // DESPLAZAR_EN_LOS_BORDES
+    "Batería: media, corrección y filtro",   // BAT_P_NOMBRE_MEDIDA
+    "Batería: cable, carga y texto",   // BAT_P_NOMBRE_CABLE
+    "Batería: curva de una descarga",   // BAT_P_NOMBRE_CURVA
+    "la media sin las lecturas raras da %lu mV (debería ser 3900)",   // BAT_P_MEDIA
+    "4000 mV corregidos dan %lu (deberían ser 4200)",   // BAT_P_CORREGIR
+    "«Batería llena ahora» no calcula bien el ajuste (o acepta uno disparatado)",   // BAT_P_LLENA
+    "la primera medida no sale bien (%d %%, %u mV)",   // BAT_P_PRIMERA
+    "sin cable, el porcentaje sube con una lectura rara (%d %% tras %d %%)",   // BAT_P_SUBE
+    "una lectura rara hace saltar el porcentaje (%d %% → %d %%)",   // BAT_P_SALTO
+    "la batería baja y el porcentaje no (%d %% → %d %%)",   // BAT_P_NO_BAJA
+    "media y filtro bien; %d %% → %d %% al bajar",   // BAT_P_MEDIDA_BIEN
+    "con el cable no sale el rayo con «con cable» (sale «%s»)",   // BAT_P_CABLE
+    "entre los dos umbrales deja de ver el cable",   // BAT_P_CABLE_BAILA
+    "al quitar el cable da un número antes de asentarse",   // BAT_P_SIN_CABLE
+    "al quitar el cable el número no vuelve",   // BAT_P_VUELVE
+    "con carga (Wi-Fi, grabar) el porcentaje cambia de golpe (%d %% → %d %%)",   // BAT_P_CARGA
+    "el texto del indicador no es el elegido («%s»)",   // BAT_P_TEXTO
+    "cable, carga y textos bien (%d %%)",   // BAT_P_CABLE_BIEN
+    "no saca la curva de una descarga buena",   // BAT_P_CURVA_NO
+    "la curva sube en el punto %d",   // BAT_P_CURVA_SUBE
+    "la curva empieza en %u mV y acaba en %u mV (debería ser unos 4040 y 3310)",   // BAT_P_CURVA_EXTREMOS
+    "a mitad de la descarga marca %d %% (debería ser unos 50 %%)",   // BAT_P_CURVA_MITAD
+    "acepta una descarga demasiado corta",   // BAT_P_CURVA_CORTA
+    "acepta una descarga que no baja",   // BAT_P_CURVA_PLANA
+    "acepta una descarga con la mitad de los minutos sin lectura",   // BAT_P_CURVA_HUECOS
+    "no lee bien las líneas «minuto;mV» del archivo",   // BAT_P_LINEAS
+    "curva de %u minutos bien: siempre baja y a mitad marca la mitad",   // BAT_P_CURVA_BIEN
+    "la tarea de fondo está ocupada: vuelve a probar",   // BAT_P_TAREA_OCUPADA
+    "la batería se leyó mientras el TRNG tenía el cerrojo",   // BAT_P_A_LA_VEZ_TRNG
+    "Atajo: dos pulsaciones del micrófono graban y paran",   // ATAJO_P_NOMBRE
+    "una pulsación sola (o dos separadas) hace algo fuera de la Grabadora",   // ATAJO_P_UNA
+    "escribiendo por USB, las dos pulsaciones no cancelan la escritura (o graban)",   // ATAJO_P_USB
+    "dos pulsaciones no empiezan a grabar (%s)",   // ATAJO_P_NO_GRABA
+    "otras dos pulsaciones no paran la grabación",   // ATAJO_P_NO_PARA
+    "una no graba, dos graban y otras dos paran; escribiendo por USB, solo cancelan",   // ATAJO_P_BIEN
+    "Desplazar en los bordes con la flecha de la bola",   // BORDE_P_NOMBRE
+    "arriba del todo, con la flecha en el borde de arriba, se desplaza",   // BORDE_P_ARRIBA
+    "empieza a desplazar antes de 0,4 s",   // BORDE_P_ESPERA
+    "no empieza despacio y luego más rápido (%d px y luego %d px en medio segundo)",   // BORDE_P_ACELERA
+    "al apartar la flecha sigue desplazando",   // BORDE_P_APARTAR
+    "no llega al final o sigue al llegar",   // BORDE_P_FINAL
+    "apagado en Accesibilidad, se desplaza igual",   // BORDE_P_APAGADO
+    "con la flecha a 25 px del borde de arriba de la lista, no sube (la franja de arriba es de 30 px)",   // BORDE_P_ARRIBA_ANCHA
+    "con la flecha sobre la barra (a %d px de arriba) se desplaza la lista (no debería: ahí está «Atrás»)",   // BORDE_P_BARRA
+    "con una lista dentro de otra no se mueve la de dentro (o se mueve también la de fuera)",   // BORDE_P_DENTRO
+    "espera 0,4 s, empieza despacio (%d px) y acelera (%d px); para al apartarla y al final; primero la de dentro",   // BORDE_P_BIEN
+    "Copia de antes de cambiar de formato",   // ANTES_TITULO
+    "No hay copia de antes: esta versión no ha tenido que convertir tus datos (tienen el mismo formato que la versión anterior). Se hará sola la próxima vez que una versión nueva cambie el formato, y entonces saldrán aquí «Preparar para volver a la versión anterior» y «Borrar la copia de antes».",   // ANTES_NO_HAY_COPIA
+    "Esta versión convirtió tus datos a un formato nuevo y antes guardó una copia de cómo estaban (de %s). Sirve para volver a esa versión.",   // ANTES_HAY_COPIA
+    "la versión que usabas antes, de la V1 a la V7; si no lo sabes, la V7: v0.7.16",   // ANTES_VERSION_SIN_APUNTAR
+    "Preparar para volver a la versión anterior",   // ANTES_VOLVER_BOTON
+    "Pone la copia en su sitio; luego instalas la otra versión desde Launcher",   // ANTES_VOLVER_SUB
+    "Borrar la copia de antes",   // ANTES_BORRAR_BOTON
+    "Con borrado seguro; ya no podrás volver a la versión anterior",   // ANTES_BORRAR_SUB
+    "¿Volver a como estaban tus datos antes de la conversión? Se pierde TODO lo que hayas cambiado desde entonces (notas, contraseñas, grabaciones nuevas en la lista…). Después tendrás que instalar %s desde Launcher.",   // ANTES_VOLVER_PREGUNTA
+    "\xEF\x81\xB9" "  Sí, preparar",   // ANTES_VOLVER_SI
+    "Listo: tus datos están como antes de la conversión. Ahora apaga el T-Deck e instala %s desde Launcher. Si vuelves a entrar con esta versión, los convertirá otra vez (y hará otra copia).",   // ANTES_VUELTA_LISTA
+    "\xEF\x80\x8C" "  Aceptar (se bloquea)",   // ANTES_ACEPTAR_BLOQUEAR
+    "Lista para volver a la versión anterior.",   // ANTES_LISTA_BLOQUEO
+    "¿Borrar la copia de antes de cambiar de formato? Se sobrescribe y se borra: ya no podrás volver a la versión anterior. No se puede deshacer.",   // ANTES_BORRAR_PREGUNTA
+    "Copia de antes borrada.",   // ANTES_BORRADA
+    "No se pudo borrar del todo la copia de antes: vuelve a intentarlo. (E-BOV-14)",   // ANTES_E_BORRAR
+    "E-BOV-15 copia de antes: no se pudo poner en su sitio",   // ANTES_E_VOLVER
+    "Al cambiar la contraseña maestra o el código de recuperación se borra la copia de antes de cambiar de formato (lleva los de ahora): ya no podrás volver a la versión anterior. ¿Seguir?",   // ANTES_AVISO_CAMBIO
+    "Espera a que la Grabadora termine (grabar o escuchar).",   // ANTES_GRABADORA_OCUPADA
+    "Detén Transferir antes.",   // ANTES_TRANSFERIR_ENCENDIDO
+    "\xEF\x81\x94" "  Sí, seguir",   // ANTES_SEGUIR
+    "No se pudo hacer la copia de antes de cambiar de formato: tus datos siguen en el formato de antes y se volverá a intentar al entrar. (E-BOV-16)",   // ANTES_E_COPIAR_AVISO
+    "La copia de seguridad ya se está descargando: espera a que termine.",   // COPIA_YA_SE_ESTA_DESCARGANDO
+    "Ese enlace de descarga ya no vale: vuelve a pedir la copia de seguridad.",   // COPIA_ENLACE_YA_NO_VALE
+    "E-WEB-33 copia de seguridad: no se pudo leer la carpeta de la bóveda",   // COPIA_E_LEER
+    "Descargando la copia de seguridad: %s de %s.\nMientras tanto no se guarda nada. «Detener» la corta.",   // COPIA_DESCARGANDO
+    "¿Dejar descargar la copia de seguridad (%s)?\nNúmero: %04u\nVa cifrada, pero quien la tenga puede probar contraseñas sin límite en un ordenador.",   // COPIA_DEJAR_DESCARGAR
+    "completa",   // COPIA_TIPO_COMPLETA
+    "sin grabaciones",   // COPIA_TIPO_SIN_GRABACIONES
+    "Sí, dejar descargar",   // COPIA_SI_DEJAR
+    "Copia de seguridad enviada entera.",   // COPIA_ENVIADA
+    "La descarga de la copia de seguridad se cortó: la del ordenador está incompleta. (E-WEB-34)",   // COPIA_CORTADA
+    "Descargar copia de seguridad (de verdad, por la web)",   // COPIA_P_NOMBRE
+    "Un enlace de descarga inventado se acepta: %s",   // COPIA_P_ENLACE_INVENTADO
+    "Se puede pedir la copia sin la sesión: %s",   // COPIA_P_SIN_SESION
+    "Tras el «Sí» no llega el enlace de descarga: %s",   // COPIA_P_SIN_ENLACE
+    "La copia no se descarga: %s",   // COPIA_P_NO_LLEGA
+    "Lo descargado no es un .tar entero (%u bytes)",   // COPIA_P_NO_ES_UN_TAR
+    "El MANIFIESTO falta o no cuadra con lo que llegó en el .tar (%s)",   // COPIA_P_MANIFIESTO_MAL
+    "El enlace de descarga vale más de una vez (o la descarga sigue «en marcha»): %s",   // COPIA_P_ENLACE_DOS_VECES
+    "La copia «sin grabaciones» lleva grabaciones",   // COPIA_P_LLEVA_GRABACIONES
+    "Copia de seguridad bien: el T-Deck pregunta, el enlace vale una vez y el .tar llega entero (%u bytes, %u archivos y el MANIFIESTO)",   // COPIA_P_BIEN
+    "Copia antes de cambiar de formato (bóveda falsa de formato viejo)",   // ANTES_P_NOMBRE
+    "No hay memoria para la prueba",   // ANTES_P_SIN_MEMORIA
+    "No ve que la bóveda falsa es de un formato viejo",   // ANTES_P_NO_VE_EL_FORMATO_VIEJO
+    "No hace la copia (o su formato.txt no dice de qué versión es)",   // ANTES_P_NO_COPIA
+    "La copia no es igual a los archivos de antes",   // ANTES_P_COPIA_DISTINTA
+    "«Volver a la versión anterior» no lo deja todo como estaba",   // ANTES_P_NO_RESTAURA
+    "La copia no se destruye o no se borra entera",   // ANTES_P_NO_BORRA
+    "Se copia igual, vuelve a como estaba y se borra (también con la destrucción de la cabecera)",   // ANTES_P_BIEN
+    "Si hay una copia de antes de cambiar de formato, se borra al guardar la contraseña nueva (lleva la de antes): ya no podrás volver a la versión anterior.",   // ANTES_AVISO_RECUPERAR
+    "conectado, pidiendo dirección (señal %d dBm)",   // AP_ESPERANDO_DIRECCION
+    "E-WEB-35 Wi-Fi: un aparato se ha conectado, pero al T-Deck no le llega su petición de dirección",   // AP_NO_PIDE_DIRECCION
+    "E-WEB-36 Wi-Fi: un aparato se ha conectado y ha pedido dirección, pero no acepta la que le da el T-Deck",   // AP_NO_LLEGA_LA_DIRECCION
+    "El T-Deck da dirección a quien se conecta (DHCP)",   // AP_P_NOMBRE
+    "el T-Deck no contesta a una petición de dirección falsa (%d)",   // AP_P_NO_CONTESTA
+    "contesta en %u ms, en difusión y también directa al aparato",   // AP_P_BIEN
+    "Respuesta DHCP directa (cabeceras y sumas)",   // WEB_P_DHCP_NOMBRE
+    "la respuesta DHCP directa está mal hecha (paso %d)",   // WEB_P_DHCP_MAL
+    "va al aparato que la pidió, con sus sumas bien; lo que no es una respuesta DHCP no se envía",   // WEB_P_DHCP_BIEN
     "",
 };
 
@@ -3997,7 +4151,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "it did not turn on",   // NO_SE_ENCENDIO
     "it is still on after finishing",   // AL_TERMINAR_SIGUE_ENCENDIDO
     "the Wi-Fi did not tell the random generator that it was turning on",   // EL_WI_FI_NO_AVISO_AL_GENERADOR
-    "the NVS changed (%u entries used before, %u after)",   // LA_NVS_CAMBIO_ENTRADAS_USADAS
+    "the NVS changed (%u keys before, %u after, not counting the radio calibration)",   // LA_NVS_CAMBIO_ENTRADAS_USADAS
     "the internal RAM does not come back: %ld B less after the 2nd time",   // LA_RAM_INTERNA_NO_VUELVE_B_MENOS
     "%u networks nearby; on for %s; the generator waited %s; internal RAM %lu KB (min. %lu KB with the Wi-Fi); NVS unchanged",   // REDES_CERCA_ENCENDIDO_EL
     "the vault is not ready: the Internet part is skipped",   // LA_BOVEDA_NO_ESTA_LISTA_LA_PARTE
@@ -4007,7 +4161,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "no saved networks: not tested with the Internet (add your home one in Settings → Wi-Fi)",   // SIN_REDES_GUARDADAS_NO_SE_PRUEBA
     "could not start (Wi-Fi busy, NVS or memory)",   // NO_SE_PUDO_EMPEZAR_WI_FI_OCUPADO
     "it does not finish (more than 90 s)",   // NO_TERMINA_MAS_DE_90_S
-    "the NVS changed when connecting (%u entries used before, %u after)",   // LA_NVS_CAMBIO_AL_CONECTARSE
+    "the NVS changed when connecting (%u keys before, %u after, not counting the radio calibration)",   // LA_NVS_CAMBIO_AL_CONECTARSE
     "none of your saved networks is nearby: skipped (repeat it at home)",   // NINGUNA_DE_TUS_REDES_GUARDADAS
     "could not connect to a saved network: %s",   // NO_SE_PUDO_CONECTAR_A_UNA_RED
     "connected, but no Internet time: %s",   // CONECTADO_PERO_SIN_HORA_POR
@@ -4573,10 +4727,10 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Tromsø in December: the polar night is missing",   // TROMS_EN_DICIEMBRE_FALTA_LA
     "Tromsø in June: the midnight sun is missing",   // TROMS_EN_JUNIO_FALTA_EL_SOL_DE
     "Madrid Jun 21: 6:45 and 21:49 (summer time); polar night and midnight sun",   // MADRID_21_JUN_6_45_Y_21_49_HORA
-    "battery percentage wrong (4.2 V = 100 %%, 3.7 V = 30 %%, 3.3 V = 0 %%)",   // PORCENTAJE_DE_BATERIA_MAL_4_2_V
+    "battery percentage wrong (4.2 V = 100 %%, 3.8 V = 40 %%, 3.27 V = 0 %%)",   // PORCENTAJE_DE_BATERIA_MAL_4_2_V
     "the percentage goes down when the voltage goes up",   // EL_PORCENTAJE_BAJA_AL_SUBIR_LA
     "%llu bytes are written \"%s\" (it should be \"%s\")",   // BYTES_SE_ESCRIBEN_DEBERIA_SER
-    "battery: 3.7 V = 30 %%; card: \"29.7 GB\"",   // BATERIA_3_7_V_30_TARJETA_29_7_GB
+    "battery: 3.8 V = 40 %%; card: \"29.7 GB\"",   // BATERIA_3_7_V_30_TARJETA_29_7_GB
     "a 6-sided die gave %lu",   // UN_DADO_DE_6_DIO
     "loaded die twice in a row: chi² = %.1f (limit 20.5)",   // DADO_CARGADO_DOS_VECES_SEGUIDAS
     "a %lu-sided die gave %lu",   // UN_DADO_DE_DIO
@@ -6189,7 +6343,7 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "Ignore repeats: #26C6DA %s#",   // IGNORAR_REPETICIONES_26C6DA
     "To type with your thumbs without pressing several keys at once. Tap an option to change it.",   // PARA_ESCRIBIR_CON_LOS_PULGARES
     "Warning: the keyboard is not in raw mode; sticky keys and long press do not work (use $ + letter or the \"ñá\" layer of the on-screen keyboard).",   // AVISO_EL_TECLADO_NO_ESTA_EN_MODO
-    "Sticky keys: tap Shift, Alt or Sym and release it; it applies to the next key. Double tap = locked (Shift locked = Caps Lock). Another tap removes it. The top right shows which one is active (tap it to remove it).\nLong press: hold n, a, e, i, o, u, ? or ! for ñ, á, é, í, ó, ú, ¿, ¡.\nOn-screen keyboard: tap the keyboard icon to the right of a field. The \"ñá\" key leads to the accents, the ñ, ¿ ¡ € ° and Caps Lock. It closes with the X, Alt+C, by swiping down on it or by tapping outside; what you typed stays.\nIgnore repeats: the same key pressed again before that time does not count (careful with double letters: ll, ss, ee).",   // TECLAS_PERSISTENTES_TOCA_MAYUS
+    "Sticky keys: tap Shift, Alt or Sym and release it; it applies to the next key. Double tap = locked (Shift locked = Caps Lock). Another tap removes it. The top right shows which one is active (tap it to remove it).\nLong press: hold n, a, e, i, o, u, ? or ! for ñ, á, é, í, ó, ú, ¿, ¡.\nOn-screen keyboard: tap the keyboard icon to the right of a field. The \"ñá\" key leads to the accents, the ñ, ¿ ¡ € ° and Caps Lock. It closes with the X, Alt+C, by swiping down on it or by tapping outside; what you typed stays.\nIgnore repeats: the same key pressed again before that time does not count (careful with double letters: ll, ss, ee).\nScroll at the edges: with the trackball arrow, leave it next to the top or bottom edge of a list, a note or a long message and it scrolls by itself (slowly, then faster); it stops when you move it away.",   // TECLAS_PERSISTENTES_TOCA_MAYUS
     "Memory (internal RAM and PSRAM)",   // MEMORIA_RAM_INTERNA_Y_PSRAM
     "Encryption tests (NIST, RFC)",   // PRUEBAS_DE_CIFRADO_NIST_RFC
     "Test vault on the SD",   // BOVEDA_DE_PRUEBA_EN_LA_SD
@@ -6398,7 +6552,6 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "\xEF\x84\xA4" "  Another place (GPS or places)",   // OTRO_SITIO_GPS_O_LUGARES
     "Local time (the time zone in Settings), with 1 or 2 minutes of error (NOAA method).",   // HORA_DE_AQUI_ESPANA_CON_1_O_2
     "Battery: %s V · %d %%%s",   // BATERIA_V
-    " (charging: reads high)",   // CARGANDO_MARCA_DE_MAS
     "Battery: cannot be read",   // BATERIA_NO_SE_PUEDE_LEER
     "microSD: %s free of %s (%s used)",   // MICROSD_LIBRES_DE_USADOS
     "microSD: cannot be read (is it inserted?)",   // MICROSD_NO_SE_PUEDE_LEER_ESTA
@@ -7084,6 +7237,161 @@ static const char *const TEXTOS_EN[TX_N + 1] = {
     "the 5-minute unused count does not match",   // TR_P_LOGIN_CADUCA
     "a key does not count as use",   // TR_P_LOGIN_USO
     "it shows without signing in only if opened from there, with the warning; it closes after 5 min unused and each key counts as use",   // TR_P_LOGIN_BIEN
+    "plugged in",   // BAT_CON_CABLE
+    "%d%%",   // BAT_PCT
+    "%s%s%s V",   // BAT_ICONO_V
+    "%s%s%s\n%s V",   // BAT_ICONO_PCT_V
+    "Battery calibration (discharge)",   // BAT_CAL_TITULO
+    "Factor: %u (×10000) · ADC factory calibration: %u\nOne line per minute: minute;mV (raw: ×2, without the factor)\n",   // BAT_CAL_CABECERA
+    "# Cancelled\n",   // BAT_CAL_CANCELADA_LINEA
+    "# Stopped: the cable was plugged in\n",   // BAT_CAL_CABLE_LINEA
+    "# Stopped: more than 48 hours\n",   // BAT_CAL_DEMASIADO_LINEA
+    "# Curve saved (%u minutes). Raw mV from 100%% to 0%%:",   // BAT_CAL_RESULTADO_LINEA
+    "# Not valid for calibrating (%u minutes): too short, too many gaps or not dropping as expected\n",   // BAT_CAL_NO_VALE_LINEA
+    "Battery",   // BAT_TITULO
+    "There is no memory to measure the battery.",   // BAT_SIN_MEMORIA
+    "Plugged in: the battery cannot be measured while plugged in. The blue light on the side shows if it is charging.",   // BAT_ESTADO_CABLE
+    "Measuring the battery…",   // BAT_ESTADO_MIDIENDO
+    "%d%% · %s V",   // BAT_ESTADO_PCT_V
+    "this battery's own (discharge of %u h %u min)",   // BAT_CURVA_PROPIA
+    "the usual one for a lithium battery",   // BAT_CURVA_LITIO_TXT
+    "none (default values)",   // BAT_ADC_NINGUNA
+    "reference voltage",   // BAT_ADC_VREF
+    "two points",   // BAT_ADC_DOS_PUNTOS
+    "two points and curve",   // BAT_ADC_CURVA
+    "adjusted with «Battery full now»",   // BAT_AJUSTADO
+    "not adjusted",   // BAT_SIN_AJUSTAR
+    "Reading: %s V (uncorrected) · correction ×%s (%s)\nCurve: %s\nADC factory calibration: %s",   // BAT_DETALLE
+    "Top right shows:",   // BAT_MOSTRAR_TXT
+    "Percentage",   // BAT_VER_PCT_BOTON
+    "Voltage",   // BAT_VER_V_BOTON
+    "Both",   // BAT_VER_AMBOS_BOTON
+    "To fine-tune the voltage: charge the T-Deck until the blue light on the side goes off, unplug it, wait a minute without touching anything and press «Battery full now».",   // BAT_LLENA_EXPLICA
+    "Battery full now",   // BAT_LLENA_BOTON
+    "Remove adjustment",   // BAT_QUITAR_AJUSTE_BOTON
+    "Adjusted: the correction is ×%s. From now on it reads 4.20 V with a full battery.",   // BAT_LLENA_HECHO
+    "Unplug the cable first: the battery cannot be measured while plugged in.",   // BAT_LLENA_QUITA_CABLE
+    "Wait a little longer: it needs to measure for 30 seconds without the cable, Wi-Fi, recording or sound.",   // BAT_LLENA_ESPERA_TXT
+    "The reading is not that of a full battery (it is too far from 4.20 V). Nothing has changed.",   // BAT_LLENA_RARA_TXT
+    "Adjustment removed: back to the usual correction.",   // BAT_AJUSTE_QUITADO
+    "Calibrate with a discharge (best overnight): fully charge the T-Deck, unplug it and press the button. It writes the voltage to the microSD every minute until it switches itself off; do not use it meanwhile. When you switch it on again, it works out your battery's curve.",   // BAT_CAL_EXPLICA
+    "Calibrate with a discharge",   // BAT_CAL_EMPEZAR_BOTON
+    "Cancel calibration (%lu min)",   // BAT_CAL_CANCELAR_BOTON
+    "Calibrating. Leave it like this until it switches itself off. It is written to %s",   // BAT_CAL_EMPEZADA
+    "Calibration cancelled.",   // BAT_CAL_CANCELADA
+    "Unplug the cable first: the calibration measures how the battery discharges.",   // BAT_CAL_QUITA_CABLE
+    "Back to the usual curve",   // BAT_QUITAR_CURVA_BOTON
+    "Back to the usual lithium battery curve.",   // BAT_CURVA_QUITADA
+    "The battery setting could not be saved (E-BAT-01)",   // BAT_E_GUARDAR
+    "Could not start: the microSD cannot be written to (E-BAT-02)",   // BAT_E_CAL_ARCHIVO
+    "Recording is not possible while Transfer is on. Press «Stop» in Transfer and press the microphone key twice again.",   // ATAJO_CON_TRANSFERIR
+    "Scroll at the edges: %s",   // DESPLAZAR_EN_LOS_BORDES
+    "Battery: average, correction and filter",   // BAT_P_NOMBRE_MEDIDA
+    "Battery: cable, load and text",   // BAT_P_NOMBRE_CABLE
+    "Battery: curve from a discharge",   // BAT_P_NOMBRE_CURVA
+    "the average without odd readings gives %lu mV (should be 3900)",   // BAT_P_MEDIA
+    "4000 mV corrected give %lu (should be 4200)",   // BAT_P_CORREGIR
+    "«Battery full now» does not work out the adjustment correctly (or accepts an absurd one)",   // BAT_P_LLENA
+    "the first measurement is wrong (%d %%, %u mV)",   // BAT_P_PRIMERA
+    "without the cable, the percentage rises with an odd reading (%d %% after %d %%)",   // BAT_P_SUBE
+    "an odd reading makes the percentage jump (%d %% → %d %%)",   // BAT_P_SALTO
+    "the battery goes down and the percentage does not (%d %% → %d %%)",   // BAT_P_NO_BAJA
+    "average and filter fine; %d %% → %d %% going down",   // BAT_P_MEDIDA_BIEN
+    "with the cable the bolt with «on cable» does not show (it shows «%s»)",   // BAT_P_CABLE
+    "between the two thresholds it stops seeing the cable",   // BAT_P_CABLE_BAILA
+    "after unplugging it shows a number before settling",   // BAT_P_SIN_CABLE
+    "after unplugging the number does not come back",   // BAT_P_VUELVE
+    "under load (Wi-Fi, recording) the percentage changes suddenly (%d %% → %d %%)",   // BAT_P_CARGA
+    "the indicator text is not the chosen one («%s»)",   // BAT_P_TEXTO
+    "cable, load and texts fine (%d %%)",   // BAT_P_CABLE_BIEN
+    "it does not get the curve from a good discharge",   // BAT_P_CURVA_NO
+    "the curve rises at point %d",   // BAT_P_CURVA_SUBE
+    "the curve starts at %u mV and ends at %u mV (should be about 4040 and 3310)",   // BAT_P_CURVA_EXTREMOS
+    "halfway through the discharge it shows %d %% (should be about 50 %%)",   // BAT_P_CURVA_MITAD
+    "it accepts a discharge that is too short",   // BAT_P_CURVA_CORTA
+    "it accepts a discharge that does not go down",   // BAT_P_CURVA_PLANA
+    "it accepts a discharge with half of the minutes without a reading",   // BAT_P_CURVA_HUECOS
+    "it does not read the «minute;mV» lines of the file correctly",   // BAT_P_LINEAS
+    "curve of %u minutes fine: always goes down and halfway shows half",   // BAT_P_CURVA_BIEN
+    "the background task is busy: try again",   // BAT_P_TAREA_OCUPADA
+    "the battery was read while the TRNG held the lock",   // BAT_P_A_LA_VEZ_TRNG
+    "Shortcut: two presses of the microphone key record and stop",   // ATAJO_P_NOMBRE
+    "a single press (or two far apart) does something outside the Recorder",   // ATAJO_P_UNA
+    "while typing over USB, the two presses do not cancel the typing (or they record)",   // ATAJO_P_USB
+    "two presses do not start recording (%s)",   // ATAJO_P_NO_GRABA
+    "two more presses do not stop the recording",   // ATAJO_P_NO_PARA
+    "one does not record, two record and two more stop; while typing over USB, they only cancel",   // ATAJO_P_BIEN
+    "Scrolling at the edges with the trackball arrow",   // BORDE_P_NOMBRE
+    "at the very top, with the arrow at the top edge, it scrolls",   // BORDE_P_ARRIBA
+    "it starts scrolling before 0.4 s",   // BORDE_P_ESPERA
+    "it does not start slowly and then go faster (%d px and then %d px in half a second)",   // BORDE_P_ACELERA
+    "it keeps scrolling after moving the arrow away",   // BORDE_P_APARTAR
+    "it does not reach the end or keeps going at the end",   // BORDE_P_FINAL
+    "switched off in Accessibility, it scrolls anyway",   // BORDE_P_APAGADO
+    "with the pointer 25 px from the top edge of the list, it does not go up (the top strip is 30 px)",   // BORDE_P_ARRIBA_ANCHA
+    "with the pointer over the top bar (%d px from the top) the list scrolls (it should not: «Back» is there)",   // BORDE_P_BARRA
+    "with a list inside another, the inner one does not move (or the outer one moves too)",   // BORDE_P_DENTRO
+    "waits 0.4 s, starts slowly (%d px) and speeds up (%d px); stops when moved away and at the end; inner one first",   // BORDE_P_BIEN
+    "Copy from before the format change",   // ANTES_TITULO
+    "There is no previous copy: this version did not need to convert your data (it has the same format as the previous version). It will be made automatically the next time a new version changes the format, and then «Prepare to go back to the previous version» and «Delete the copy from before» will appear here.",   // ANTES_NO_HAY_COPIA
+    "This version converted your data to a new format and first saved a copy of how it was (from %s). It lets you go back to that version.",   // ANTES_HAY_COPIA
+    "the version you used before, from V1 to V7; if you do not know, V7: v0.7.16",   // ANTES_VERSION_SIN_APUNTAR
+    "Prepare to go back to the previous version",   // ANTES_VOLVER_BOTON
+    "Puts the copy back; then you install the other version from Launcher",   // ANTES_VOLVER_SUB
+    "Delete the copy from before",   // ANTES_BORRAR_BOTON
+    "With secure deletion; you will no longer be able to go back to the previous version",   // ANTES_BORRAR_SUB
+    "Go back to how your data was before the conversion? EVERYTHING you have changed since then is lost (notes, passwords, new recordings in the list…). Then you will have to install %s from Launcher.",   // ANTES_VOLVER_PREGUNTA
+    "\xEF\x81\xB9" "  Yes, prepare",   // ANTES_VOLVER_SI
+    "Done: your data is as it was before the conversion. Now switch the T-Deck off and install %s from Launcher. If you log in again with this version, it will convert them again (and make another copy).",   // ANTES_VUELTA_LISTA
+    "\xEF\x80\x8C" "  OK (it locks)",   // ANTES_ACEPTAR_BLOQUEAR
+    "Ready to go back to the previous version.",   // ANTES_LISTA_BLOQUEO
+    "Delete the copy from before the format change? It is overwritten and deleted: you will no longer be able to go back to the previous version. It cannot be undone.",   // ANTES_BORRAR_PREGUNTA
+    "Copy from before deleted.",   // ANTES_BORRADA
+    "The copy from before could not be fully deleted: try again. (E-BOV-14)",   // ANTES_E_BORRAR
+    "E-BOV-15 copy from before: it could not be put back",   // ANTES_E_VOLVER
+    "Changing the master password or the recovery code deletes the copy from before the format change (it holds the current ones): you will no longer be able to go back to the previous version. Continue?",   // ANTES_AVISO_CAMBIO
+    "Wait for the Recorder to finish (recording or playing).",   // ANTES_GRABADORA_OCUPADA
+    "Stop Transfer first.",   // ANTES_TRANSFERIR_ENCENDIDO
+    "\xEF\x81\x94" "  Yes, continue",   // ANTES_SEGUIR
+    "The copy from before the format change could not be made: your data stays in the old format and it will try again when you log in. (E-BOV-16)",   // ANTES_E_COPIAR_AVISO
+    "The backup is already downloading: wait for it to finish.",   // COPIA_YA_SE_ESTA_DESCARGANDO
+    "That download link is no longer valid: ask for the backup again.",   // COPIA_ENLACE_YA_NO_VALE
+    "E-WEB-33 backup: the vault folder could not be read",   // COPIA_E_LEER
+    "Downloading the backup: %s of %s.\nNothing is saved in the meantime. «Stop» cuts it off.",   // COPIA_DESCARGANDO
+    "Let the browser download the backup (%s)?\nNumber: %04u\nIt is encrypted, but whoever has it can try passwords without limit on a computer.",   // COPIA_DEJAR_DESCARGAR
+    "full",   // COPIA_TIPO_COMPLETA
+    "without recordings",   // COPIA_TIPO_SIN_GRABACIONES
+    "Yes, let it download",   // COPIA_SI_DEJAR
+    "Backup sent in full.",   // COPIA_ENVIADA
+    "The backup download was cut off: the one on the computer is incomplete. (E-WEB-34)",   // COPIA_CORTADA
+    "Download backup (for real, through the web)",   // COPIA_P_NOMBRE
+    "A made-up download link is accepted: %s",   // COPIA_P_ENLACE_INVENTADO
+    "The backup can be requested without the session: %s",   // COPIA_P_SIN_SESION
+    "After «Yes» the download link doesn't arrive: %s",   // COPIA_P_SIN_ENLACE
+    "The backup doesn't download: %s",   // COPIA_P_NO_LLEGA
+    "What was downloaded isn't a complete .tar (%u bytes)",   // COPIA_P_NO_ES_UN_TAR
+    "The MANIFIESTO is missing or doesn't match what arrived in the .tar (%s)",   // COPIA_P_MANIFIESTO_MAL
+    "The download link works more than once (or the download is still «in progress»): %s",   // COPIA_P_ENLACE_DOS_VECES
+    "The «without recordings» backup has recordings",   // COPIA_P_LLEVA_GRABACIONES
+    "Backup fine: the T-Deck asks, the link works once and the .tar arrives complete (%u bytes, %u files and the MANIFIESTO)",   // COPIA_P_BIEN
+    "Copy before the format change (fake vault in an old format)",   // ANTES_P_NOMBRE
+    "There is no memory for the test",   // ANTES_P_SIN_MEMORIA
+    "It doesn't see that the fake vault is in an old format",   // ANTES_P_NO_VE_EL_FORMATO_VIEJO
+    "It doesn't make the copy (or its formato.txt doesn't say which version it is)",   // ANTES_P_NO_COPIA
+    "The copy isn't the same as the files from before",   // ANTES_P_COPIA_DISTINTA
+    "«Go back to the previous version» doesn't leave everything as it was",   // ANTES_P_NO_RESTAURA
+    "The copy isn't destroyed or isn't fully deleted",   // ANTES_P_NO_BORRA
+    "It is copied exactly, goes back to how it was and is deleted (also by destroying the key header)",   // ANTES_P_BIEN
+    "If there is a copy from before the format change, it is deleted when you save the new password (it holds the old one): you will no longer be able to go back to the previous version.",   // ANTES_AVISO_RECUPERAR
+    "connected, asking for an address (signal %d dBm)",   // AP_ESPERANDO_DIRECCION
+    "E-WEB-35 Wi-Fi: a device has connected, but its request for an address does not reach the T-Deck",   // AP_NO_PIDE_DIRECCION
+    "E-WEB-36 Wi-Fi: a device has connected and asked for an address, but does not accept the one from the T-Deck",   // AP_NO_LLEGA_LA_DIRECCION
+    "The T-Deck gives an address to whoever connects (DHCP)",   // AP_P_NOMBRE
+    "the T-Deck does not answer a fake address request (%d)",   // AP_P_NO_CONTESTA
+    "it answers in %u ms, by broadcast and also directly to the device",   // AP_P_BIEN
+    "Direct DHCP reply (headers and checksums)",   // WEB_P_DHCP_NOMBRE
+    "the direct DHCP reply is built wrong (step %d)",   // WEB_P_DHCP_MAL
+    "it goes to the device that asked, with correct checksums; anything that is not a DHCP reply is not sent",   // WEB_P_DHCP_BIEN
     "",
 };
 

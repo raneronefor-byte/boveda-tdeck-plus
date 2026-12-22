@@ -1,4 +1,4 @@
-# Formato de la bóveda en la microSD (Fases 2, 3, 4 y 5; V8)
+# Formato de la bóveda en la microSD (Fases 2, 3, 4 y 5; V8; V9)
 
 Código: `src/boveda.cpp` (formatos), `src/storage_seguro.cpp` (escritura atómica y copias),
 `src/crypto.cpp` (primitivas con mbedTLS). Pruebas: Diagnóstico en el T-Deck y
@@ -21,6 +21,25 @@ Código: `src/boveda.cpp` (formatos), `src/storage_seguro.cpp` (escritura atómi
 
 Los nombres fijos no dicen nada del contenido. Los nombres reales de los archivos del usuario
 irán cifrados en el índice (Fase 7).
+
+### Copia antes de cambiar de formato (`antes/`, V9; `src/copia_antes.cpp`)
+Justo antes de convertir una bóveda de un formato más viejo (cabecera o datos), antes de escribir nada, se copian
+tal cual a `antes/`: `claves.bvk`, `claves_copia.bvk`, `boveda.bvd`, `backup/boveda.bvd.1` a `.3` y `formato.txt`
+(allí se llama `formato_original.txt`). El audio y los archivos no (no se convierten). `antes/formato.txt` se escribe
+el último (sin él la copia no cuenta): `BOVEDA-COPIA-ANTES`, `cabecera N`, `datos N`, `firmware X` (de los datos
+copiados; «?» si no se sabe) y `hecha_por X.Y.Z`. Solo la de la última conversión. «Preparar para volver a la
+versión anterior» la pone en su sitio (cada archivo con su `.tmp`), quita lo que la copia no tenía y borra `antes/`.
+Se borra (borrado seguro) al cambiar la contraseña maestra o el código de recuperación; la autodestrucción y la
+coacción destruyen su cabecera.
+
+### Copia de seguridad de Transferir (`.tar`, V9; `src/copia_tar.cpp`)
+Un `.tar` «ustar» (POSIX.1-1988): cada archivo como `carpeta_segura/<ruta>` (cabecera de 512 B y el contenido
+rellenado con ceros hasta múltiplo de 512), tal cual está en la tarjeta (cifrado). Entran la raíz, `backup/`,
+`archivos/`, `grabaciones/`, `rapidas/`, `antes/` y `antes/backup/`; no entran los `.tmp`, `prueba_diag/`,
+`borrando/` ni la grabación que se está grabando. «Sin grabaciones»: sin `grabaciones/` ni `rapidas/`. Al final,
+`MANIFIESTO.txt` (fuera de `carpeta_segura/`): `BOVEDA-COPIA-DE-SEGURIDAD`, `version X.Y.Z`, `tipo completa` o
+`tipo sin_grabaciones`, `fecha <unix>`, `archivos N` y una línea por archivo `<sha256 hex> <bytes>
+carpeta_segura/<ruta>`; y dos bloques de ceros. Sin el MANIFIESTO, la descarga se cortó.
 
 ## Jerarquía de claves
 - **DEK** = 32 bytes del TRNG. Nunca se guarda en claro.

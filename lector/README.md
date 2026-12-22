@@ -73,6 +73,17 @@ python3 -m venv ~/lector-venv
 
 The button at the top right changes the language (Español / English).
 
+### With the Transfer backup
+
+Since version v0.7.18 of the T-Deck, the Transfer web page (**«Backup»** tab) downloads the whole vault in a single
+`.tar` file, encrypted exactly as it is. The reader opens it without unpacking it: in step 3, click **«Backup
+(.tar)…»** and choose that file. Everything else is the same. When opening it, the reader checks with its
+`MANIFIESTO.txt` that it arrived complete: if the download was cut off or some file doesn't match, it warns
+(E-LEC-23 or E-LEC-24) and opens what is there.
+
+It can also be unpacked onto the root of the microSD (it creates `carpeta_segura/`) to recover the vault on the
+T-Deck.
+
 ## What is exported
 
 | Option | File |
@@ -115,6 +126,9 @@ Each message has a code (the same in both languages):
 | E-LEC-19 | Unexpected failure: please report it by opening an issue on GitHub (don't paste passwords) |
 | E-LEC-20 | The recordings key in the key file is damaged: the new recordings (since v0.7.17) aren't exported |
 | E-LEC-21 | A quick recording didn't finish saving (the device turned off while recording): what was saved is exported |
+| E-LEC-22 | That file isn't a `.tar` backup that can be opened |
+| E-LEC-23 | The backup is incomplete (the download was cut off): what is there is opened |
+| E-LEC-24 | Some file in the backup doesn't match its `MANIFIESTO.txt`: what is there is opened |
 
 ## Security
 

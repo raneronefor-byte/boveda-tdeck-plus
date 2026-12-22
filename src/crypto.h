@@ -27,6 +27,11 @@ void cripto_borrar(void *p, size_t n);
 bool cripto_iguales(const void *a, const void *b, size_t n);
 
 bool sha256(const void *datos, size_t n, uint8_t out[HASH_TAM]);
+// SHA-256 por partes (V9: el MANIFIESTO de la copia de seguridad). nullptr si no hay memoria; acabar() lo suelta.
+struct Sha256Partes;
+Sha256Partes *sha256_partes_nuevo();
+bool sha256_partes_sumar(Sha256Partes *s, const void *datos, size_t n);
+bool sha256_partes_acabar(Sha256Partes *s, uint8_t out[HASH_TAM]);   // (también con out = nullptr: solo soltarlo)
 bool hmac_sha256(const void *clave, size_t nclave, const void *datos, size_t n, uint8_t out[HASH_TAM]);
 // HMAC con SHA-1 (alg 0), SHA-256 (1) o SHA-512 (2), para los códigos TOTP (Fase 5). 'out'
 // necesita 64 bytes; 'nout' recibe los que salen (20, 32 o 64).

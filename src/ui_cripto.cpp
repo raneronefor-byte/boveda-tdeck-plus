@@ -155,6 +155,7 @@ const size_t N_E = sizeof(E_FIJO) / sizeof(E_FIJO[0]);
 Ejecutor *E = nullptr;   // N_E, en la PSRAM
 Ejecutor *s_activo = nullptr;
 }
+bool ui_diag_en_marcha() { return s_activo != nullptr; }
 
 static size_t total(const Ejecutor &e)
 {

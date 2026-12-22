@@ -15,6 +15,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import tarfile
 import sys
 import tempfile
 import wave
@@ -195,7 +197,7 @@ def probar_version(version, origen, tmp):
     comprobar("abre con la contraseña maestra (eligiendo la carpeta de fuera)", b.como == "maestra")
     comprobar("sin avisos", b.avisos == [])
     comprobar("no escribe nada en la terminal", salida.getvalue() == "")
-    v = bd_version(b.carpeta, b.dek)
+    v = bd_version(b.origen, b.dek)
     c = b.cuantos()
     x = os.path.getsize(os.path.join(carpeta, "claves.bvk")) == 996   # cabecera v2 (V8)
     comprobar("cuántos hay de cada cosa", c == {
@@ -387,7 +389,7 @@ def probar_grupos(version, origen, tmp):
     shutil.copytree(os.path.join(origen, "tarjeta"), copia)
     carpeta = os.path.join(copia, "carpeta_segura")
     b = L.Boveda(carpeta, F["VF_CONTRASENA"])
-    raiz = json.loads(L.cargar_datos(carpeta, L.ARCHIVO_BD, b.dek, L.CONT_BASE_DATOS, 3, []))
+    raiz = json.loads(L.cargar_datos(L.OrigenCarpeta(carpeta), L.ARCHIVO_BD, b.dek, L.CONT_BASE_DATOS, 3, []))
     for i, (n, w, u, p, o, gg) in enumerate(GRUPOS_FALSOS):
         e = {"id": 900 + i, "m": 5000 + i, "w": w, "u": u, "p": p}
         if n:
@@ -481,6 +483,60 @@ def probar_textos_y_ayudas():
               usos and all('"rb"' in u for u in usos) and fuente.count("os.O_EXCL") == 1)
 
 
+def probar_tar(version, origen, tmp):
+    """(V9) La copia de seguridad (.tar) de Transferir, hecha con el mismo código que el T-Deck (src/copia_tar.cpp,
+    con pruebas/prueba_copia.cpp --hacer): se abre tal cual, sin descomprimir, y se nota si está cortada o dañada."""
+    herr = os.environ.get("COPIA_HACER")
+    if not herr:
+        print("AVISO: sin COPIA_HACER no se prueba la copia .tar (usa bash pruebas/prueba_lector.sh)")
+        return
+    print("Copia de seguridad (.tar) de la %s" % version)
+    tarjeta = os.path.join(tmp, "tar_" + version.replace(" ", "_"))
+    shutil.copytree(os.path.join(origen, "tarjeta"), tarjeta)
+    tar = tarjeta + ".tar"
+    r = subprocess.run([herr, "--hacer", tarjeta, tar], stdout=subprocess.DEVNULL)
+    comprobar("se hace la copia .tar con el código del T-Deck", r.returncode == 0 and os.path.isfile(tar))
+    if r.returncode:
+        return
+    antes = hashlib.sha256(open(tar, "rb").read()).hexdigest()
+    b = L.Boveda(tar, F["VF_CONTRASENA"])
+    comprobar("abre el .tar con la contraseña maestra, sin descomprimirlo y sin avisos (MANIFIESTO bien)",
+              b.como == "maestra" and b.avisos == [] and b.origen.ruta_real is None)
+    v = bd_version(b.origen, b.dek)
+    x = os.path.getsize(os.path.join(tarjeta, "carpeta_segura", "claves.bvk")) == 996
+    d = os.path.join(tmp, "tar_exportado_" + version.replace(" ", "_"))
+    os.mkdir(d)
+    dest, avisos = b.exportar(d, set(b.cuantos()))
+    probar_exportado(dest, v, avisos, x)
+    b.cerrar()
+    comprobar("no cambia nada del .tar", hashlib.sha256(open(tar, "rb").read()).hexdigest() == antes)
+    comprobar("el .tar no abre con una contraseña mala (E-LEC-04)",
+              error_de(lambda: L.Boveda(tar, "Contraseña-Mala-123")) == "E_CONTRASENA")
+    with tarfile.open(tar, "r:") as t:
+        miembros = {m.name: m for m in t.getmembers()}
+    datos = open(tar, "rb").read()
+    corta = tarjeta + "_corta.tar"
+    open(corta, "wb").write(datos[:miembros["MANIFIESTO.txt"].offset])
+    b = L.Boveda(corta, F["VF_CONTRASENA"])
+    comprobar("una copia cortada (sin MANIFIESTO) se abre y lo avisa (E-LEC-23)",
+              any("E-LEC-23" in a for a in b.avisos) and len(b.notas) == 2)
+    b.cerrar()
+    victima = next(n for n in ("carpeta_segura/backup/boveda.bvd.1", "carpeta_segura/claves_copia.bvk")
+                   if n in miembros)
+    mal = bytearray(datos)
+    mal[miembros[victima].offset_data + 10] ^= 0x01
+    danada = tarjeta + "_danada.tar"
+    open(danada, "wb").write(bytes(mal))
+    b = L.Boveda(danada, F["VF_CONTRASENA"])
+    comprobar("una copia dañada se abre y dice qué archivo no coincide con el MANIFIESTO (E-LEC-24)",
+              any("E-LEC-24" in a and victima[len("carpeta_segura/"):] in a for a in b.avisos))
+    b.cerrar()
+    otro = tarjeta + "_otro.tar"
+    open(otro, "wb").write(b"esto no es un tar" * 100)
+    comprobar("un archivo que no es una copia no abre (E-LEC-22)",
+              error_de(lambda: L.Boveda(otro, F["VF_CONTRASENA"])) == "E_TAR")
+
+
 def main():
     versiones = sorted(os.listdir(DATOS), key=lambda s: [int(x) for x in re.findall(r"\d+", s)])
     if not versiones:
@@ -494,6 +550,9 @@ def main():
         if actual:
             probar_version("versión en curso", actual, tmp)
         probar_grupos(versiones[-1], os.path.join(DATOS, versiones[-1]), tmp)
+        probar_tar(versiones[-1], os.path.join(DATOS, versiones[-1]), tmp)
+        if actual:
+            probar_tar("versión en curso", actual, tmp)
     probar_textos_y_ayudas()
     print()
     if fallos:

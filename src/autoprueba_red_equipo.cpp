@@ -83,11 +83,70 @@ static void segundos(uint32_t ms, char *b, size_t n)
     snprintf(b, n, "%lu,%lu s", (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 100));
 }
 
-static bool nvs_entradas(size_t *usadas)
+// Cada clave de la NVS con su valor, salvo el namespace «phy»: ahí guarda el propio Wi-Fi la calibración
+// de la radio (no es nada nuestro ni de ninguna red) y a veces la reescribe al encenderse. La huella no
+// depende del orden (suma), porque reescribir una entrada la cambia de sitio.
+static uint32_t fnv(uint32_t h, const void *p, size_t n)
 {
-    nvs_stats_t st;
-    if (nvs_get_stats(nullptr, &st) != ESP_OK) return false;
-    *usadas = st.used_entries;
+    const uint8_t *b = (const uint8_t *)p;
+    for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+
+static uint32_t valor_nvs(const nvs_entry_info_t &e, uint32_t h)
+{
+    nvs_handle_t m;
+    if (nvs_open(e.namespace_name, NVS_READONLY, &m) != ESP_OK) return h ^ 0xA5A5A5A5u;
+    uint64_t num = 0;
+    size_t tam = 0;
+    switch (e.type) {
+    case NVS_TYPE_U8: nvs_get_u8(m, e.key, (uint8_t *)&num); break;
+    case NVS_TYPE_I8: nvs_get_i8(m, e.key, (int8_t *)&num); break;
+    case NVS_TYPE_U16: nvs_get_u16(m, e.key, (uint16_t *)&num); break;
+    case NVS_TYPE_I16: nvs_get_i16(m, e.key, (int16_t *)&num); break;
+    case NVS_TYPE_U32: nvs_get_u32(m, e.key, (uint32_t *)&num); break;
+    case NVS_TYPE_I32: nvs_get_i32(m, e.key, (int32_t *)&num); break;
+    case NVS_TYPE_U64: nvs_get_u64(m, e.key, &num); break;
+    case NVS_TYPE_I64: nvs_get_i64(m, e.key, (int64_t *)&num); break;
+    case NVS_TYPE_STR:
+    case NVS_TYPE_BLOB: {
+        esp_err_t r = e.type == NVS_TYPE_STR ? nvs_get_str(m, e.key, nullptr, &tam)
+                                             : nvs_get_blob(m, e.key, nullptr, &tam);
+        if (r != ESP_OK) break;
+        uint8_t *b = tam ? (uint8_t *)mem_datos(tam) : nullptr;
+        if (b) {
+            r = e.type == NVS_TYPE_STR ? nvs_get_str(m, e.key, (char *)b, &tam) : nvs_get_blob(m, e.key, b, &tam);
+            if (r == ESP_OK) h = fnv(h, b, tam);
+            cripto_borrar(b, tam);
+            mem_liberar(b);
+        }
+        break;
+    }
+    default: break;
+    }
+    nvs_close(m);
+    h = fnv(h, &tam, sizeof(tam));
+    return fnv(h, &num, sizeof(num));
+}
+
+static bool nvs_entradas(size_t *usadas, uint32_t *huella)
+{
+    *usadas = 0;
+    *huella = 0;
+    nvs_iterator_t it = nvs_entry_find(NVS_DEFAULT_PART_NAME, nullptr, NVS_TYPE_ANY);
+    if (!it) return false;
+    while (it) {
+        nvs_entry_info_t e;
+        nvs_entry_info(it, &e);
+        if (strcmp(e.namespace_name, NO_T("phy")) != 0) {
+            uint32_t h = fnv(2166136261u, e.namespace_name, strnlen(e.namespace_name, sizeof(e.namespace_name)));
+            h = fnv(h, e.key, strnlen(e.key, sizeof(e.key)));
+            h = fnv(h, &e.type, sizeof(e.type));
+            *huella += valor_nvs(e, h);
+            (*usadas)++;
+        }
+        it = nvs_entry_next(it);
+    }
     return true;
 }
 
@@ -273,6 +332,7 @@ static bool r_buscar(char *d, size_t n)
     PeticionNet *p = (PeticionNet *)mem_reservar(sizeof(PeticionNet));
     bool ok = false;
     size_t nvs0 = 0, nvs1 = 0;
+    uint32_t hnvs0 = 0, hnvs1 = 0;
     uint32_t ram[2] = {0, 0}, espera_max = 0, min_wifi = UINT32_MAX, ms_on = 0;
     bool visto = false;
     uint8_t vistas = 0;
@@ -282,7 +342,7 @@ static bool r_buscar(char *d, size_t n)
     }
     memset(p, 0, sizeof(*p));
     p->op = NETOP_BUSCAR;
-    if (!nvs_entradas(&nvs0)) {
+    if (!nvs_entradas(&nvs0, &hnvs0)) {
         snprintf(d, n, TXT(NO_SE_LEE_EL_ESTADO_DE_LA_NVS));
         goto fin;
     }
@@ -337,7 +397,7 @@ static bool r_buscar(char *d, size_t n)
         snprintf(d, n, TXT(EL_WI_FI_NO_AVISO_AL_GENERADOR));
         goto fin;
     }
-    if (!nvs_entradas(&nvs1) || nvs1 != nvs0) {
+    if (!nvs_entradas(&nvs1, &hnvs1) || nvs1 != nvs0 || hnvs1 != hnvs0) {
         snprintf(d, n, TXT(LA_NVS_CAMBIO_ENTRADAS_USADAS), (unsigned)nvs0, (unsigned)nvs1);
         goto fin;
     }
@@ -408,9 +468,10 @@ static bool r_internet(char *d, size_t n)
     ResultadoNet *r = (ResultadoNet *)mem_datos(sizeof(ResultadoNet));
     bool ok = false;
     size_t nvs0 = 0, nvs1 = 0;
+    uint32_t hnvs0 = 0, hnvs1 = 0;
     bool lanzada = false;
     uint32_t num = 0;
-    if (r && esperar_libre(60000) && nvs_entradas(&nvs0)) {
+    if (r && esperar_libre(60000) && nvs_entradas(&nvs0, &hnvs0)) {
         lanzada = net_lanzar(*p);
         num = net_numero();
     }
@@ -431,7 +492,7 @@ static bool r_internet(char *d, size_t n)
         snprintf(d, n, TXT(AL_TERMINAR_SIGUE_ENCENDIDO));
         goto fin;
     }
-    if (!nvs_entradas(&nvs1) || nvs1 != nvs0) {
+    if (!nvs_entradas(&nvs1, &hnvs1) || nvs1 != nvs0 || hnvs1 != hnvs0) {
         snprintf(d, n, TXT(LA_NVS_CAMBIO_AL_CONECTARSE), (unsigned)nvs0, (unsigned)nvs1);
         goto fin;
     }

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "auth.h"
+#include "copia_antes.h"
 #include "basedatos.h"
 #include "crypto.h"
 #include "memoria.h"
@@ -444,6 +445,14 @@ static void asegurar_x25519(const uint8_t dek[CLAVE_TAM])
     cripto_borrar(&s_tmp_cab, sizeof(s_tmp_cab));
 }
 
+// V9 (7.1): justo antes de convertir los datos a un formato nuevo (antes de escribir nada), la copia de antes. Si no
+// se puede hacer, esta vez no se convierte la cabecera (se volverá a intentar la próxima).
+static uint8_t copia_antes_de_convertir()
+{
+    if (!antes_hace_falta(CARPETA_SEGURA)) return ANTES_NADA;
+    return antes_copiar(CARPETA_SEGURA) ? ANTES_HECHA : ANTES_FALLO;
+}
+
 // V8: ¿la privada de las grabaciones se abre con esta DEK y da la pública de la cabecera? (Sin par, nada que mirar.)
 static bool x25519_ok(const CabeceraClaves &c, const uint8_t dek[CLAVE_TAM])
 {
@@ -481,6 +490,7 @@ static void boveda_vacia(const uint8_t k[CLAVE_TAM], uint8_t dek[CLAVE_TAM])
 {
     s_tmp_cab = s_cab;
     cab_destruir(CARPETA_SEGURA);
+    antes_destruir_claves(CARPETA_SEGURA);   // (V9) la de la copia de antes de cambiar de formato, también
     ss_apartar(CARPETA_SEGURA, AUTH_CARPETA_BORRADO);
 
     CabeceraClaves &n = s_tmp_cab;
@@ -508,6 +518,7 @@ void auth_trabajo_entrar(void *arg)
     t->res = CLAVE_MAL;
     t->coaccion = false;
     t->cabecera_ok = false;
+    t->antes = ANTES_NADA;
     uint8_t k[CLAVE_TAM];
     // UNA sola derivación por intento (5.5): sirve para la contraseña y para la coacción.
     bool ok = s_cab_cargada && cab_derivar(s_cab, s_cab.sal_m, t->entrada, strlen(t->entrada), k);
@@ -521,8 +532,9 @@ void auth_trabajo_entrar(void *arg)
             r = CLAVE_OK;   // nada lo delata
         } else if (r == CLAVE_OK) {
             t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek) && x25519_ok(s_cab, t->dek);
+            t->antes = t->cabecera_ok ? copia_antes_de_convertir() : (uint8_t)ANTES_NADA;
             if (t->cabecera_ok && t->vincular) vincular(t->dek);
-            if (t->cabecera_ok) asegurar_x25519(t->dek);
+            if (t->cabecera_ok && t->antes != ANTES_FALLO) asegurar_x25519(t->dek);
         }
         t->res = r;
     }
@@ -533,6 +545,7 @@ void auth_trabajo_recuperar(void *arg)
 {
     TrabajoRecuperar *t = (TrabajoRecuperar *)arg;
     t->ok = t->cabecera_ok = false;
+    t->antes = ANTES_NADA;
     char norm[CODIGO_REC_NORM];
     uint8_t k[CLAVE_TAM];
     bool ok = s_cab_cargada && codigo_rec_normalizar(t->codigo, norm) &&
@@ -541,7 +554,8 @@ void auth_trabajo_recuperar(void *arg)
     if (ok && cab_abrir_recuperacion(s_cab, k, t->dek)) {
         t->ok = true;
         t->cabecera_ok = cab_comprobar_hmac(s_cab, t->dek) && x25519_ok(s_cab, t->dek);
-        if (t->cabecera_ok) asegurar_x25519(t->dek);
+        t->antes = t->cabecera_ok ? copia_antes_de_convertir() : (uint8_t)ANTES_NADA;
+        if (t->cabecera_ok && t->antes != ANTES_FALLO) asegurar_x25519(t->dek);
     } else {
         cripto_borrar(t->dek, sizeof(t->dek));
     }
@@ -621,6 +635,9 @@ void auth_trabajo_actualizar(void *arg)
     }
     if (ok) s_cab = c;
     cripto_borrar(&s_tmp_cab, sizeof(s_tmp_cab));
+    // (V9, 7.1) La copia de antes de cambiar de formato lleva la DEK envuelta con la contraseña y el código de
+    // entonces: al cambiar cualquiera de los dos, fuera (borrado seguro).
+    if (ok && (t->con_contrasena || t->con_codigo)) antes_borrar(CARPETA_SEGURA);
     t->ok = ok;
 }
 
@@ -649,6 +666,7 @@ void auth_trabajo_autodestruir(void *arg)
     // 5.4: primero las cabeceras de claves (y sus copias), sobrescritas con el TRNG;
     // después, toda /carpeta_segura. Nada de fuera de esa carpeta.
     bool a = cab_destruir(CARPETA_SEGURA);
+    a = antes_destruir_claves(CARPETA_SEGURA) && a;   // (V9) también la de la copia de antes de cambiar de formato
     bool b = ss_borrar_arbol(CARPETA_SEGURA);
     cripto_borrar(&s_cab, sizeof(s_cab));
     s_cab_cargada = false;

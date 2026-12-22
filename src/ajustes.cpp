@@ -15,6 +15,7 @@ static uint8_t s_micro = 0;         // micrófonos 1-2
 static uint16_t s_zum[2] = {0, 0};  // sin tonos que quitar
 static uint8_t s_usb = 0;           // teclado USB: español, velocidad normal
 static AjusteIdioma s_idioma = AJ_IDIOMA_SIN_ELEGIR;   // sin clave: español, y se pregunta si no hay bóveda
+static bool s_borde = true;         // desplazar en los bordes: encendido
 
 static AjusteIdioma idioma_valido(uint8_t v)
 {
@@ -56,6 +57,7 @@ void ajustes_cargar()
             for (int i = 0; i < 2; i++) s_zum[i] = z[i] <= 8000 ? z[i] : 0;
         s_usb = p.getUChar("usb", 0) & 7;
         s_idioma = idioma_valido(p.getUChar("idioma", AJ_IDIOMA_SIN_ELEGIR));
+        s_borde = p.getUChar("bord", 1) != 0;
         ConfigAcc c;
         if (p.getBytesLength("acc") == sizeof(c) && p.getBytes("acc", &c, sizeof(c)) == sizeof(c)
             && c.version == ACC_VERSION) {
@@ -78,6 +80,18 @@ void ajustes_set_modo_bola(ModoBola m)
 }
 
 const ConfigAcc &ajustes_acc() { return s_acc; }
+
+bool ajustes_borde() { return s_borde; }
+
+void ajustes_set_borde(bool si)
+{
+    s_borde = si;
+    Preferences p;
+    if (p.begin(NS, false)) {
+        p.putUChar("bord", si ? 1 : 0);
+        p.end();
+    }
+}
 
 void ajustes_set_acc(const ConfigAcc &c)
 {
@@ -172,6 +186,7 @@ void ajustes_cargar_idioma()
     Preferences p;
     if (p.begin(NS, true)) {   // solo lectura (si no existe aún, falla: sin elegir)
         s_idioma = idioma_valido(p.getUChar("idioma", AJ_IDIOMA_SIN_ELEGIR));
+        s_borde = p.getUChar("bord", 1) != 0;
         p.end();
     }
 }

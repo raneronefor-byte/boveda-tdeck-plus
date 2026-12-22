@@ -92,6 +92,12 @@ bool entrada_tomar_evento(EventoTecla *e);
 // La recoge la Grabadora en su pantalla (empieza y para); en las demás se descarta.
 uint8_t entrada_tomar_micro();
 void entrada_simular_micro();   // lo mismo que pulsarla (las pruebas)
+// Dos pulsaciones seguidas de la tecla del micrófono (el atajo para grabar): cuántas parejas desde la última llamada
+// (y se ponen a 0) y si la primera de la última solo encendió la luz. Una pareja no cuenta en entrada_tomar_micro()
+// su segunda pulsación.
+uint8_t entrada_tomar_micro_doble(bool *primera_tragada);
+void entrada_prueba_borde(bool si);   // (las pruebas) true: la flecha no desplaza en los bordes mientras tanto
+void entrada_simular_micro_tecla(uint32_t ahora);   // (las pruebas) una pulsación de verdad, en el momento 'ahora'
 // Las pruebas: una tecla del teclado físico (ya traducida por teclado.cpp: LV_KEY_BACKSPACE, 'w'…) por el mismo
 // camino que las de verdad, con el foco de ahora. Devuelve la que recibiría LVGL (0 si se volvió una acción, como
 // Atrás o Salir: entonces está en entrada_tomar_accion()).

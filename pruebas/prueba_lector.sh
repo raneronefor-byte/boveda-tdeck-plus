@@ -7,7 +7,11 @@ cd "$(dirname "$0")/.."
 ACTUAL="$(mktemp -d)"
 trap 'rm -rf "$ACTUAL"' EXIT
 bash pruebas/versiones/generar.sh --actual "$ACTUAL" >/dev/null
-BOVEDA_ACTUAL="$ACTUAL" python3 -I -B pruebas/prueba_lector.py
+# (V9) La herramienta que hace la copia de seguridad .tar con el código del T-Deck (src/copia_tar.cpp).
+g++ -std=gnu++17 -O1 -w -Isrc -Ipruebas/mbedtls_pi \
+    src/copia_tar.cpp src/storage_seguro.cpp src/crypto.cpp src/memoria.cpp src/errores.cpp src/textos.cpp \
+    src/idioma.cpp pruebas/sustitutos_mbedtls.cpp pruebas/prueba_copia.cpp -lcrypto -o "$ACTUAL/copia_hacer"
+COPIA_HACER="$ACTUAL/copia_hacer" BOVEDA_ACTUAL="$ACTUAL" python3 -I -B pruebas/prueba_lector.py
 # La ventana, en una pantalla invisible (si hay xvfb-run; si no, se avisa y se salta).
 if command -v xvfb-run >/dev/null; then
     xvfb-run -a python3 -I -B pruebas/prueba_lector_ventana.py

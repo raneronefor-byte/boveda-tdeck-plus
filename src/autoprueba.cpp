@@ -5,12 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include "autoprueba.h"
+#include "basedatos.h"
 #include "boveda.h"
+#include "copia_antes.h"
 #include "crypto.h"
 #include "idioma.h"
 #include "memoria.h"
 #include "storage_seguro.h"
 #include "textos.h"
+#include "version.h"
 
 // ---------------------------------------------------------------------------------
 // Ayudas
@@ -822,6 +825,98 @@ static bool b_corte(char *d, size_t n)
     return ok;
 }
 
+// SHA-256 de un archivo de la bóveda de prueba (false si no se puede leer).
+static bool huella_de(const char *rel, uint8_t h[HASH_TAM])
+{
+    char r[SS_RUTA_MAX];
+    snprintf(r, sizeof(r), "%s/%s", DIR_P, rel);
+    size_t m = 0;
+    uint8_t *b = ss_leer(r, &m, 64 * 1024);
+    bool ok = b && sha256(b, m, h);
+    free(b);
+    return ok;
+}
+
+static bool antes_falla(char *d, size_t n, const char *m)
+{
+    snprintf(d, n, "%s", m);
+    return false;
+}
+
+// Copia antes de cambiar de formato (7.1, V9), con la bóveda de prueba haciéndose pasar por una de formato viejo
+// (su formato.txt dice «datos 1»): se copia, se pone en su sitio igual que estaba, se borra la copia y la
+// destrucción de la cabecera alcanza también a la copia.
+static bool b_antes(char *d, size_t n)
+{
+    static const char *const ARCH[] = {ARCHIVO_CLAVES, ARCHIVO_CLAVES_COPIA, ARCHIVO_DATOS, ARCHIVO_FORMATO};
+    const size_t NA = sizeof(ARCH) / sizeof(ARCH[0]);
+    char fmt[160], r[SS_RUTA_MAX];
+    size_t nf = formato_texto(CAB_VERSION_MAX, 1, fmt, sizeof(fmt));
+    snprintf(r, sizeof(r), "%s/%s", DIR_P, ARCHIVO_FORMATO);
+    uint8_t (*h)[HASH_TAM] = (uint8_t (*)[HASH_TAM])mem_reservar(2 * NA * HASH_TAM);
+    if (!h) return antes_falla(d, n, TXT(ANTES_P_SIN_MEMORIA));
+    bool ok = false;
+    do {
+        if (!ss_escribir_atomico(r, fmt, nf, nullptr, nullptr, 0) || !antes_hace_falta(DIR_P)) {
+            antes_falla(d, n, TXT(ANTES_P_NO_VE_EL_FORMATO_VIEJO));
+            break;
+        }
+        bool leidos = true;
+        for (size_t i = 0; i < NA; i++) leidos = leidos && huella_de(ARCH[i], h[i]);
+        AntesInfo ai;
+        if (!leidos || !antes_copiar(DIR_P) || !antes_hay(DIR_P, &ai) || ai.datos != 1 ||
+            strcmp(ai.hecha_por, BOVEDA_VERSION)) {
+            antes_falla(d, n, TXT(ANTES_P_NO_COPIA));
+            break;
+        }
+        bool iguales = true;
+        for (size_t i = 0; i < 3; i++) {
+            char rel[64];
+            snprintf(rel, sizeof(rel), "%s/%s", CARPETA_ANTES, ARCH[i]);
+            iguales = iguales && huella_de(rel, h[NA + i]) && !memcmp(h[i], h[NA + i], HASH_TAM);
+        }
+        char relf[64];
+        snprintf(relf, sizeof(relf), "%s/%s", CARPETA_ANTES, ANTES_FORMATO_ORIG);
+        iguales = iguales && huella_de(relf, h[NA + 3]) && !memcmp(h[3], h[NA + 3], HASH_TAM);
+        if (!iguales) {
+            antes_falla(d, n, TXT(ANTES_P_COPIA_DISTINTA));
+            break;
+        }
+        // «Convertir»: los datos y formato.txt cambian. Volver a la versión anterior lo deja todo como estaba.
+        char nuevo[160];
+        size_t nn = formato_texto(CAB_VERSION_MAX, BD_VERSION, nuevo, sizeof(nuevo));
+        char rd[SS_RUTA_MAX];
+        snprintf(rd, sizeof(rd), "%s/%s", DIR_P, ARCHIVO_DATOS);
+        if (!ss_escribir_atomico(rd, nuevo, nn, nullptr, nullptr, 0) ||
+            !ss_escribir_atomico(r, nuevo, nn, nullptr, nullptr, 0) || !antes_restaurar(DIR_P)) {
+            antes_falla(d, n, TXT(ANTES_P_NO_RESTAURA));
+            break;
+        }
+        for (size_t i = 0; i < NA; i++) {
+            uint8_t x[HASH_TAM];
+            iguales = iguales && huella_de(ARCH[i], x) && !memcmp(h[i], x, HASH_TAM);
+        }
+        if (!iguales || antes_hay(DIR_P, nullptr)) {
+            antes_falla(d, n, TXT(ANTES_P_NO_RESTAURA));
+            break;
+        }
+        // Otra copia: la destrucción de la cabecera la alcanza, y el borrado seguro la quita entera.
+        char rc[SS_RUTA_MAX], ra[SS_RUTA_MAX];
+        snprintf(rc, sizeof(rc), "%s/%s/%s", DIR_P, CARPETA_ANTES, ARCHIVO_CLAVES);
+        snprintf(ra, sizeof(ra), "%s/%s", DIR_P, CARPETA_ANTES);
+        if (!antes_copiar(DIR_P) || !antes_destruir_claves(DIR_P) || ss_existe(rc) || !antes_borrar(DIR_P) ||
+            ss_existe(ra)) {
+            antes_falla(d, n, TXT(ANTES_P_NO_BORRA));
+            break;
+        }
+        ok = true;
+    } while (false);
+    mem_liberar(h);
+    ss_borrar(r);   // (la bóveda de prueba sigue como estaba: sin formato.txt)
+    if (ok) snprintf(d, n, TXT(ANTES_P_BIEN));
+    return ok;
+}
+
 static bool b_destruir(char *d, size_t n)
 {
     size_t m1 = 0, m2 = 0;
@@ -869,6 +964,7 @@ const Prueba PRUEBAS_BOVEDA[] = {
     {TX_DATOS_CIFRADOS_Y_3_COPIAS_DE, 0, b_datos},
     {TX_DATOS_ALTERADOS_RECHAZO, 0, b_alterado},
     {TX_CORTE_DE_LUZ_SIMULADO_AL_GUARDAR, 0, b_corte},
+    {TX_ANTES_P_NOMBRE, 0, b_antes},
     {TX_DESTRUCCION_DE_LA_CABECERA, 0, b_destruir},
     {TX_BORRAR_LA_CARPETA_DE_PRUEBA, PR_SIEMPRE, b_limpiar},
 };

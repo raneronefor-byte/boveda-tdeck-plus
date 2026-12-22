@@ -12,6 +12,7 @@
 // registro de diagnóstico en la microSD (/boveda_diagnostico/, registro.h).
 // Sin Bluetooth, sin LoRa (dormido) y sin Wi-Fi.
 #include <Arduino.h>
+#include "bateria.h"
 #include "board.h"
 #include "ajustes.h"
 #include "crypto.h"
@@ -48,6 +49,7 @@ void setup()
     cripto_iniciar();                        // cerrojo del TRNG y tarea de fondo (PBKDF2)
     ui_arranque_paso(2);
     ajustes_cargar();
+    bateria_iniciar();                       // (V9) el indicador: la NVS y la calibración de fábrica del ADC (solo se lee)
     hora_set_zona(ajustes_zona_horaria());   // por defecto Europe/Madrid
     hora_set_origen((OrigenHora)ajustes_origen_hora());   // GPS (por defecto), NTP o Manual (Fase 6)
     ui_arranque_paso(3);

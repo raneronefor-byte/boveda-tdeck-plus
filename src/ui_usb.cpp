@@ -179,7 +179,7 @@ void ui_usb_icono_cabecera(lv_obj_t *titulo)
     lv_obj_t *i = lv_label_create(lv_obj_get_parent(titulo));
     lv_obj_set_style_text_font(i, &font_iconos_26, 0);
     lv_label_set_text(i, ICO_USB);
-    lv_obj_align(i, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_align(i, LV_ALIGN_RIGHT_MID, -8 - ui_bateria_ancho(), 0);   // (V9) a la izquierda de la batería
     s_iconos[s_n_iconos++] = i;
     lv_obj_add_event_cb(i, icono_borrado_cb, LV_EVENT_DELETE, nullptr);
     pintar_icono(i, s_pintado == 1);

@@ -1410,8 +1410,8 @@ en it is still on after finishing
 es el Wi-Fi no avisó al generador aleatorio de que se encendía
 en the Wi-Fi did not tell the random generator that it was turning on
 @LA_NVS_CAMBIO_ENTRADAS_USADAS
-es la NVS cambió (%u entradas usadas antes, %u después)
-en the NVS changed (%u entries used before, %u after)
+es la NVS cambió (%u claves antes, %u después, sin contar la calibración de la radio)
+en the NVS changed (%u keys before, %u after, not counting the radio calibration)
 @LA_RAM_INTERNA_NO_VUELVE_B_MENOS
 es la RAM interna no vuelve: %ld B menos tras la 2.ª vez
 en the internal RAM does not come back: %ld B less after the 2nd time
@@ -1440,8 +1440,8 @@ en could not start (Wi-Fi busy, NVS or memory)
 es no termina (más de 90 s)
 en it does not finish (more than 90 s)
 @LA_NVS_CAMBIO_AL_CONECTARSE
-es la NVS cambió al conectarse (%u entradas usadas antes, %u después)
-en the NVS changed when connecting (%u entries used before, %u after)
+es la NVS cambió al conectarse (%u claves antes, %u después, sin contar la calibración de la radio)
+en the NVS changed when connecting (%u keys before, %u after, not counting the radio calibration)
 @NINGUNA_DE_TUS_REDES_GUARDADAS
 es ninguna de tus redes guardadas está cerca: se salta (repítela en casa)
 en none of your saved networks is nearby: skipped (repeat it at home)
@@ -3162,8 +3162,8 @@ en Tromsø in June: the midnight sun is missing
 es Madrid 21-jun: 6:45 y 21:49 (hora de verano); noche polar y sol de medianoche
 en Madrid Jun 21: 6:45 and 21:49 (summer time); polar night and midnight sun
 @PORCENTAJE_DE_BATERIA_MAL_4_2_V
-es porcentaje de batería mal (4,2 V = 100 %%, 3,7 V = 30 %%, 3,3 V = 0 %%)
-en battery percentage wrong (4.2 V = 100 %%, 3.7 V = 30 %%, 3.3 V = 0 %%)
+es porcentaje de batería mal (4,2 V = 100 %%, 3,8 V = 40 %%, 3,27 V = 0 %%)
+en battery percentage wrong (4.2 V = 100 %%, 3.8 V = 40 %%, 3.27 V = 0 %%)
 @EL_PORCENTAJE_BAJA_AL_SUBIR_LA
 es el porcentaje baja al subir la tensión
 en the percentage goes down when the voltage goes up
@@ -3171,8 +3171,8 @@ en the percentage goes down when the voltage goes up
 es %llu bytes se escriben «%s» (debería ser «%s»)
 en %llu bytes are written "%s" (it should be "%s")
 @BATERIA_3_7_V_30_TARJETA_29_7_GB
-es batería: 3,7 V = 30 %%; tarjeta: «29,7 GB»
-en battery: 3.7 V = 30 %%; card: "29.7 GB"
+es batería: 3,8 V = 40 %%; tarjeta: «29,7 GB»
+en battery: 3.8 V = 40 %%; card: "29.7 GB"
 @UN_DADO_DE_6_DIO
 es un dado de 6 dio %lu
 en a 6-sided die gave %lu
@@ -8039,8 +8039,8 @@ en To type with your thumbs without pressing several keys at once. Tap an option
 es Aviso: el teclado no está en modo raw; las teclas persistentes y la pulsación larga no funcionan (usa $ + letra o la capa «ñá» del teclado en pantalla).
 en Warning: the keyboard is not in raw mode; sticky keys and long press do not work (use $ + letter or the "ñá" layer of the on-screen keyboard).
 @TECLAS_PERSISTENTES_TOCA_MAYUS
-es Teclas persistentes: toca Mayús, Alt o Sym y suéltala; vale para la siguiente tecla. Doble toque = fija (Mayús fija = Bloq Mayús). Otro toque la quita. Arriba a la derecha se ve cuál está activa (tócala para quitarla).\nPulsación larga: mantén n, a, e, i, o, u, ? o ! para ñ, á, é, í, ó, ú, ¿, ¡.\nTeclado en pantalla: toca el icono del teclado a la derecha de un campo. La tecla «ñá» lleva a las tildes, la ñ, ¿ ¡ € ° y Bloq Mayús. Se cierra con la X, Alt+C, deslizando el dedo hacia abajo sobre él o tocando fuera; lo escrito se queda.\nIgnorar repeticiones: la misma tecla pulsada otra vez antes de ese tiempo no cuenta (ojo con las letras dobles: ll, rr, cc).
-en Sticky keys: tap Shift, Alt or Sym and release it; it applies to the next key. Double tap = locked (Shift locked = Caps Lock). Another tap removes it. The top right shows which one is active (tap it to remove it).\nLong press: hold n, a, e, i, o, u, ? or ! for ñ, á, é, í, ó, ú, ¿, ¡.\nOn-screen keyboard: tap the keyboard icon to the right of a field. The "ñá" key leads to the accents, the ñ, ¿ ¡ € ° and Caps Lock. It closes with the X, Alt+C, by swiping down on it or by tapping outside; what you typed stays.\nIgnore repeats: the same key pressed again before that time does not count (careful with double letters: ll, ss, ee).
+es Teclas persistentes: toca Mayús, Alt o Sym y suéltala; vale para la siguiente tecla. Doble toque = fija (Mayús fija = Bloq Mayús). Otro toque la quita. Arriba a la derecha se ve cuál está activa (tócala para quitarla).\nPulsación larga: mantén n, a, e, i, o, u, ? o ! para ñ, á, é, í, ó, ú, ¿, ¡.\nTeclado en pantalla: toca el icono del teclado a la derecha de un campo. La tecla «ñá» lleva a las tildes, la ñ, ¿ ¡ € ° y Bloq Mayús. Se cierra con la X, Alt+C, deslizando el dedo hacia abajo sobre él o tocando fuera; lo escrito se queda.\nIgnorar repeticiones: la misma tecla pulsada otra vez antes de ese tiempo no cuenta (ojo con las letras dobles: ll, rr, cc).\nDesplazar en los bordes: con la flecha de la bola, déjala junto al borde de arriba o de abajo de una lista, una nota o un aviso largo y se desplaza sola (despacio y luego más rápido); para al apartarla.
+en Sticky keys: tap Shift, Alt or Sym and release it; it applies to the next key. Double tap = locked (Shift locked = Caps Lock). Another tap removes it. The top right shows which one is active (tap it to remove it).\nLong press: hold n, a, e, i, o, u, ? or ! for ñ, á, é, í, ó, ú, ¿, ¡.\nOn-screen keyboard: tap the keyboard icon to the right of a field. The "ñá" key leads to the accents, the ñ, ¿ ¡ € ° and Caps Lock. It closes with the X, Alt+C, by swiping down on it or by tapping outside; what you typed stays.\nIgnore repeats: the same key pressed again before that time does not count (careful with double letters: ll, ss, ee).\nScroll at the edges: with the trackball arrow, leave it next to the top or bottom edge of a list, a note or a long message and it scrolls by itself (slowly, then faster); it stops when you move it away.
 @MEMORIA_RAM_INTERNA_Y_PSRAM
 es Memoria (RAM interna y PSRAM)
 en Memory (internal RAM and PSRAM)
@@ -8667,9 +8667,6 @@ en Local time (the time zone in Settings), with 1 or 2 minutes of error (NOAA me
 @BATERIA_V
 es Batería: %s V · %d %%%s
 en Battery: %s V · %d %%%s
-@CARGANDO_MARCA_DE_MAS
-es \s(cargando: marca de más)
-en \s(charging: reads high)
 @BATERIA_NO_SE_PUEDE_LEER
 es Batería: no se puede leer
 en Battery: cannot be read
@@ -11060,3 +11057,500 @@ en a key does not count as use
 @TR_P_LOGIN_BIEN
 es se ve sin entrar solo si se abrió desde allí, con el aviso; se cierra a los 5 min sin usar y cada tecla cuenta como uso
 en it shows without signing in only if opened from there, with the warning; it closes after 5 min unused and each key counts as use
+
+# --- V9: indicador de batería (src/bateria.cpp, bateria_esp.cpp) ---
+@BAT_CON_CABLE
+es con cable
+en plugged in
+@BAT_PCT
+es %d %%
+en %d%%
+@BAT_ICONO_V
+es %s%s%s V
+en %s%s%s V
+@BAT_ICONO_PCT_V
+es %s%s%s\n%s V
+en %s%s%s\n%s V
+@BAT_CAL_TITULO
+es Calibración de la batería (descarga)
+en Battery calibration (discharge)
+@BAT_CAL_CABECERA
+es Factor: %u (×10000) · calibración de fábrica del ADC: %u\nUna línea por minuto: minuto;mV (crudos: ×2, sin el factor)\n
+en Factor: %u (×10000) · ADC factory calibration: %u\nOne line per minute: minute;mV (raw: ×2, without the factor)\n
+@BAT_CAL_CANCELADA_LINEA
+es # Cancelada\n
+en # Cancelled\n
+@BAT_CAL_CABLE_LINEA
+es # Parada: se puso el cable\n
+en # Stopped: the cable was plugged in\n
+@BAT_CAL_DEMASIADO_LINEA
+es # Parada: más de 48 horas\n
+en # Stopped: more than 48 hours\n
+@BAT_CAL_RESULTADO_LINEA
+es # Curva guardada (%u minutos). mV crudos del 100 %% al 0 %%:
+en # Curve saved (%u minutes). Raw mV from 100%% to 0%%:
+@BAT_CAL_NO_VALE_LINEA
+es # No vale para calibrar (%u minutos): muy corta, con muchos huecos o sin bajar lo normal\n
+en # Not valid for calibrating (%u minutes): too short, too many gaps or not dropping as expected\n
+@BAT_TITULO
+es Batería
+en Battery
+@BAT_SIN_MEMORIA
+es No hay memoria para medir la batería.
+en There is no memory to measure the battery.
+@BAT_ESTADO_CABLE
+es Con cable: con el cable puesto no se puede medir la batería. Si carga, lo dice la luz azul del lateral.
+en Plugged in: the battery cannot be measured while plugged in. The blue light on the side shows if it is charging.
+@BAT_ESTADO_MIDIENDO
+es Midiendo la batería…
+en Measuring the battery…
+@BAT_ESTADO_PCT_V
+es %d %% · %s V
+en %d%% · %s V
+@BAT_CURVA_PROPIA
+es la de esta batería (descarga de %u h %u min)
+en this battery's own (discharge of %u h %u min)
+@BAT_CURVA_LITIO_TXT
+es la normal de una batería de litio
+en the usual one for a lithium battery
+@BAT_ADC_NINGUNA
+es ninguna (valores por defecto)
+en none (default values)
+@BAT_ADC_VREF
+es tensión de referencia
+en reference voltage
+@BAT_ADC_DOS_PUNTOS
+es dos puntos
+en two points
+@BAT_ADC_CURVA
+es dos puntos y curva
+en two points and curve
+@BAT_AJUSTADO
+es ajustado con «Batería llena ahora»
+en adjusted with «Battery full now»
+@BAT_SIN_AJUSTAR
+es sin ajustar
+en not adjusted
+@BAT_DETALLE
+es Lectura: %s V (sin corregir) · corrección ×%s (%s)\nCurva: %s\nCalibración de fábrica del ADC: %s
+en Reading: %s V (uncorrected) · correction ×%s (%s)\nCurve: %s\nADC factory calibration: %s
+@BAT_MOSTRAR_TXT
+es Arriba a la derecha se ve:
+en Top right shows:
+@BAT_VER_PCT_BOTON
+es Porcentaje
+en Percentage
+@BAT_VER_V_BOTON
+es Voltaje
+en Voltage
+@BAT_VER_AMBOS_BOTON
+es Los dos
+en Both
+@BAT_LLENA_EXPLICA
+es Para afinar el voltaje: carga el T-Deck hasta que se apague la luz azul del lateral, quita el cable, espera un minuto sin tocar nada y pulsa «Batería llena ahora».
+en To fine-tune the voltage: charge the T-Deck until the blue light on the side goes off, unplug it, wait a minute without touching anything and press «Battery full now».
+@BAT_LLENA_BOTON
+es Batería llena ahora
+en Battery full now
+@BAT_QUITAR_AJUSTE_BOTON
+es Quitar el ajuste
+en Remove adjustment
+@BAT_LLENA_HECHO
+es Ajustado: la corrección es ×%s. A partir de ahora marca 4,20 V con la batería llena.
+en Adjusted: the correction is ×%s. From now on it reads 4.20 V with a full battery.
+@BAT_LLENA_QUITA_CABLE
+es Quita el cable primero: con él no se puede medir la batería.
+en Unplug the cable first: the battery cannot be measured while plugged in.
+@BAT_LLENA_ESPERA_TXT
+es Espera un poco más: hace falta medir 30 segundos sin cable y sin Wi-Fi, grabar ni sonido.
+en Wait a little longer: it needs to measure for 30 seconds without the cable, Wi-Fi, recording or sound.
+@BAT_LLENA_RARA_TXT
+es La lectura no es la de una batería llena (está muy lejos de 4,20 V). No se ha cambiado nada.
+en The reading is not that of a full battery (it is too far from 4.20 V). Nothing has changed.
+@BAT_AJUSTE_QUITADO
+es Ajuste quitado: vuelve la corrección normal.
+en Adjustment removed: back to the usual correction.
+@BAT_CAL_EXPLICA
+es Calibrar con una descarga (mejor de noche): carga el T-Deck del todo, quita el cable y pulsa el botón. Apunta el voltaje cada minuto en la microSD hasta que se apague solo; no lo uses mientras tanto. Al encenderlo otra vez, calcula la curva de tu batería.
+en Calibrate with a discharge (best overnight): fully charge the T-Deck, unplug it and press the button. It writes the voltage to the microSD every minute until it switches itself off; do not use it meanwhile. When you switch it on again, it works out your battery's curve.
+@BAT_CAL_EMPEZAR_BOTON
+es Calibrar con una descarga
+en Calibrate with a discharge
+@BAT_CAL_CANCELAR_BOTON
+es Cancelar la calibración (%lu min)
+en Cancel calibration (%lu min)
+@BAT_CAL_EMPEZADA
+es Calibrando. Déjalo así hasta que se apague solo. Se apunta en %s
+en Calibrating. Leave it like this until it switches itself off. It is written to %s
+@BAT_CAL_CANCELADA
+es Calibración cancelada.
+en Calibration cancelled.
+@BAT_CAL_QUITA_CABLE
+es Quita el cable primero: la calibración mide cómo se descarga la batería.
+en Unplug the cable first: the calibration measures how the battery discharges.
+@BAT_QUITAR_CURVA_BOTON
+es Volver a la curva normal
+en Back to the usual curve
+@BAT_CURVA_QUITADA
+es Vuelve la curva normal de una batería de litio.
+en Back to the usual lithium battery curve.
+@BAT_E_GUARDAR
+es No se pudo guardar el ajuste de la batería (E-BAT-01)
+en The battery setting could not be saved (E-BAT-01)
+@BAT_E_CAL_ARCHIVO
+es No se pudo empezar: no se puede escribir en la microSD (E-BAT-02)
+en Could not start: the microSD cannot be written to (E-BAT-02)
+
+# --- V9: atajo del micrófono (6.7) ---
+@ATAJO_CON_TRANSFERIR
+es Con Transferir encendido no se puede grabar. Pulsa «Detener» en Transferir y vuelve a pulsar dos veces la tecla del micrófono.
+en Recording is not possible while Transfer is on. Press «Stop» in Transfer and press the microphone key twice again.
+
+# --- V9: desplazar en los bordes (6.9) ---
+@DESPLAZAR_EN_LOS_BORDES
+es Desplazar en los bordes: %s
+en Scroll at the edges: %s
+
+# --- V9: pruebas del indicador de batería (Diagnóstico → «Utilidades», «Estado del equipo» y «Probarlo todo») ---
+@BAT_P_NOMBRE_MEDIDA
+es Batería: media, corrección y filtro
+en Battery: average, correction and filter
+@BAT_P_NOMBRE_CABLE
+es Batería: cable, carga y texto
+en Battery: cable, load and text
+@BAT_P_NOMBRE_CURVA
+es Batería: curva de una descarga
+en Battery: curve from a discharge
+@BAT_P_MEDIA
+es la media sin las lecturas raras da %lu mV (debería ser 3900)
+en the average without odd readings gives %lu mV (should be 3900)
+@BAT_P_CORREGIR
+es 4000 mV corregidos dan %lu (deberían ser 4200)
+en 4000 mV corrected give %lu (should be 4200)
+@BAT_P_LLENA
+es «Batería llena ahora» no calcula bien el ajuste (o acepta uno disparatado)
+en «Battery full now» does not work out the adjustment correctly (or accepts an absurd one)
+@BAT_P_PRIMERA
+es la primera medida no sale bien (%d %%, %u mV)
+en the first measurement is wrong (%d %%, %u mV)
+@BAT_P_SUBE
+es sin cable, el porcentaje sube con una lectura rara (%d %% tras %d %%)
+en without the cable, the percentage rises with an odd reading (%d %% after %d %%)
+@BAT_P_SALTO
+es una lectura rara hace saltar el porcentaje (%d %% → %d %%)
+en an odd reading makes the percentage jump (%d %% → %d %%)
+@BAT_P_NO_BAJA
+es la batería baja y el porcentaje no (%d %% → %d %%)
+en the battery goes down and the percentage does not (%d %% → %d %%)
+@BAT_P_MEDIDA_BIEN
+es media y filtro bien; %d %% → %d %% al bajar
+en average and filter fine; %d %% → %d %% going down
+@BAT_P_CABLE
+es con el cable no sale el rayo con «con cable» (sale «%s»)
+en with the cable the bolt with «on cable» does not show (it shows «%s»)
+@BAT_P_CABLE_BAILA
+es entre los dos umbrales deja de ver el cable
+en between the two thresholds it stops seeing the cable
+@BAT_P_SIN_CABLE
+es al quitar el cable da un número antes de asentarse
+en after unplugging it shows a number before settling
+@BAT_P_VUELVE
+es al quitar el cable el número no vuelve
+en after unplugging the number does not come back
+@BAT_P_CARGA
+es con carga (Wi-Fi, grabar) el porcentaje cambia de golpe (%d %% → %d %%)
+en under load (Wi-Fi, recording) the percentage changes suddenly (%d %% → %d %%)
+@BAT_P_TEXTO
+es el texto del indicador no es el elegido («%s»)
+en the indicator text is not the chosen one («%s»)
+@BAT_P_CABLE_BIEN
+es cable, carga y textos bien (%d %%)
+en cable, load and texts fine (%d %%)
+@BAT_P_CURVA_NO
+es no saca la curva de una descarga buena
+en it does not get the curve from a good discharge
+@BAT_P_CURVA_SUBE
+es la curva sube en el punto %d
+en the curve rises at point %d
+@BAT_P_CURVA_EXTREMOS
+es la curva empieza en %u mV y acaba en %u mV (debería ser unos 4040 y 3310)
+en the curve starts at %u mV and ends at %u mV (should be about 4040 and 3310)
+@BAT_P_CURVA_MITAD
+es a mitad de la descarga marca %d %% (debería ser unos 50 %%)
+en halfway through the discharge it shows %d %% (should be about 50 %%)
+@BAT_P_CURVA_CORTA
+es acepta una descarga demasiado corta
+en it accepts a discharge that is too short
+@BAT_P_CURVA_PLANA
+es acepta una descarga que no baja
+en it accepts a discharge that does not go down
+@BAT_P_CURVA_HUECOS
+es acepta una descarga con la mitad de los minutos sin lectura
+en it accepts a discharge with half of the minutes without a reading
+@BAT_P_LINEAS
+es no lee bien las líneas «minuto;mV» del archivo
+en it does not read the «minute;mV» lines of the file correctly
+@BAT_P_CURVA_BIEN
+es curva de %u minutos bien: siempre baja y a mitad marca la mitad
+en curve of %u minutes fine: always goes down and halfway shows half
+@BAT_P_TAREA_OCUPADA
+es la tarea de fondo está ocupada: vuelve a probar
+en the background task is busy: try again
+@BAT_P_A_LA_VEZ_TRNG
+es la batería se leyó mientras el TRNG tenía el cerrojo
+en the battery was read while the TRNG held the lock
+@ATAJO_P_NOMBRE
+es Atajo: dos pulsaciones del micrófono graban y paran
+en Shortcut: two presses of the microphone key record and stop
+@ATAJO_P_UNA
+es una pulsación sola (o dos separadas) hace algo fuera de la Grabadora
+en a single press (or two far apart) does something outside the Recorder
+@ATAJO_P_USB
+es escribiendo por USB, las dos pulsaciones no cancelan la escritura (o graban)
+en while typing over USB, the two presses do not cancel the typing (or they record)
+@ATAJO_P_NO_GRABA
+es dos pulsaciones no empiezan a grabar (%s)
+en two presses do not start recording (%s)
+@ATAJO_P_NO_PARA
+es otras dos pulsaciones no paran la grabación
+en two more presses do not stop the recording
+@ATAJO_P_BIEN
+es una no graba, dos graban y otras dos paran; escribiendo por USB, solo cancelan
+en one does not record, two record and two more stop; while typing over USB, they only cancel
+@BORDE_P_NOMBRE
+es Desplazar en los bordes con la flecha de la bola
+en Scrolling at the edges with the trackball arrow
+@BORDE_P_ARRIBA
+es arriba del todo, con la flecha en el borde de arriba, se desplaza
+en at the very top, with the arrow at the top edge, it scrolls
+@BORDE_P_ESPERA
+es empieza a desplazar antes de 0,4 s
+en it starts scrolling before 0.4 s
+@BORDE_P_ACELERA
+es no empieza despacio y luego más rápido (%d px y luego %d px en medio segundo)
+en it does not start slowly and then go faster (%d px and then %d px in half a second)
+@BORDE_P_APARTAR
+es al apartar la flecha sigue desplazando
+en it keeps scrolling after moving the arrow away
+@BORDE_P_FINAL
+es no llega al final o sigue al llegar
+en it does not reach the end or keeps going at the end
+@BORDE_P_APAGADO
+es apagado en Accesibilidad, se desplaza igual
+en switched off in Accessibility, it scrolls anyway
+@BORDE_P_ARRIBA_ANCHA
+es con la flecha a 25 px del borde de arriba de la lista, no sube (la franja de arriba es de 30 px)
+en with the pointer 25 px from the top edge of the list, it does not go up (the top strip is 30 px)
+@BORDE_P_BARRA
+es con la flecha sobre la barra (a %d px de arriba) se desplaza la lista (no debería: ahí está «Atrás»)
+en with the pointer over the top bar (%d px from the top) the list scrolls (it should not: «Back» is there)
+@BORDE_P_DENTRO
+es con una lista dentro de otra no se mueve la de dentro (o se mueve también la de fuera)
+en with a list inside another, the inner one does not move (or the outer one moves too)
+@BORDE_P_BIEN
+es espera 0,4 s, empieza despacio (%d px) y acelera (%d px); para al apartarla y al final; primero la de dentro
+en waits 0.4 s, starts slowly (%d px) and speeds up (%d px); stops when moved away and at the end; inner one first
+
+# --- V9: copia antes de cambiar de formato (7.1) ---
+@ANTES_TITULO
+es Copia de antes de cambiar de formato
+en Copy from before the format change
+@ANTES_NO_HAY_COPIA
+es No hay copia de antes: esta versión no ha tenido que convertir tus datos (tienen el mismo formato que la versión anterior). Se hará sola la próxima vez que una versión nueva cambie el formato, y entonces saldrán aquí «Preparar para volver a la versión anterior» y «Borrar la copia de antes».
+en There is no previous copy: this version did not need to convert your data (it has the same format as the previous version). It will be made automatically the next time a new version changes the format, and then «Prepare to go back to the previous version» and «Delete the copy from before» will appear here.
+
+@ANTES_HAY_COPIA
+es Esta versión convirtió tus datos a un formato nuevo y antes guardó una copia de cómo estaban (de %s). Sirve para volver a esa versión.
+en This version converted your data to a new format and first saved a copy of how it was (from %s). It lets you go back to that version.
+@ANTES_VERSION_SIN_APUNTAR
+es la versión que usabas antes, de la V1 a la V7; si no lo sabes, la V7: v0.7.16
+en the version you used before, from V1 to V7; if you do not know, V7: v0.7.16
+@ANTES_VOLVER_BOTON
+es Preparar para volver a la versión anterior
+en Prepare to go back to the previous version
+@ANTES_VOLVER_SUB
+es Pone la copia en su sitio; luego instalas la otra versión desde Launcher
+en Puts the copy back; then you install the other version from Launcher
+@ANTES_BORRAR_BOTON
+es Borrar la copia de antes
+en Delete the copy from before
+@ANTES_BORRAR_SUB
+es Con borrado seguro; ya no podrás volver a la versión anterior
+en With secure deletion; you will no longer be able to go back to the previous version
+@ANTES_VOLVER_PREGUNTA
+es ¿Volver a como estaban tus datos antes de la conversión? Se pierde TODO lo que hayas cambiado desde entonces (notas, contraseñas, grabaciones nuevas en la lista…). Después tendrás que instalar %s desde Launcher.
+en Go back to how your data was before the conversion? EVERYTHING you have changed since then is lost (notes, passwords, new recordings in the list…). Then you will have to install %s from Launcher.
+@ANTES_VOLVER_SI
+es {LV_SYMBOL_LOOP}  Sí, preparar
+en {LV_SYMBOL_LOOP}  Yes, prepare
+@ANTES_VUELTA_LISTA
+es Listo: tus datos están como antes de la conversión. Ahora apaga el T-Deck e instala %s desde Launcher. Si vuelves a entrar con esta versión, los convertirá otra vez (y hará otra copia).
+en Done: your data is as it was before the conversion. Now switch the T-Deck off and install %s from Launcher. If you log in again with this version, it will convert them again (and make another copy).
+@ANTES_ACEPTAR_BLOQUEAR
+es {LV_SYMBOL_OK}  Aceptar (se bloquea)
+en {LV_SYMBOL_OK}  OK (it locks)
+@ANTES_LISTA_BLOQUEO
+es Lista para volver a la versión anterior.
+en Ready to go back to the previous version.
+@ANTES_BORRAR_PREGUNTA
+es ¿Borrar la copia de antes de cambiar de formato? Se sobrescribe y se borra: ya no podrás volver a la versión anterior. No se puede deshacer.
+en Delete the copy from before the format change? It is overwritten and deleted: you will no longer be able to go back to the previous version. It cannot be undone.
+@ANTES_BORRADA
+es Copia de antes borrada.
+en Copy from before deleted.
+@ANTES_E_BORRAR
+es No se pudo borrar del todo la copia de antes: vuelve a intentarlo. (E-BOV-14)
+en The copy from before could not be fully deleted: try again. (E-BOV-14)
+@ANTES_E_VOLVER
+es E-BOV-15 copia de antes: no se pudo poner en su sitio
+en E-BOV-15 copy from before: it could not be put back
+@ANTES_AVISO_CAMBIO
+es Al cambiar la contraseña maestra o el código de recuperación se borra la copia de antes de cambiar de formato (lleva los de ahora): ya no podrás volver a la versión anterior. ¿Seguir?
+en Changing the master password or the recovery code deletes the copy from before the format change (it holds the current ones): you will no longer be able to go back to the previous version. Continue?
+@ANTES_GRABADORA_OCUPADA
+es Espera a que la Grabadora termine (grabar o escuchar).
+en Wait for the Recorder to finish (recording or playing).
+@ANTES_TRANSFERIR_ENCENDIDO
+es Detén Transferir antes.
+en Stop Transfer first.
+@ANTES_SEGUIR
+es {LV_SYMBOL_RIGHT}  Sí, seguir
+en {LV_SYMBOL_RIGHT}  Yes, continue
+@ANTES_E_COPIAR_AVISO
+es No se pudo hacer la copia de antes de cambiar de formato: tus datos siguen en el formato de antes y se volverá a intentar al entrar. (E-BOV-16)
+en The copy from before the format change could not be made: your data stays in the old format and it will try again when you log in. (E-BOV-16)
+@COPIA_YA_SE_ESTA_DESCARGANDO
+es La copia de seguridad ya se está descargando: espera a que termine.
+en The backup is already downloading: wait for it to finish.
+@COPIA_ENLACE_YA_NO_VALE
+es Ese enlace de descarga ya no vale: vuelve a pedir la copia de seguridad.
+en That download link is no longer valid: ask for the backup again.
+@COPIA_E_LEER
+es E-WEB-33 copia de seguridad: no se pudo leer la carpeta de la bóveda
+en E-WEB-33 backup: the vault folder could not be read
+@COPIA_DESCARGANDO
+es Descargando la copia de seguridad: %s de %s.\nMientras tanto no se guarda nada. «Detener» la corta.
+en Downloading the backup: %s of %s.\nNothing is saved in the meantime. «Stop» cuts it off.
+@COPIA_DEJAR_DESCARGAR
+es ¿Dejar descargar la copia de seguridad (%s)?\nNúmero: %04u\nVa cifrada, pero quien la tenga puede probar contraseñas sin límite en un ordenador.
+en Let the browser download the backup (%s)?\nNumber: %04u\nIt is encrypted, but whoever has it can try passwords without limit on a computer.
+@COPIA_TIPO_COMPLETA
+es completa
+en full
+@COPIA_TIPO_SIN_GRABACIONES
+es sin grabaciones
+en without recordings
+@COPIA_SI_DEJAR
+es Sí, dejar descargar
+en Yes, let it download
+@COPIA_ENVIADA
+es Copia de seguridad enviada entera.
+en Backup sent in full.
+@COPIA_CORTADA
+es La descarga de la copia de seguridad se cortó: la del ordenador está incompleta. (E-WEB-34)
+en The backup download was cut off: the one on the computer is incomplete. (E-WEB-34)
+@PW_COPIA
+es Copia
+en Backup
+@PW_COPIA_EXPLICA
+es Descarga toda la bóveda en un solo archivo .tar, cifrada tal cual está en la microSD (nada se descifra). Al final lleva MANIFIESTO.txt con el tamaño y el SHA-256 de cada archivo, para saber si llegó entera. La abre el lector para el ordenador, y también se puede descomprimir en la microSD para recuperar la bóveda.
+en Downloads the whole vault in a single .tar file, encrypted exactly as it is on the microSD (nothing is decrypted). At the end it has MANIFIESTO.txt with the size and SHA-256 of each file, so you can tell whether it arrived complete. The computer reader opens it, and it can also be unpacked onto the microSD to recover the vault.
+@PW_COPIA_COMPLETA
+es Copia completa
+en Full backup
+@PW_COPIA_SIN_GRABACIONES
+es Copia sin grabaciones (más rápida)
+en Backup without recordings (faster)
+@PW_COPIA_AVISO
+es Va cifrada, pero quien tenga la copia puede probar contraseñas sin límite en un ordenador: guárdala en un sitio seguro. Mientras se descarga, el T-Deck no guarda nada y esta página espera.
+en It is encrypted, but whoever has the backup can try passwords without limit on a computer: keep it somewhere safe. While it downloads, the T-Deck saves nothing and this page waits.
+@PW_COPIA_RESPONDE_EN_EL_TDECK
+es Responde en el T-Deck: di «Sí» si ves el mismo número.
+en Answer on the T-Deck: say «Yes» if you see the same number.
+@PW_COPIA_DESCARGANDO
+es Descargando la copia de seguridad: mira las descargas del navegador. Si se corta, vuelve a pedirla.
+en Downloading the backup: check the browser's downloads. If it gets cut off, ask for it again.
+@COPIA_P_NOMBRE
+es Descargar copia de seguridad (de verdad, por la web)
+en Download backup (for real, through the web)
+@COPIA_P_ENLACE_INVENTADO
+es Un enlace de descarga inventado se acepta: %s
+en A made-up download link is accepted: %s
+@COPIA_P_SIN_SESION
+es Se puede pedir la copia sin la sesión: %s
+en The backup can be requested without the session: %s
+@COPIA_P_SIN_ENLACE
+es Tras el «Sí» no llega el enlace de descarga: %s
+en After «Yes» the download link doesn't arrive: %s
+@COPIA_P_NO_LLEGA
+es La copia no se descarga: %s
+en The backup doesn't download: %s
+@COPIA_P_NO_ES_UN_TAR
+es Lo descargado no es un .tar entero (%u bytes)
+en What was downloaded isn't a complete .tar (%u bytes)
+@COPIA_P_MANIFIESTO_MAL
+es El MANIFIESTO falta o no cuadra con lo que llegó en el .tar (%s)
+en The MANIFIESTO is missing or doesn't match what arrived in the .tar (%s)
+@COPIA_P_ENLACE_DOS_VECES
+es El enlace de descarga vale más de una vez (o la descarga sigue «en marcha»): %s
+en The download link works more than once (or the download is still «in progress»): %s
+@COPIA_P_LLEVA_GRABACIONES
+es La copia «sin grabaciones» lleva grabaciones
+en The «without recordings» backup has recordings
+@COPIA_P_BIEN
+es Copia de seguridad bien: el T-Deck pregunta, el enlace vale una vez y el .tar llega entero (%u bytes, %u archivos y el MANIFIESTO)
+en Backup fine: the T-Deck asks, the link works once and the .tar arrives complete (%u bytes, %u files and the MANIFIESTO)
+@ANTES_P_NOMBRE
+es Copia antes de cambiar de formato (bóveda falsa de formato viejo)
+en Copy before the format change (fake vault in an old format)
+@ANTES_P_SIN_MEMORIA
+es No hay memoria para la prueba
+en There is no memory for the test
+@ANTES_P_NO_VE_EL_FORMATO_VIEJO
+es No ve que la bóveda falsa es de un formato viejo
+en It doesn't see that the fake vault is in an old format
+@ANTES_P_NO_COPIA
+es No hace la copia (o su formato.txt no dice de qué versión es)
+en It doesn't make the copy (or its formato.txt doesn't say which version it is)
+@ANTES_P_COPIA_DISTINTA
+es La copia no es igual a los archivos de antes
+en The copy isn't the same as the files from before
+@ANTES_P_NO_RESTAURA
+es «Volver a la versión anterior» no lo deja todo como estaba
+en «Go back to the previous version» doesn't leave everything as it was
+@ANTES_P_NO_BORRA
+es La copia no se destruye o no se borra entera
+en The copy isn't destroyed or isn't fully deleted
+@ANTES_P_BIEN
+es Se copia igual, vuelve a como estaba y se borra (también con la destrucción de la cabecera)
+en It is copied exactly, goes back to how it was and is deleted (also by destroying the key header)
+@ANTES_AVISO_RECUPERAR
+es Si hay una copia de antes de cambiar de formato, se borra al guardar la contraseña nueva (lleva la de antes): ya no podrás volver a la versión anterior.
+en If there is a copy from before the format change, it is deleted when you save the new password (it holds the old one): you will no longer be able to go back to the previous version.
+@AP_ESPERANDO_DIRECCION
+es conectado, pidiendo dirección (señal %d dBm)
+en connected, asking for an address (signal %d dBm)
+@AP_NO_PIDE_DIRECCION
+es E-WEB-35 Wi-Fi: un aparato se ha conectado, pero al T-Deck no le llega su petición de dirección
+en E-WEB-35 Wi-Fi: a device has connected, but its request for an address does not reach the T-Deck
+@AP_NO_LLEGA_LA_DIRECCION
+es E-WEB-36 Wi-Fi: un aparato se ha conectado y ha pedido dirección, pero no acepta la que le da el T-Deck
+en E-WEB-36 Wi-Fi: a device has connected and asked for an address, but does not accept the one from the T-Deck
+@AP_P_NOMBRE
+es El T-Deck da dirección a quien se conecta (DHCP)
+en The T-Deck gives an address to whoever connects (DHCP)
+@AP_P_NO_CONTESTA
+es el T-Deck no contesta a una petición de dirección falsa (%d)
+en the T-Deck does not answer a fake address request (%d)
+@AP_P_BIEN
+es contesta en %u ms, en difusión y también directa al aparato
+en it answers in %u ms, by broadcast and also directly to the device
+@WEB_P_DHCP_NOMBRE
+es Respuesta DHCP directa (cabeceras y sumas)
+en Direct DHCP reply (headers and checksums)
+@WEB_P_DHCP_MAL
+es la respuesta DHCP directa está mal hecha (paso %d)
+en the direct DHCP reply is built wrong (step %d)
+@WEB_P_DHCP_BIEN
+es va al aparato que la pidió, con sus sumas bien; lo que no es una respuesta DHCP no se envía
+en it goes to the device that asked, with correct checksums; anything that is not a DHCP reply is not sent

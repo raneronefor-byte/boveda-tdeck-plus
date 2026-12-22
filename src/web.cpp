@@ -1177,3 +1177,51 @@ bool web_respuesta_modo(RespuestaWeb &r, bool aprobar)
     doc["aprobar"] = aprobar;
     return responder(r, 200, doc);
 }
+
+// ============================================================================================================
+// Respuesta DHCP directa
+// ============================================================================================================
+static uint32_t suma16(const uint8_t *p, size_t n, uint32_t s)
+{
+    for (size_t i = 0; i < n; i += 2) s += ((uint32_t)p[i] << 8) | (i + 1 < n ? p[i + 1] : 0u);
+    return s;
+}
+
+static uint16_t suma_final(uint32_t s)
+{
+    while (s >> 16) s = (s & 0xFFFF) + (s >> 16);
+    return (uint16_t)~s;
+}
+
+static void poner16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+bool web_dhcp_marco(uint8_t *marco, size_t n, const uint8_t mac_ap[6], const uint8_t ip_ap[4])
+{
+    static const uint8_t MARCA[4] = {0x63, 0x82, 0x53, 0x63};
+    const uint8_t *m = marco + DHCP_CABECERAS;
+    // op = 2 (respuesta), Ethernet, 6 bytes de dirección (chaddr, en el 28) y la marca de DHCP en el 236.
+    if (n < 240 || n > 1400 || m[0] != 2 || m[1] != 1 || m[2] != 6 || memcmp(m + 236, MARCA, 4)) return false;
+    if (m[28] & 1) return false;   // (una dirección de grupo no es de un aparato)
+    memcpy(marco, m + 28, 6);
+    memcpy(marco + 6, mac_ap, 6);
+    poner16(marco + 12, 0x0800);
+    uint8_t *ip = marco + 14, *udp = marco + 34;
+    memset(ip, 0, 28);
+    ip[0] = 0x45;
+    poner16(ip + 2, (uint16_t)(28 + n));
+    ip[8] = 64;
+    ip[9] = 17;
+    memcpy(ip + 12, ip_ap, 4);
+    memset(ip + 16, 0xFF, 4);   // (en la IP, 255.255.255.255: el aparato aún no tiene la suya)
+    poner16(ip + 10, suma_final(suma16(ip, 20, 0)));
+    poner16(udp, 67);
+    poner16(udp + 2, 68);
+    poner16(udp + 4, (uint16_t)(8 + n));
+    uint16_t c = suma_final(suma16(udp, 8 + n, suma16(ip + 12, 8, 17u + 8u + (uint32_t)n)));
+    poner16(udp + 6, c ? c : 0xFFFF);
+    return true;
+}

@@ -458,7 +458,7 @@ enum IdTexto : uint16_t {
     TX_NO_SE_ENCENDIO,   // no se encendió
     TX_AL_TERMINAR_SIGUE_ENCENDIDO,   // al terminar sigue encendido
     TX_EL_WI_FI_NO_AVISO_AL_GENERADOR,   // el Wi-Fi no avisó al generador aleatorio de que se encendía
-    TX_LA_NVS_CAMBIO_ENTRADAS_USADAS,   // la NVS cambió (%u entradas usadas antes, %u después)
+    TX_LA_NVS_CAMBIO_ENTRADAS_USADAS,   // la NVS cambió (%u claves antes, %u después, sin contar la calibraci...
     TX_LA_RAM_INTERNA_NO_VUELVE_B_MENOS,   // la RAM interna no vuelve: %ld B menos tras la 2.ª vez
     TX_REDES_CERCA_ENCENDIDO_EL,   // %u redes cerca; encendido %s; el generador esperó %s; RAM interna %...
     TX_LA_BOVEDA_NO_ESTA_LISTA_LA_PARTE,   // la bóveda no está lista: la parte con Internet se salta
@@ -468,7 +468,7 @@ enum IdTexto : uint16_t {
     TX_SIN_REDES_GUARDADAS_NO_SE_PRUEBA,   // sin redes guardadas: no se prueba con Internet (añade la de casa en...
     TX_NO_SE_PUDO_EMPEZAR_WI_FI_OCUPADO,   // no se pudo empezar (Wi-Fi ocupado, NVS o memoria)
     TX_NO_TERMINA_MAS_DE_90_S,   // no termina (más de 90 s)
-    TX_LA_NVS_CAMBIO_AL_CONECTARSE,   // la NVS cambió al conectarse (%u entradas usadas antes, %u después)
+    TX_LA_NVS_CAMBIO_AL_CONECTARSE,   // la NVS cambió al conectarse (%u claves antes, %u después, sin conta...
     TX_NINGUNA_DE_TUS_REDES_GUARDADAS,   // ninguna de tus redes guardadas está cerca: se salta (repítela en casa)
     TX_NO_SE_PUDO_CONECTAR_A_UNA_RED,   // no se pudo conectar a una red guardada: %s
     TX_CONECTADO_PERO_SIN_HORA_POR,   // conectado, pero sin hora por Internet: %s
@@ -1034,10 +1034,10 @@ enum IdTexto : uint16_t {
     TX_TROMS_EN_DICIEMBRE_FALTA_LA,   // Tromsø en diciembre: falta la noche polar
     TX_TROMS_EN_JUNIO_FALTA_EL_SOL_DE,   // Tromsø en junio: falta el sol de medianoche
     TX_MADRID_21_JUN_6_45_Y_21_49_HORA,   // Madrid 21-jun: 6:45 y 21:49 (hora de verano); noche polar y sol de ...
-    TX_PORCENTAJE_DE_BATERIA_MAL_4_2_V,   // porcentaje de batería mal (4,2 V = 100 %%, 3,7 V = 30 %%, 3,3 V = 0...
+    TX_PORCENTAJE_DE_BATERIA_MAL_4_2_V,   // porcentaje de batería mal (4,2 V = 100 %%, 3,8 V = 40 %%, 3,27 V = ...
     TX_EL_PORCENTAJE_BAJA_AL_SUBIR_LA,   // el porcentaje baja al subir la tensión
     TX_BYTES_SE_ESCRIBEN_DEBERIA_SER,   // %llu bytes se escriben «%s» (debería ser «%s»)
-    TX_BATERIA_3_7_V_30_TARJETA_29_7_GB,   // batería: 3,7 V = 30 %%; tarjeta: «29,7 GB»
+    TX_BATERIA_3_7_V_30_TARJETA_29_7_GB,   // batería: 3,8 V = 40 %%; tarjeta: «29,7 GB»
     TX_UN_DADO_DE_6_DIO,   // un dado de 6 dio %lu
     TX_DADO_CARGADO_DOS_VECES_SEGUIDAS,   // dado cargado dos veces seguidas: chi² = %.1f (límite 20,5)
     TX_UN_DADO_DE_DIO,   // un dado de %lu dio %lu
@@ -2859,7 +2859,6 @@ enum IdTexto : uint16_t {
     TX_OTRO_SITIO_GPS_O_LUGARES,   // {LV_SYMBOL_GPS}  Otro sitio (GPS o lugares)
     TX_HORA_DE_AQUI_ESPANA_CON_1_O_2,   // Hora de aquí (España), con 1 o 2 minutos de error (método de la NOAA).
     TX_BATERIA_V,   // Batería: %s V · %d %%%s
-    TX_CARGANDO_MARCA_DE_MAS,   //  (cargando: marca de más)
     TX_BATERIA_NO_SE_PUEDE_LEER,   // Batería: no se puede leer
     TX_MICROSD_LIBRES_DE_USADOS,   // microSD: %s libres de %s (usados %s)
     TX_MICROSD_NO_SE_PUEDE_LEER_ESTA,   // microSD: no se puede leer (¿está puesta?)
@@ -3545,6 +3544,161 @@ enum IdTexto : uint16_t {
     TX_TR_P_LOGIN_CADUCA,   // la cuenta de los 5 minutos sin usar no cuadra
     TX_TR_P_LOGIN_USO,   // una tecla no cuenta como uso
     TX_TR_P_LOGIN_BIEN,   // se ve sin entrar solo si se abrió desde allí, con el aviso; se cier...
+    TX_BAT_CON_CABLE,   // con cable
+    TX_BAT_PCT,   // %d %%
+    TX_BAT_ICONO_V,   // %s%s%s V
+    TX_BAT_ICONO_PCT_V,   // %s%s%s %s V
+    TX_BAT_CAL_TITULO,   // Calibración de la batería (descarga)
+    TX_BAT_CAL_CABECERA,   // Factor: %u (×10000) · calibración de fábrica del ADC: %u Una línea ...
+    TX_BAT_CAL_CANCELADA_LINEA,   // # Cancelada 
+    TX_BAT_CAL_CABLE_LINEA,   // # Parada: se puso el cable 
+    TX_BAT_CAL_DEMASIADO_LINEA,   // # Parada: más de 48 horas 
+    TX_BAT_CAL_RESULTADO_LINEA,   // # Curva guardada (%u minutos). mV crudos del 100 %% al 0 %%:
+    TX_BAT_CAL_NO_VALE_LINEA,   // # No vale para calibrar (%u minutos): muy corta, con muchos huecos ...
+    TX_BAT_TITULO,   // Batería
+    TX_BAT_SIN_MEMORIA,   // No hay memoria para medir la batería.
+    TX_BAT_ESTADO_CABLE,   // Con cable: con el cable puesto no se puede medir la batería. Si car...
+    TX_BAT_ESTADO_MIDIENDO,   // Midiendo la batería…
+    TX_BAT_ESTADO_PCT_V,   // %d %% · %s V
+    TX_BAT_CURVA_PROPIA,   // la de esta batería (descarga de %u h %u min)
+    TX_BAT_CURVA_LITIO_TXT,   // la normal de una batería de litio
+    TX_BAT_ADC_NINGUNA,   // ninguna (valores por defecto)
+    TX_BAT_ADC_VREF,   // tensión de referencia
+    TX_BAT_ADC_DOS_PUNTOS,   // dos puntos
+    TX_BAT_ADC_CURVA,   // dos puntos y curva
+    TX_BAT_AJUSTADO,   // ajustado con «Batería llena ahora»
+    TX_BAT_SIN_AJUSTAR,   // sin ajustar
+    TX_BAT_DETALLE,   // Lectura: %s V (sin corregir) · corrección ×%s (%s) Curva: %s Calibr...
+    TX_BAT_MOSTRAR_TXT,   // Arriba a la derecha se ve:
+    TX_BAT_VER_PCT_BOTON,   // Porcentaje
+    TX_BAT_VER_V_BOTON,   // Voltaje
+    TX_BAT_VER_AMBOS_BOTON,   // Los dos
+    TX_BAT_LLENA_EXPLICA,   // Para afinar el voltaje: carga el T-Deck hasta que se apague la luz ...
+    TX_BAT_LLENA_BOTON,   // Batería llena ahora
+    TX_BAT_QUITAR_AJUSTE_BOTON,   // Quitar el ajuste
+    TX_BAT_LLENA_HECHO,   // Ajustado: la corrección es ×%s. A partir de ahora marca 4,20 V con ...
+    TX_BAT_LLENA_QUITA_CABLE,   // Quita el cable primero: con él no se puede medir la batería.
+    TX_BAT_LLENA_ESPERA_TXT,   // Espera un poco más: hace falta medir 30 segundos sin cable y sin Wi...
+    TX_BAT_LLENA_RARA_TXT,   // La lectura no es la de una batería llena (está muy lejos de 4,20 V)...
+    TX_BAT_AJUSTE_QUITADO,   // Ajuste quitado: vuelve la corrección normal.
+    TX_BAT_CAL_EXPLICA,   // Calibrar con una descarga (mejor de noche): carga el T-Deck del tod...
+    TX_BAT_CAL_EMPEZAR_BOTON,   // Calibrar con una descarga
+    TX_BAT_CAL_CANCELAR_BOTON,   // Cancelar la calibración (%lu min)
+    TX_BAT_CAL_EMPEZADA,   // Calibrando. Déjalo así hasta que se apague solo. Se apunta en %s
+    TX_BAT_CAL_CANCELADA,   // Calibración cancelada.
+    TX_BAT_CAL_QUITA_CABLE,   // Quita el cable primero: la calibración mide cómo se descarga la bat...
+    TX_BAT_QUITAR_CURVA_BOTON,   // Volver a la curva normal
+    TX_BAT_CURVA_QUITADA,   // Vuelve la curva normal de una batería de litio.
+    TX_BAT_E_GUARDAR,   // No se pudo guardar el ajuste de la batería (E-BAT-01)
+    TX_BAT_E_CAL_ARCHIVO,   // No se pudo empezar: no se puede escribir en la microSD (E-BAT-02)
+    TX_ATAJO_CON_TRANSFERIR,   // Con Transferir encendido no se puede grabar. Pulsa «Detener» en Tra...
+    TX_DESPLAZAR_EN_LOS_BORDES,   // Desplazar en los bordes: %s
+    TX_BAT_P_NOMBRE_MEDIDA,   // Batería: media, corrección y filtro
+    TX_BAT_P_NOMBRE_CABLE,   // Batería: cable, carga y texto
+    TX_BAT_P_NOMBRE_CURVA,   // Batería: curva de una descarga
+    TX_BAT_P_MEDIA,   // la media sin las lecturas raras da %lu mV (debería ser 3900)
+    TX_BAT_P_CORREGIR,   // 4000 mV corregidos dan %lu (deberían ser 4200)
+    TX_BAT_P_LLENA,   // «Batería llena ahora» no calcula bien el ajuste (o acepta uno dispa...
+    TX_BAT_P_PRIMERA,   // la primera medida no sale bien (%d %%, %u mV)
+    TX_BAT_P_SUBE,   // sin cable, el porcentaje sube con una lectura rara (%d %% tras %d %%)
+    TX_BAT_P_SALTO,   // una lectura rara hace saltar el porcentaje (%d %% → %d %%)
+    TX_BAT_P_NO_BAJA,   // la batería baja y el porcentaje no (%d %% → %d %%)
+    TX_BAT_P_MEDIDA_BIEN,   // media y filtro bien; %d %% → %d %% al bajar
+    TX_BAT_P_CABLE,   // con el cable no sale el rayo con «con cable» (sale «%s»)
+    TX_BAT_P_CABLE_BAILA,   // entre los dos umbrales deja de ver el cable
+    TX_BAT_P_SIN_CABLE,   // al quitar el cable da un número antes de asentarse
+    TX_BAT_P_VUELVE,   // al quitar el cable el número no vuelve
+    TX_BAT_P_CARGA,   // con carga (Wi-Fi, grabar) el porcentaje cambia de golpe (%d %% → %d...
+    TX_BAT_P_TEXTO,   // el texto del indicador no es el elegido («%s»)
+    TX_BAT_P_CABLE_BIEN,   // cable, carga y textos bien (%d %%)
+    TX_BAT_P_CURVA_NO,   // no saca la curva de una descarga buena
+    TX_BAT_P_CURVA_SUBE,   // la curva sube en el punto %d
+    TX_BAT_P_CURVA_EXTREMOS,   // la curva empieza en %u mV y acaba en %u mV (debería ser unos 4040 y...
+    TX_BAT_P_CURVA_MITAD,   // a mitad de la descarga marca %d %% (debería ser unos 50 %%)
+    TX_BAT_P_CURVA_CORTA,   // acepta una descarga demasiado corta
+    TX_BAT_P_CURVA_PLANA,   // acepta una descarga que no baja
+    TX_BAT_P_CURVA_HUECOS,   // acepta una descarga con la mitad de los minutos sin lectura
+    TX_BAT_P_LINEAS,   // no lee bien las líneas «minuto;mV» del archivo
+    TX_BAT_P_CURVA_BIEN,   // curva de %u minutos bien: siempre baja y a mitad marca la mitad
+    TX_BAT_P_TAREA_OCUPADA,   // la tarea de fondo está ocupada: vuelve a probar
+    TX_BAT_P_A_LA_VEZ_TRNG,   // la batería se leyó mientras el TRNG tenía el cerrojo
+    TX_ATAJO_P_NOMBRE,   // Atajo: dos pulsaciones del micrófono graban y paran
+    TX_ATAJO_P_UNA,   // una pulsación sola (o dos separadas) hace algo fuera de la Grabadora
+    TX_ATAJO_P_USB,   // escribiendo por USB, las dos pulsaciones no cancelan la escritura (...
+    TX_ATAJO_P_NO_GRABA,   // dos pulsaciones no empiezan a grabar (%s)
+    TX_ATAJO_P_NO_PARA,   // otras dos pulsaciones no paran la grabación
+    TX_ATAJO_P_BIEN,   // una no graba, dos graban y otras dos paran; escribiendo por USB, so...
+    TX_BORDE_P_NOMBRE,   // Desplazar en los bordes con la flecha de la bola
+    TX_BORDE_P_ARRIBA,   // arriba del todo, con la flecha en el borde de arriba, se desplaza
+    TX_BORDE_P_ESPERA,   // empieza a desplazar antes de 0,4 s
+    TX_BORDE_P_ACELERA,   // no empieza despacio y luego más rápido (%d px y luego %d px en medi...
+    TX_BORDE_P_APARTAR,   // al apartar la flecha sigue desplazando
+    TX_BORDE_P_FINAL,   // no llega al final o sigue al llegar
+    TX_BORDE_P_APAGADO,   // apagado en Accesibilidad, se desplaza igual
+    TX_BORDE_P_ARRIBA_ANCHA,   // con la flecha a 25 px del borde de arriba de la lista, no sube (la ...
+    TX_BORDE_P_BARRA,   // con la flecha sobre la barra (a %d px de arriba) se desplaza la lis...
+    TX_BORDE_P_DENTRO,   // con una lista dentro de otra no se mueve la de dentro (o se mueve t...
+    TX_BORDE_P_BIEN,   // espera 0,4 s, empieza despacio (%d px) y acelera (%d px); para al a...
+    TX_ANTES_TITULO,   // Copia de antes de cambiar de formato
+    TX_ANTES_NO_HAY_COPIA,   // No hay copia de antes: esta versión no ha tenido que convertir tus ...
+    TX_ANTES_HAY_COPIA,   // Esta versión convirtió tus datos a un formato nuevo y antes guardó ...
+    TX_ANTES_VERSION_SIN_APUNTAR,   // la versión que usabas antes, de la V1 a la V7; si no lo sabes, la V...
+    TX_ANTES_VOLVER_BOTON,   // Preparar para volver a la versión anterior
+    TX_ANTES_VOLVER_SUB,   // Pone la copia en su sitio; luego instalas la otra versión desde Lau...
+    TX_ANTES_BORRAR_BOTON,   // Borrar la copia de antes
+    TX_ANTES_BORRAR_SUB,   // Con borrado seguro; ya no podrás volver a la versión anterior
+    TX_ANTES_VOLVER_PREGUNTA,   // ¿Volver a como estaban tus datos antes de la conversión? Se pierde ...
+    TX_ANTES_VOLVER_SI,   // {LV_SYMBOL_LOOP}  Sí, preparar
+    TX_ANTES_VUELTA_LISTA,   // Listo: tus datos están como antes de la conversión. Ahora apaga el ...
+    TX_ANTES_ACEPTAR_BLOQUEAR,   // {LV_SYMBOL_OK}  Aceptar (se bloquea)
+    TX_ANTES_LISTA_BLOQUEO,   // Lista para volver a la versión anterior.
+    TX_ANTES_BORRAR_PREGUNTA,   // ¿Borrar la copia de antes de cambiar de formato? Se sobrescribe y s...
+    TX_ANTES_BORRADA,   // Copia de antes borrada.
+    TX_ANTES_E_BORRAR,   // No se pudo borrar del todo la copia de antes: vuelve a intentarlo. ...
+    TX_ANTES_E_VOLVER,   // E-BOV-15 copia de antes: no se pudo poner en su sitio
+    TX_ANTES_AVISO_CAMBIO,   // Al cambiar la contraseña maestra o el código de recuperación se bor...
+    TX_ANTES_GRABADORA_OCUPADA,   // Espera a que la Grabadora termine (grabar o escuchar).
+    TX_ANTES_TRANSFERIR_ENCENDIDO,   // Detén Transferir antes.
+    TX_ANTES_SEGUIR,   // {LV_SYMBOL_RIGHT}  Sí, seguir
+    TX_ANTES_E_COPIAR_AVISO,   // No se pudo hacer la copia de antes de cambiar de formato: tus datos...
+    TX_COPIA_YA_SE_ESTA_DESCARGANDO,   // La copia de seguridad ya se está descargando: espera a que termine.
+    TX_COPIA_ENLACE_YA_NO_VALE,   // Ese enlace de descarga ya no vale: vuelve a pedir la copia de segur...
+    TX_COPIA_E_LEER,   // E-WEB-33 copia de seguridad: no se pudo leer la carpeta de la bóveda
+    TX_COPIA_DESCARGANDO,   // Descargando la copia de seguridad: %s de %s. Mientras tanto no se g...
+    TX_COPIA_DEJAR_DESCARGAR,   // ¿Dejar descargar la copia de seguridad (%s)? Número: %04u Va cifrad...
+    TX_COPIA_TIPO_COMPLETA,   // completa
+    TX_COPIA_TIPO_SIN_GRABACIONES,   // sin grabaciones
+    TX_COPIA_SI_DEJAR,   // Sí, dejar descargar
+    TX_COPIA_ENVIADA,   // Copia de seguridad enviada entera.
+    TX_COPIA_CORTADA,   // La descarga de la copia de seguridad se cortó: la del ordenador est...
+    TX_COPIA_P_NOMBRE,   // Descargar copia de seguridad (de verdad, por la web)
+    TX_COPIA_P_ENLACE_INVENTADO,   // Un enlace de descarga inventado se acepta: %s
+    TX_COPIA_P_SIN_SESION,   // Se puede pedir la copia sin la sesión: %s
+    TX_COPIA_P_SIN_ENLACE,   // Tras el «Sí» no llega el enlace de descarga: %s
+    TX_COPIA_P_NO_LLEGA,   // La copia no se descarga: %s
+    TX_COPIA_P_NO_ES_UN_TAR,   // Lo descargado no es un .tar entero (%u bytes)
+    TX_COPIA_P_MANIFIESTO_MAL,   // El MANIFIESTO falta o no cuadra con lo que llegó en el .tar (%s)
+    TX_COPIA_P_ENLACE_DOS_VECES,   // El enlace de descarga vale más de una vez (o la descarga sigue «en ...
+    TX_COPIA_P_LLEVA_GRABACIONES,   // La copia «sin grabaciones» lleva grabaciones
+    TX_COPIA_P_BIEN,   // Copia de seguridad bien: el T-Deck pregunta, el enlace vale una vez...
+    TX_ANTES_P_NOMBRE,   // Copia antes de cambiar de formato (bóveda falsa de formato viejo)
+    TX_ANTES_P_SIN_MEMORIA,   // No hay memoria para la prueba
+    TX_ANTES_P_NO_VE_EL_FORMATO_VIEJO,   // No ve que la bóveda falsa es de un formato viejo
+    TX_ANTES_P_NO_COPIA,   // No hace la copia (o su formato.txt no dice de qué versión es)
+    TX_ANTES_P_COPIA_DISTINTA,   // La copia no es igual a los archivos de antes
+    TX_ANTES_P_NO_RESTAURA,   // «Volver a la versión anterior» no lo deja todo como estaba
+    TX_ANTES_P_NO_BORRA,   // La copia no se destruye o no se borra entera
+    TX_ANTES_P_BIEN,   // Se copia igual, vuelve a como estaba y se borra (también con la des...
+    TX_ANTES_AVISO_RECUPERAR,   // Si hay una copia de antes de cambiar de formato, se borra al guarda...
+    TX_AP_ESPERANDO_DIRECCION,   // conectado, pidiendo dirección (señal %d dBm)
+    TX_AP_NO_PIDE_DIRECCION,   // E-WEB-35 Wi-Fi: un aparato se ha conectado, pero al T-Deck no le ll...
+    TX_AP_NO_LLEGA_LA_DIRECCION,   // E-WEB-36 Wi-Fi: un aparato se ha conectado y ha pedido dirección, p...
+    TX_AP_P_NOMBRE,   // El T-Deck da dirección a quien se conecta (DHCP)
+    TX_AP_P_NO_CONTESTA,   // el T-Deck no contesta a una petición de dirección falsa (%d)
+    TX_AP_P_BIEN,   // contesta en %u ms, en difusión y también directa al aparato
+    TX_WEB_P_DHCP_NOMBRE,   // Respuesta DHCP directa (cabeceras y sumas)
+    TX_WEB_P_DHCP_MAL,   // la respuesta DHCP directa está mal hecha (paso %d)
+    TX_WEB_P_DHCP_BIEN,   // va al aparato que la pidió, con sus sumas bien; lo que no es una re...
     TX_N
 };
 

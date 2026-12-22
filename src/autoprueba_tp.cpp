@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "autoprueba.h"
+#include "borde.h"
 #include "entrada.h"
 #include "textos.h"
 #include "ui_interno.h"
@@ -622,6 +623,106 @@ bool t_todos(char *d, size_t n)
     return true;
 }
 
+// --- Desplazar en los bordes con la flecha de la bola (V9), en una pantalla de prueba que no se ve ---------------
+lv_obj_t *filas_prueba(lv_obj_t *padre, int cuantas)
+{
+    for (int i = 0; i < cuantas; i++) {
+        lv_obj_t *f = lv_obj_create(padre);
+        lv_obj_remove_style_all(f);
+        lv_obj_set_size(f, LV_PCT(100), 30);
+    }
+    return padre;
+}
+
+lv_obj_t *columna_prueba(lv_obj_t *padre, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h)
+{
+    lv_obj_t *c = lv_obj_create(padre);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_pos(c, x, y);
+    lv_obj_set_size(c, w, h);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scroll_dir(c, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
+    return c;
+}
+
+// Lleva la flecha a (x, y) durante 'ms', con una lectura cada 30 ms; devuelve los píxeles desplazados.
+int32_t flecha_quieta(BordeEstado &e, lv_obj_t *scr, lv_coord_t x, lv_coord_t y, uint32_t &t, uint32_t ms)
+{
+    int32_t total = 0;
+    for (uint32_t fin = t + ms; t < fin; t += 30) total += borde_paso(e, true, x, y, t, scr);
+    return total;
+}
+
+bool t_borde_en(char *d, size_t n, lv_obj_t *scr)
+{
+    // Una lista de 40 filas (1200 px) en 200 px, desde y = 40; dentro, cerca del principio, otra de 10 filas en 100 px
+    // y 280 de ancho (la flecha en x = 310 queda fuera de ella).
+    lv_obj_t *fuera = filas_prueba(columna_prueba(scr, 0, 40, 320, 200), 2);
+    lv_obj_t *dentro = filas_prueba(columna_prueba(fuera, 0, 0, 280, 100), 10);
+    filas_prueba(fuera, 38);
+    lv_obj_update_layout(scr);
+    BordeEstado e;
+    borde_reiniciar(e);
+    uint32_t t = 1000;
+    const lv_coord_t X = 310, ABAJO = 40 + 200 - 5, ARRIBA = 40 + 5;
+    // a) Arriba del todo: hacia arriba no hay nada que desplazar.
+    if (flecha_quieta(e, scr, X, ARRIBA, t, 1500)) return mal(d, n, TXT(BORDE_P_ARRIBA));
+    // b) Abajo: los primeros 0,4 s nada; después, despacio y cada vez más rápido.
+    if (flecha_quieta(e, scr, X, ABAJO, t, 390)) return mal(d, n, TXT(BORDE_P_ESPERA));
+    int32_t primero = flecha_quieta(e, scr, X, ABAJO, t, 500);
+    flecha_quieta(e, scr, X, ABAJO, t, 1500);
+    int32_t luego = flecha_quieta(e, scr, X, ABAJO, t, 500);
+    if (primero <= 0 || luego < 3 * primero) return mal(d, n, TXT(BORDE_P_ACELERA), (int)primero, (int)luego);
+    // c) Al apartar la flecha, para.
+    lv_coord_t y0 = lv_obj_get_scroll_y(fuera);
+    if (flecha_quieta(e, scr, X, 140, t, 1000) || lv_obj_get_scroll_y(fuera) != y0)
+        return mal(d, n, TXT(BORDE_P_APARTAR));
+    // d) Hasta el final, y allí para.
+    flecha_quieta(e, scr, X, ABAJO, t, 8000);
+    if (lv_obj_get_scroll_bottom(fuera) > 0 || flecha_quieta(e, scr, X, ABAJO, t, 500))
+        return mal(d, n, TXT(BORDE_P_FINAL));
+    // e) Apagado: nada.
+    lv_obj_scroll_to_y(fuera, 0, LV_ANIM_OFF);
+    lv_obj_update_layout(scr);
+    borde_reiniciar(e);
+    for (uint32_t fin = t + 1500; t < fin; t += 30)
+        if (borde_paso(e, false, X, ABAJO, t, scr)) return mal(d, n, TXT(BORDE_P_APAGADO));
+    // f) Uno dentro de otro: se mueve el de dentro (con la flecha en su borde de abajo) y el de fuera no.
+    lv_area_t a;
+    lv_obj_get_coords(dentro, &a);
+    y0 = lv_obj_get_scroll_y(fuera);
+    flecha_quieta(e, scr, 10, (lv_coord_t)(a.y2 - 4), t, 1500);
+    if (lv_obj_get_scroll_y(dentro) <= 0 || lv_obj_get_scroll_y(fuera) != y0) return mal(d, n, TXT(BORDE_P_DENTRO));
+    // g) Arriba, con la lista a mitad: la franja de arriba es más ancha (la flecha a 25 px del borde sube).
+    lv_obj_scroll_to_y(fuera, 600, LV_ANIM_OFF);
+    lv_obj_update_layout(scr);
+    borde_reiniciar(e);
+    y0 = lv_obj_get_scroll_y(fuera);
+    flecha_quieta(e, scr, X, 40 + 25, t, 1500);
+    if (lv_obj_get_scroll_y(fuera) >= y0) return mal(d, n, TXT(BORDE_P_ARRIBA_ANCHA));
+    // ...y nunca con la flecha sobre la barra (y de 0 a 39), tampoco en el borde de la pantalla: ahí está «Atrás».
+    static const uint8_t SOBRE_LA_BARRA[] = {0, 1, 2, 10, 20, 30, 39};
+    for (int y : SOBRE_LA_BARRA) {
+        borde_reiniciar(e);
+        y0 = lv_obj_get_scroll_y(fuera);
+        if (flecha_quieta(e, scr, X, (lv_coord_t)y, t, 1500) || lv_obj_get_scroll_y(fuera) != y0)
+            return mal(d, n, TXT(BORDE_P_BARRA), y);
+    }
+    snprintf(d, n, TXT(BORDE_P_BIEN), (int)primero, (int)luego);
+    return true;
+}
+
+bool t_borde(char *d, size_t n)
+{
+    entrada_prueba_borde(true);   // (la flecha de verdad no mueve nada mientras tanto)
+    lv_obj_t *scr = lv_obj_create(nullptr);
+    bool ok = t_borde_en(d, n, scr);
+    lv_obj_del(scr);
+    entrada_prueba_borde(false);
+    return ok;
+}
+
 }  // namespace
 
 const Prueba PRUEBAS_TP[] = {
@@ -635,6 +736,7 @@ const Prueba PRUEBAS_TP[] = {
     {TX_LAS_TECLAS_ACTUAN_AL_SOLTAR_EL, 0, t_soltar},
     {TX_LETRAS_DE_LAS_TECLAS_CON_DIBUJO, 0, t_letras},
     {TX_AVISOS_MAYUS_ALT_Y_SYM_TOCARLOS, 0, ui_prueba_avisos},
+    {TX_BORDE_P_NOMBRE, 0, t_borde},
     {TX_TODOS_LOS_CAMPOS_ICONO_ABRIR, 0, t_todos},   // (la última: la Pi la repite sin icono)
 };
 const size_t N_PRUEBAS_TP = sizeof(PRUEBAS_TP) / sizeof(PRUEBAS_TP[0]);

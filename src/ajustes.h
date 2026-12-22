@@ -31,6 +31,9 @@ void ajustes_set_modo_bola(ModoBola m);
 
 const ConfigAcc &ajustes_acc();
 void ajustes_set_acc(const ConfigAcc &c);
+// Desplazar en los bordes con la flecha de la bola (6.9). Clave "bord" (1 = encendido, por defecto).
+bool ajustes_borde();
+void ajustes_set_borde(bool si);
 
 // Zona horaria POSIX (por defecto Europe/Madrid). Fase 6: se elige en Configuración → Hora.
 const char *ajustes_zona_horaria();

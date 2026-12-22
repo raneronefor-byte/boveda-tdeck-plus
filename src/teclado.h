@@ -75,3 +75,18 @@ enum Gesto : uint8_t {
 Gesto gesto_en_curso(int dx, int dy, int y0, int zona_teclado);
 // Al levantar el dedo: ¿el gesto llegó lo bastante lejos para contar?
 bool gesto_completo(Gesto g, int dx, int dy);
+
+// --- Atajo del micrófono: dos pulsaciones seguidas (entrada.cpp lo usa; probado en la Pi) -------------------------
+// Menos de MIC_DOBLE_MS entre las dos. La segunda de una pareja nunca cuenta como pulsación sola; una tercera empieza
+// otra pareja. 'tragada': esa pulsación solo encendió la luz (grabando con la luz apagada).
+#define MIC_DOBLE_MS 500u
+struct MicDoble {
+    uint16_t t;         // cuándo fue la primera de una pareja (los 16 bits bajos de los ms; basta para 0,5 s)
+    uint8_t dobles;     // parejas sin recoger
+    uint8_t trag;       // bit 0: la primera de la pareja que espera se tragó; bit 1: la de la última pareja;
+                        // bit 2: hay una primera esperando
+};
+// Una pulsación. true si cuenta como pulsación sola (la primera de una pareja posible y no tragada).
+bool mic_doble_pulsar(MicDoble &m, uint32_t ahora, bool tragada);
+// Las parejas desde la última vez (y se ponen a 0); 'primera_tragada' de la última.
+uint8_t mic_doble_tomar(MicDoble &m, bool *primera_tragada);

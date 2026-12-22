@@ -6,9 +6,15 @@ extern "C" {
 }
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_event.h>
 #include <esp_heap_caps.h>
 #include <esp_http_server.h>
+#include <esp_netif.h>
 #include <esp_tls.h>
+#include <esp_wifi.h>
+#include <lwip/netif.h>
+#include <lwip/pbuf.h>
+#include <lwip/udp.h>
 #include <string.h>
 #include "crypto.h"
 #include "errores.h"
@@ -222,7 +228,17 @@ static TaskHandle_t s_tarea = nullptr;
 static volatile EstadoServidor s_estado = SRV_APAGADO;
 static volatile bool s_parar = false, s_parando = false;
 static char s_error[96] = "";
-static ConfigServidor *s_cfg = nullptr;   // copia (PSRAM; lleva la clave del Wi-Fi): se borra al apagar
+struct CfgServidor : ConfigServidor {     // y, con ella, cómo va el punto de acceso (así no gasta RAM interna)
+    volatile uint32_t dhcp_directas;      // respuestas DHCP directas enviadas (la tarea de la red)
+    volatile uint32_t dhcp_dadas;         // direcciones aceptadas por quien se ha conectado (la tarea de eventos)
+    volatile EstadoAp ap;
+    volatile int8_t rssi;
+    volatile uint8_t aviso;
+    bool avisado;
+    uint32_t t_conecta, t_reinicio, t_mira;
+    uint32_t pet_antes, directas_antes;
+};
+static CfgServidor *s_cfg = nullptr;      // copia (PSRAM; lleva la clave del Wi-Fi): se borra al apagar
 static CertWeb *s_cert = nullptr;         // copia (PSRAM; lleva la clave privada): se borra al apagar
 static httpd_handle_t s_httpd = nullptr;
 static esp_tls_cfg_server_t s_tls;
@@ -579,6 +595,107 @@ static void fallo(const char *m)
 
 static const uint32_t PILA_CONTROL = 8192;
 
+// --- La dirección (DHCP) de quien se conecta ------------------------------------------------------------------
+// El servidor DHCP de ESP-IDF solo contesta en difusión (por radio, sin confirmar ni repetir). Aquí se intercala
+// antes de su udp_sendto (opción --wrap=udp_sendto del enlazador) y se envía además la misma respuesta directa a
+// quien la pidió (web_dhcp_marco). Lo demás que pasa por udp_sendto no se toca. Va en la tarea de la red (lwIP).
+static void dhcp_directa(struct pbuf *p)
+{
+    if (!s_cfg || s_estado == SRV_APAGADO) return;
+    const uint32_t yo = PP_HTONL(LWIP_MAKEU32(192, 168, 4, 1));
+    struct netif *nif = netif_list;
+    while (nif && !(netif_is_up(nif) && nif->linkoutput && nif->hwaddr_len == 6 &&
+                    ip4_addr_get_u32(netif_ip4_addr(nif)) == yo))
+        nif = nif->next;
+    if (!nif) return;
+    struct pbuf *q = pbuf_alloc(PBUF_RAW, (u16_t)(DHCP_CABECERAS + p->tot_len), PBUF_RAM);
+    if (!q) return;
+    static const uint8_t IP_AP[4] = {192, 168, 4, 1};
+    uint8_t *m = (uint8_t *)q->payload;
+    if (pbuf_copy_partial(p, m + DHCP_CABECERAS, p->tot_len, 0) == p->tot_len &&
+        web_dhcp_marco(m, p->tot_len, nif->hwaddr, IP_AP)) {
+        nif->linkoutput(nif, q);
+        s_cfg->dhcp_directas = s_cfg->dhcp_directas + 1;
+    }
+    pbuf_free(q);
+}
+
+extern "C" err_t __real_udp_sendto(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *a, u16_t puerto);
+extern "C" err_t __wrap_udp_sendto(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *a, u16_t puerto)
+{
+    if (pcb && p && puerto == 68 && pcb->local_port == 67) dhcp_directa(p);
+    return __real_udp_sendto(pcb, p, a, puerto);
+}
+
+static void al_dar_direccion(void *, esp_event_base_t, int32_t, void *)
+{
+    if (s_cfg) s_cfg->dhcp_dadas = s_cfg->dhcp_dadas + 1;
+}
+
+// Una vez por segundo: ¿quien se ha conectado tiene ya su dirección?
+static void vigilar_ap()
+{
+    CfgServidor &c = *s_cfg;
+    uint32_t ahora = millis();
+    if (ahora - c.t_mira < 1000) return;
+    c.t_mira = ahora;
+    wifi_sta_list_t l;
+    memset(&l, 0, sizeof(l));
+    if (esp_wifi_ap_get_sta_list(&l) != ESP_OK || l.num <= 0) {
+        c.ap = AP_NADIE;
+        c.t_conecta = 0;
+        c.dhcp_dadas = 0;
+        c.directas_antes = c.dhcp_directas;
+        return;
+    }
+    c.rssi = l.sta[0].rssi;
+    if (!c.t_conecta) {
+        c.t_conecta = ahora | 1u;
+        c.t_reinicio = ahora;
+        c.pet_antes = s_peticiones;
+        c.avisado = false;
+    }
+    // (con una dirección puesta a mano en el ordenador no hay DHCP: vale que el navegador haya pedido algo)
+    if (c.dhcp_dadas || s_peticiones != c.pet_antes) {
+        c.ap = AP_LISTO;
+        return;
+    }
+    c.ap = AP_SIN_DIRECCION;
+    bool oida = c.dhcp_directas != c.directas_antes;
+    esp_netif_t *nif = esp_netif_get_handle_from_ifkey(NO_T("WIFI_AP_DEF"));
+    if (!oida && nif && ahora - c.t_reinicio >= 10000) {   // no llega ninguna petición: el servidor DHCP, otra vez
+        c.t_reinicio = ahora;
+        esp_netif_dhcps_stop(nif);
+        esp_netif_dhcps_start(nif);
+    }
+    if (!c.avisado && ahora - c.t_conecta >= 20000) {
+        c.avisado = true;
+        esp_netif_dhcp_status_t st = ESP_NETIF_DHCP_INIT;
+        if (nif) esp_netif_dhcps_get_status(nif, &st);
+        if (oida) err_apuntar(ERR_OTRO, TX_AP_NO_LLEGA_LA_DIRECCION, c.rssi, c.dhcp_directas - c.directas_antes);
+        else err_apuntar(ERR_OTRO, TX_AP_NO_PIDE_DIRECCION, c.rssi, (uint32_t)st);
+        c.aviso = oida ? 2 : 1;
+    }
+}
+
+EstadoAp web_srv_ap(int *rssi)
+{
+    if (rssi) *rssi = 0;
+    if (s_estado != SRV_ENCENDIDO || !s_cfg) return AP_NADIE;
+    if (rssi) *rssi = s_cfg->rssi;
+    return s_cfg->ap;
+}
+
+uint8_t web_srv_aviso_ap()
+{
+    if (!s_cfg || !s_cfg->aviso) return 0;
+    uint8_t a = s_cfg->aviso;
+    s_cfg->aviso = 0;
+    return a;
+}
+
+uint32_t web_srv_dhcp_directas() { return s_cfg ? s_cfg->dhcp_directas : 0; }
+
 static void tarea_control(void *)
 {
     s_interna_antes = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
@@ -603,6 +720,7 @@ static void tarea_control(void *)
         } else {
             anotar_ram();
             IPAddress ip(192, 168, 4, 1), mascara(255, 255, 255, 0);
+            esp_event_handler_register(IP_EVENT, IP_EVENT_AP_STAIPASSIGNED, al_dar_direccion, nullptr);
             if (!WiFi.softAPConfig(ip, ip, mascara) || !WiFi.softAP(s_cfg->ssid, s_cfg->wpa, 6, 0, 1))
                 fallo(TXT(NO_SE_PUDO_CREAR_LA_RED_WI_FI));
         }
@@ -655,6 +773,8 @@ static void tarea_control(void *)
         s_estado = SRV_ENCENDIDO;
         while (!s_parar) {
             anotar_ram();
+            vigilar_ap();
+            anotar_pila(s_pila_control);
             vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
@@ -667,6 +787,7 @@ static void tarea_control(void *)
     }
     memset(&s_tls, 0, sizeof(s_tls));
     if (radio) {
+        esp_event_handler_unregister(IP_EVENT, IP_EVENT_AP_STAIPASSIGNED, al_dar_direccion);
         WiFi.mode(WIFI_OFF);   // esp_wifi_stop + esp_wifi_deinit
         anotar_pila(s_pila_control);
         cripto_aviso_wifi(false);
@@ -690,14 +811,15 @@ static void tarea_control(void *)
 bool web_srv_encender(const ConfigServidor &c)
 {
     if (s_estado != SRV_APAGADO || s_tarea || (c.https && !c.cert)) return false;
-    if (!s_cfg) s_cfg = (ConfigServidor *)mem_datos(sizeof(ConfigServidor));
+    if (!s_cfg) s_cfg = (CfgServidor *)mem_datos(sizeof(CfgServidor));
     if (!s_cert) s_cert = (CertWeb *)mem_datos(sizeof(CertWeb));
     if (!s_cfg || !s_cert) {
-        err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_CONFIGURACION_PSRAM, (int32_t)(sizeof(ConfigServidor) + sizeof(CertWeb)),
+        err_apuntar(ERR_MEMORIA, TX_TRANSFERIR_CONFIGURACION_PSRAM, (int32_t)(sizeof(CfgServidor) + sizeof(CertWeb)),
                     MALLOC_CAP_SPIRAM);
         return false;
     }
-    memcpy(s_cfg, &c, sizeof(c));
+    cripto_borrar(s_cfg, sizeof(*s_cfg));
+    *static_cast<ConfigServidor *>(s_cfg) = c;
     if (c.https) memcpy(s_cert, c.cert, sizeof(CertWeb));
     else cripto_borrar(s_cert, sizeof(*s_cert));
     s_cfg->cert = s_cert;

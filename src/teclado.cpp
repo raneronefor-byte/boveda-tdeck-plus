@@ -386,3 +386,24 @@ bool gesto_completo(Gesto g, int dx, int dy)
     if (g == GESTO_BAJAR_TECLADO) return dy > 30;
     return false;
 }
+
+// --- Atajo del micrófono: dos pulsaciones seguidas ------------------------------------------------------------------
+bool mic_doble_pulsar(MicDoble &m, uint32_t ahora, bool tragada)
+{
+    if ((m.trag & 4u) && (uint16_t)((uint16_t)ahora - m.t) < MIC_DOBLE_MS) {
+        if (m.dobles < 9) m.dobles++;
+        m.trag = (uint8_t)((m.trag & 1u) ? 2u : 0u);   // (y ninguna esperando)
+        return false;
+    }
+    m.t = (uint16_t)ahora;
+    m.trag = (uint8_t)(4u | (tragada ? 1u : 0u) | (m.trag & 2u));
+    return !tragada;
+}
+
+uint8_t mic_doble_tomar(MicDoble &m, bool *primera_tragada)
+{
+    uint8_t k = m.dobles;
+    m.dobles = 0;
+    if (primera_tragada) *primera_tragada = (m.trag & 2u) != 0;
+    return k;
+}

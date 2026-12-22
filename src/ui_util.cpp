@@ -16,6 +16,7 @@
 #include <time.h>
 #include <algorithm>
 #include <new>
+#include "bateria.h"
 #include "auth.h"
 #include "autoprueba.h"
 #include "basedatos.h"
@@ -2717,12 +2718,16 @@ static bool s_luz_antes = false;
 static void equipo_pintar()
 {
     char t[200];
-    uint32_t mv = 0;
-    if (bateria_leer_mv(&mv)) {
+    // (V9, 6.8) La misma medida que el indicador de arriba (filtrada, con su ajuste y su curva).
+    const BatEstado *be = bateria_estado();
+    if (be && be->cable) {
+        snprintf(t, sizeof(t), TXT(BAT_ESTADO_CABLE));
+    } else if (be && be->leido && be->pct >= 0) {
         char v[16];
-        con_coma(mv / 1000.0, 2, v, sizeof(v));
-        snprintf(t, sizeof(t), TXT(BATERIA_V), v, bateria_porcentaje(mv),
-                 mv > 4250 ? TXT(CARGANDO_MARCA_DE_MAS) : "");
+        con_coma(be->mv / 1000.0, 2, v, sizeof(v));
+        snprintf(t, sizeof(t), TXT(BATERIA_V), v, (int)be->pct, "");
+    } else if (be) {
+        snprintf(t, sizeof(t), TXT(BAT_ESTADO_MIDIENDO));
     } else {
         snprintf(t, sizeof(t), TXT(BATERIA_NO_SE_PUEDE_LEER));
     }
@@ -2782,6 +2787,7 @@ static void crear_equipo()
     s_eq_fw = parrafo(c, T_PEQ, C_TEXTO2, "");
     lv_obj_t *f2 = fila_botones(c);
     boton(f2, p.grp, TXT(ACTUALIZAR), equipo_cb, nullptr);
+    boton(f2, p.grp, TXT(BAT_TITULO), ir_cb, (void *)(uintptr_t)P_BATERIA);   // (V9, 6.8)
     lv_group_add_obj(p.grp, atras);
     p.al_mostrar = equipo_pintar;
 }
@@ -3838,6 +3844,24 @@ static bool ut_bateria(char *d, size_t n)
     bool ok = trng_llenar(b, sizeof(b));
     cripto_borrar(b, sizeof(b));
     if (!ok) return mal_ut(d, n, TXT(TRAS_LEER_LA_BATERIA_EL_TRNG_NO));
+    // (V9) Con el cerrojo del TRNG tomado, la batería espera: nunca leen a la vez.
+    volatile uint32_t leida_ms = 0;   // (en la pila: se espera a que el trabajo acabe antes de salir)
+    cripto_adc_tomar();
+    uint32_t tk = cripto_lanzar_n([](void *a) {
+        uint32_t c = 0;
+        bateria_leer_crudo(&c);
+        *(volatile uint32_t *)a = millis() | 1u;
+    }, (void *)&leida_ms);
+    if (!tk) {
+        cripto_adc_soltar();
+        return mal_ut(d, n, TXT(BAT_P_TAREA_OCUPADA));
+    }
+    delay(300);
+    bool antes = leida_ms != 0;
+    uint32_t suelto = millis();
+    cripto_adc_soltar();
+    while (!cripto_terminado(tk)) delay(10);   // (leer son unos milisegundos)
+    if (antes || !leida_ms || leida_ms < suelto) return mal_ut(d, n, TXT(BAT_P_A_LA_VEZ_TRNG));
     char v[16];
     con_coma(mv / 1000.0, 2, v, sizeof(v));
     snprintf(d, n, TXT(V_EL_TRNG_SIGUE_BIEN_DESPUES), v, bateria_porcentaje(mv));

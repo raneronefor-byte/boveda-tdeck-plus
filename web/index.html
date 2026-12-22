@@ -50,6 +50,7 @@
       <button type="button" data-panel="p-archivos">{{PW_ARCHIVOS}}</button>
       <button type="button" data-panel="p-grabaciones">{{GRABACIONES}}</button>
       <button type="button" data-panel="p-importar">{{PW_IMPORTAR}}</button>
+      <button type="button" data-panel="p-copia">{{PW_COPIA}}</button>
     </nav>
     <p id="msg" class="msg" role="status"></p>
 
@@ -161,6 +162,18 @@
       <p class="nota">{{PW_LAS_GRABACIONES_DE_LA_GRABADORA}}</p>
       <audio id="reproductor" controls preload="none" hidden></audio>
       <ul id="lista-grabaciones" class="lista"></ul>
+    </div>
+
+    <!-- Descargar copia de seguridad: toda la bóveda en un .tar, cifrada tal cual está; el T-Deck pregunta antes -->
+    <div id="p-copia" class="panel" hidden>
+      <p>{{PW_COPIA_EXPLICA}}</p>
+      <div class="botones">
+        <button id="copia-completa" type="button" class="grande">{{PW_COPIA_COMPLETA}}</button>
+        <button id="copia-sin" type="button">{{PW_COPIA_SIN_GRABACIONES}}</button>
+      </div>
+      <p id="copia-numero" class="numero" hidden></p>
+      <p id="msg-copia" class="msg" role="status"></p>
+      <p class="aviso">{{PW_COPIA_AVISO}}</p>
     </div>
 
     <!-- Importar el CSV de Google -->

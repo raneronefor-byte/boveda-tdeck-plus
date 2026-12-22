@@ -72,6 +72,16 @@ python3 -m venv ~/lector-venv
 
 El botón de arriba a la derecha cambia el idioma (español / English).
 
+### Con la copia de seguridad de Transferir
+
+Desde la versión v0.7.18 del T-Deck, en la web de Transferir (pestaña **«Copia»**) se descarga toda la bóveda en un
+solo archivo `.tar`, cifrada tal cual está. El lector la abre sin descomprimirla: en el paso 3, pulsa **«Copia
+(.tar)…»** y elige ese archivo. Lo demás es igual. Al abrirla, el lector comprueba con su `MANIFIESTO.txt` que
+llegó entera: si la descarga se cortó o algún archivo no coincide, avisa (E-LEC-23 o E-LEC-24) y abre lo que hay.
+
+También se puede descomprimir en la raíz de la microSD (crea `carpeta_segura/`) para recuperar la bóveda en el
+T-Deck.
+
 ## Qué se exporta
 
 | Casilla | Archivo |
@@ -114,6 +124,9 @@ Cada mensaje lleva un código (el mismo en los dos idiomas):
 | E-LEC-19 | Fallo inesperado: avisa abriendo una incidencia en GitHub (sin pegar contraseñas) |
 | E-LEC-20 | La clave de las grabaciones del archivo de claves está dañada: las grabaciones nuevas (desde la v0.7.17) no se exportan |
 | E-LEC-21 | Una grabación rápida no terminó de guardarse (se apagó mientras grababa): se exporta lo que se guardó |
+| E-LEC-22 | Ese archivo no es una copia de seguridad `.tar` que se pueda abrir |
+| E-LEC-23 | La copia de seguridad está incompleta (la descarga se cortó): se abre lo que hay |
+| E-LEC-24 | Algún archivo de la copia de seguridad no coincide con su `MANIFIESTO.txt`: se abre lo que hay |
 
 ## Seguridad
 

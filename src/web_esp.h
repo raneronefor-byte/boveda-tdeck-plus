@@ -53,6 +53,11 @@ const char *web_srv_error();                      // por qué no se encendió ("
 uint32_t web_srv_ult_peticion();                  // millis() de la última petición del navegador
 uint32_t web_srv_peticiones();                    // cuántas desde que se encendió
 int web_srv_clientes();                           // móviles conectados al punto de acceso
+enum EstadoAp : uint8_t { AP_NADIE = 0, AP_SIN_DIRECCION, AP_LISTO };
+EstadoAp web_srv_ap(int *rssi = nullptr);         // ¿quien se ha conectado tiene ya su dirección? (y su señal, dBm)
+// 20 s conectado y sin dirección (se dice una vez): 1 = su petición no llega; 2 = llega, pero no acepta la respuesta.
+uint8_t web_srv_aviso_ap();
+uint32_t web_srv_dhcp_directas();                 // respuestas DHCP directas enviadas desde que se encendió
 uint32_t web_srv_interna_min();                   // RAM interna libre mínima desde que se encendió
 uint32_t web_srv_interna_antes();                 // RAM interna libre justo antes de encender
 uint32_t web_srv_pila_control_min();              // pila libre mínima (bytes) de la tarea que enciende y apaga

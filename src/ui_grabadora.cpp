@@ -67,7 +67,7 @@ LV_FONT_DECLARE(font_iconos_26);
 #define GP_EMPIEZA_MAX_MS 150u           // (pruebas) desde la copia, sin nada que calcular: empieza antes
 #define RAP_ID        0xFFFFFFFEu      // el «id» de la grabación rápida al escucharla (no está en el índice)
 #define SYNC_CADA     4u               // bloques (~1 s): lo más que se pierde si se va la luz
-#define BATERIA_MIN   3400u            // mV: por debajo se para y se guarda
+#define BATERIA_MIN   3500u            // mV (V9: ya corregidos, bateria.h): por debajo se para y se guarda
 #define SALTO_S       10               // ±10 s
 #define COPIA_MARGEN  (1024u * 1024u)  // PSRAM que se deja libre además de la copia para escuchar
 static const uint32_t SEMILLA_PRUEBA = 0x6A7B8C9Du;
@@ -158,6 +158,13 @@ struct Rapida {
     // Pantalla
     lv_obj_t *aviso_rec, *rec_txt, *rec_nivel, *btn, *btn_ico, *btn_txt, *aviso, *info, *fila_ult, *escuchar,
         *descartar, *atras;
+    // (V9) El atajo del micrófono: dos pulsaciones graban desde cualquier pantalla.
+    uint8_t atajo_pend;      // 0 nada; 1 empezar en la Grabadora; 2 empezar una rápida (en cuanto se pueda)
+    bool atajo_prueba;       // (pruebas) el atajo actúa aunque corra una prueba y sin cambiar de pantalla
+    uint8_t atajo_ult;       // (pruebas) lo último que hizo el atajo (AtajoRes)
+    uint32_t atajo_t, usb_t; // cuándo se pidió; la última vez que se vio escribiendo por USB
+    lv_obj_t *nota;          // aviso corto encima de todo (con Transferir encendido no graba)
+    uint32_t nota_t;
 };
 
 // (V8) La subclave de la grabación abierta en «Escuchar», preparada en segundo plano al abrir su pantalla: así
@@ -2388,12 +2395,137 @@ static void crear_rap()
 
 void ui_grab_rapida_abrir() { mostrar(P_GRAB_RAPIDA); }
 
+// =====================================================================================================
+// (V9) El atajo del micrófono: dos pulsaciones seguidas graban desde cualquier pantalla
+//  - Con la bóveda abierta, a la Grabadora; en la pantalla de la contraseña (sin escribirla) o con la bóveda
+//    cerrada por detrás, a «Grabación rápida» (con sus límites). Grabando, otras dos paran (también con la luz
+//    apagada: la primera solo la enciende).
+//  - En la Grabadora y en «Grabación rápida» una pulsación sola ya empieza y para: allí la pareja no hace más.
+//  - Con Transferir encendido no graba y lo dice; escribiendo por USB, cancela la escritura y no graba; mientras
+//    corre una prueba de Diagnóstico, nada. Si suena una grabación, se para y empieza a grabar.
+// =====================================================================================================
+enum AtajoRes : uint8_t { AT_NADA = 0, AT_GRABADORA, AT_RAPIDA, AT_PARA, AT_USB, AT_TRANSFERIR, AT_NO_PUEDE };
+
+static void nota_mostrar(const char *t)
+{
+    Rapida &r = s_rap;
+    if (!r.nota) {
+        r.nota = lv_label_create(lv_layer_top());
+        lv_obj_set_width(r.nota, 280);
+        lv_label_set_long_mode(r.nota, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_bg_color(r.nota, C_TARJETA, 0);
+        lv_obj_set_style_bg_opa(r.nota, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(r.nota, C_AMBAR, 0);
+        lv_obj_set_style_border_width(r.nota, 2, 0);
+        lv_obj_set_style_radius(r.nota, 8, 0);
+        lv_obj_set_style_pad_all(r.nota, 10, 0);
+        lv_obj_set_style_text_color(r.nota, C_TEXTO, 0);
+        lv_obj_set_style_text_font(r.nota, fuente(T_NORMAL), 0);
+        lv_obj_clear_flag(r.nota, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_align(r.nota, LV_ALIGN_CENTER, 0, 0);
+    }
+    lv_label_set_text(r.nota, t);
+    lv_obj_clear_flag(r.nota, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(r.nota);
+    r.nota_t = millis() | 1u;
+}
+
+void ui_nota(const char *t)
+{
+    if (s_eg) nota_mostrar(t);
+}
+
+static void nota_paso()
+{
+    Rapida &r = s_rap;
+    if (r.nota && r.nota_t && millis() - r.nota_t > 3500) {
+        r.nota_t = 0;
+        lv_obj_add_flag(r.nota, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static AtajoRes atajo_micro(bool primera_tragada)
+{
+    Rapida &r = s_rap;
+    if (!r.atajo_prueba && (ui_bd_en_prueba() || ui_diag_en_marcha())) return AT_NADA;
+    PantallaId a = pantalla_actual();
+    bool en_grab = !r.atajo_prueba && (a == P_UT_GRAB || a == P_GRAB_RAPIDA);
+    if (en_grab && (!primera_tragada || s_dlg_abierto)) return AT_NADA;   // (la primera ya empezó o paró)
+    if (grabando()) {
+        grab_parar("");
+        return AT_PARA;
+    }
+    if (en_grab) return AT_NADA;
+    if (ui_usb_activo() || (r.usb_t && millis() - r.usb_t < 1500)) {   // (la primera ya la canceló)
+        ui_usb_cancelar();
+        r.usb_t = 0;
+        return AT_USB;
+    }
+    if (ui_transferir_activo()) {
+        nota_mostrar(TXT(ATAJO_CON_TRANSFERIR));
+        return AT_TRANSFERIR;
+    }
+    bool abierta = auth_sesion_abierta();
+    bool rapida = !abierta && ui_auth_rapida_disponible() &&
+                  (a == P_LOGIN || a == P_UT_TR || ui_auth_cerrada_detras() || r.atajo_prueba);
+    if (!abierta && !rapida) return AT_NO_PUEDE;   // (el asistente, la pregunta de seguridad, la espera…)
+    // Lo que suena se para (y su copia se suelta: la grabación necesita la memoria).
+    if (s_rep_sonando) rep_parar(true);
+    else if (s_cp.id && !s_cp_soltando) copia_soltar();
+    r.atajo_pend = abierta ? 1 : 2;
+    r.atajo_t = millis();
+    luz_encender();
+    if (!r.atajo_prueba) mostrar(abierta ? P_UT_GRAB : P_GRAB_RAPIDA);
+    return abierta ? AT_GRABADORA : AT_RAPIDA;
+}
+
+// Empieza en cuanto se pueda (lo que sonaba tarda un momento en soltarse). Si no se llegó a la pantalla (un editor
+// con cambios sin guardar preguntó antes), no graba.
+static void atajo_paso()
+{
+    Rapida &r = s_rap;
+    if (!r.atajo_pend) return;
+    PantallaId quiere = r.atajo_pend == 1 ? P_UT_GRAB : P_GRAB_RAPIDA;
+    if (!r.atajo_prueba && pantalla_actual() != quiere) {
+        r.atajo_pend = 0;
+        return;
+    }
+    bool libre = s_fase == G_PARADA && !s_rep_sonando && !s_rep_cerrando && !s_rep_ticket && !s_rc_ticket &&
+                 !s_br_ticket && !s_cp.id && !s_cp_ticket && !s_cp_soltando && !cripto_ocupado() &&
+                 (quiere == P_GRAB_RAPIDA || !ui_bd_ocupada());
+    if (!libre && millis() - r.atajo_t < 5000) return;
+    uint8_t cual = r.atajo_pend;
+    r.atajo_pend = 0;
+    if (cual == 1) grab_empezar(r.atajo_prueba);   // (si aún no se puede, lo dice en la pantalla)
+    else rap_empezar(r.atajo_prueba);
+}
+
+static void micro_paso()
+{
+    Rapida &r = s_rap;
+    if (ui_usb_activo()) r.usb_t = millis() | 1u;
+    bool trag = false;
+    uint8_t dobles = entrada_tomar_micro_doble(&trag);
+    uint8_t solas = entrada_tomar_micro();
+    // Una pulsación sola: en la Grabadora y en «Grabación rápida», empezar o parar (en las demás, nada).
+    if (solas && !s_dlg_abierto) {
+        PantallaId a = pantalla_actual();
+        if (s_micro_prueba || (!ui_bd_en_prueba() && a == P_UT_GRAB)) {
+            alternar_grabacion();
+        } else if (!ui_bd_en_prueba() && a == P_GRAB_RAPIDA) {
+            if (grabando()) grab_parar("");
+            else if (s_fase == G_PARADA) rap_empezar(false);
+        }
+    }
+    if (dobles) r.atajo_ult = atajo_micro(trag);
+    atajo_paso();
+    nota_paso();
+}
+
 static void grab_paso()
 {
-    // 1. La tecla del micrófono: solo en la pantalla de la Grabadora (en las demás no hace nada).
-    if (entrada_tomar_micro() &&
-        (s_micro_prueba || (!ui_bd_en_prueba() && pantalla_actual() == P_UT_GRAB && !s_dlg_abierto)))
-        alternar_grabacion();
+    // 1. La tecla del micrófono: una pulsación en las pantallas de grabar; dos, el atajo desde cualquiera.
+    micro_paso();
     // 2. En cuanto la grabación está apuntada en el índice cifrado (la rápida no lo necesita), empieza a escribir el
     //    audio. (V8) El escritor va por vueltas: se vuelve a lanzar cada vez que hay un bloque entero (o hay que
     //    terminar), y entre vuelta y vuelta la tarea de fondo queda libre para otros trabajos.
@@ -2587,6 +2719,11 @@ static void parar_todo_prueba()
 {
     s_carga = false;
     s_micro_prueba = s_rc_prueba = false;
+    if (s_eg) {
+        s_rap.atajo_prueba = false;
+        s_rap.atajo_pend = 0;
+        s_rap.usb_t = 0;
+    }
     s_libres_prueba = 0;
     s_limite_prueba = 0;
     s_forzar_flujo = false;
@@ -3313,6 +3450,55 @@ static bool gp_tecla(char *d, size_t n)
     char t[16];
     grab_tiempo(grab_ms(g.bytes), t, sizeof(t));
     snprintf(d, n, TXT(EMPIEZA_Y_PARA_CON_LA_TECLA), t);
+    return true;
+}
+
+// --- 4b. (V9) El atajo: dos pulsaciones graban, una no; otras dos paran -----------------------------------------
+static void pulsar_micro(uint32_t t)
+{
+    entrada_simular_micro_tecla(t);
+    pasos_durante(60);
+}
+
+static bool gp_atajo(char *d, size_t n)
+{
+    Rapida &r = s_rap;
+    BaseDatos *bd = ui_bd_datos();
+    size_t n0 = bd->grabaciones.size();
+    entrada_tomar_micro_doble(nullptr);   // (lo que hubiera de antes)
+    entrada_tomar_micro();
+    r.atajo_prueba = true;   // sin cambiar de pantalla, aunque corra esta prueba
+    r.atajo_ult = AT_NADA;
+    // a) Una sola, y dos separadas por más de medio segundo: nada.
+    uint32_t t = millis();
+    pulsar_micro(t);
+    pasos_durante(300);
+    pulsar_micro(t + 900);
+    pasos_durante(300);
+    if (s_fase != G_PARADA || r.atajo_ult != AT_NADA) return mal_g(d, n, TXT(ATAJO_P_UNA));
+    // b) Escribiendo por USB: las dos cancelan y no graban.
+    r.usb_t = millis() | 1u;
+    t = millis() + 2000;   // (lejos de las de antes)
+    pulsar_micro(t);
+    pulsar_micro(t + 250);
+    if (s_fase != G_PARADA || r.atajo_ult != AT_USB) return mal_g(d, n, TXT(ATAJO_P_USB));
+    // c) Dos seguidas: graba.
+    t += 2000;
+    pulsar_micro(t);
+    pulsar_micro(t + 250);
+    if (r.atajo_ult != AT_GRABADORA || !pasos_hasta([] { return s_fase == G_GRABANDO; }, 10000))
+        return mal_g(d, n, TXT(ATAJO_P_NO_GRABA), lv_label_get_text(s_g_aviso));
+    pasos_durante(700);
+    // d) Otras dos: para.
+    t = millis();
+    pulsar_micro(t);
+    pulsar_micro(t + 300);
+    if (r.atajo_ult != AT_PARA || !pasos_hasta([] { return s_fase == G_PARADA; }, 20000))
+        return mal_g(d, n, TXT(ATAJO_P_NO_PARA));
+    r.atajo_prueba = false;
+    if (bd->grabaciones.size() != n0 + 1 || bd->grabaciones.back().estado != GRAB_LISTA)
+        return mal_g(d, n, TXT(NO_APARECE_LA_GRABACION_NUEVA_EN));
+    snprintf(d, n, TXT(ATAJO_P_BIEN));
     return true;
 }
 
@@ -4115,6 +4301,7 @@ const Prueba PRUEBAS_GRAB_EQUIPO[] = {
     {TX_LA_COPIA_DESCIFRADA_A_CERO_AL, 0, en_prueba_g<gp_copia_cero>},
     {TX_EL_WAV_DE_LA_WEB_CABECERA_Y_CADA, 0, en_prueba_g<gp_wav>},
     {TX_TECLA_DEL_MICROFONO_EMPIEZA_Y, 0, en_prueba_g<gp_tecla>},
+    {TX_ATAJO_P_NOMBRE, 0, en_prueba_g<gp_atajo>},
     {TX_POCO_ESPACIO_EN_LA_MICROSD_Y, 0, en_prueba_g<gp_espacio>},
     {TX_BLOQUEAR_MIENTRAS_GRABA_SE, 0, en_prueba_g<gp_bloquear>},
     {TX_CORTE_DE_LUZ_MIENTRAS_GRABA_SE, 0, en_prueba_g<gp_corte>},

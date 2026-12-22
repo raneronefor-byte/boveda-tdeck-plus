@@ -13,6 +13,7 @@
 #include "board.h"
 #include "ajustes.h"
 #include "auth.h"
+#include "bateria.h"
 #include "crypto.h"
 #include "diag.h"
 #include "entrada.h"
@@ -183,7 +184,8 @@ static const IdTexto NOMBRE_PANTALLA[P_N] = {
     TX_TECLADO_USB, TX_PRUEBAS_DEL_TECLADO_USB, TX_CAMBIAR_LA_CONTRASENA, TX_CONTRASENAS_ANTIGUAS,
     TX_PANT_IDIOMA_INICIAL, TX_PANT_TECLADO_INICIAL, TX_IDIOMA_LANGUAGE, TX_PRUEBAS_DEL_IDIOMA,
     TX_TECLADO_Y_RATON, TX_PRUEBAS_DE_TECLADO_Y_RATON,
-    TX_SB_PRUEBAS_TITULO,
+    TX_SB_PRUEBAS_TITULO, TX_RAPIDA_TITULO, TX_VN_TITULO,
+    TX_BAT_TITULO,
 };
 static_assert(sizeof(NOMBRE_PANTALLA) / sizeof(NOMBRE_PANTALLA[0]) == P_N, "un nombre por pantalla");
 
@@ -328,7 +330,7 @@ lv_obj_t *cabecera(Pantalla &p, const char *icono, const char *titulo, lv_color_
 
     lv_obj_t *t = lv_label_create(barra);
     lv_obj_set_style_text_font(t, &font_es_18, 0);
-    lv_obj_set_width(t, ANCHO - x_titulo - 4);
+    lv_obj_set_width(t, ANCHO - x_titulo - 4 - ui_bateria_ancho());   // (V9) a la derecha, la batería
     lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
     lv_label_set_text(t, titulo);
     lv_obj_align(t, LV_ALIGN_LEFT_MID, x_titulo, 1);
@@ -831,12 +833,12 @@ static void crear_inicio()
     lv_obj_set_style_text_font(s_tiempo_ico, &font_tiempo_40, 0);
     lv_obj_set_style_text_color(s_tiempo_ico, C_TEXTO2, 0);
     lv_label_set_text(s_tiempo_ico, ICO_SOLNUBE);
-    lv_obj_set_pos(s_tiempo_ico, 214, 8);
+    lv_obj_set_pos(s_tiempo_ico, 166, 8);   // (V9) la esquina es de la batería
 
     s_temp = lv_label_create(s);
     lv_obj_set_style_text_font(s_temp, &font_es_22, 0);
     lv_label_set_text(s_temp, "--°");
-    lv_obj_set_pos(s_temp, 264, 16);
+    lv_obj_set_pos(s_temp, 212, 16);
 
     s_tiempo_txt = lv_label_create(s);
     lv_obj_set_style_text_font(s_tiempo_txt, &font_es_12, 0);
@@ -931,6 +933,8 @@ static void crear_ajustes()
 
     b = fila_lista(lista, p.grp, LV_SYMBOL_KEYBOARD, TXT(ACCESIBILIDAD));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_ACCESIBILIDAD);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_BATTERY_FULL, TXT(BAT_TITULO));   // (V9, 6.8)
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_BATERIA);
 
     b = fila_lista(lista, p.grp, LV_SYMBOL_EYE_OPEN, TXT(DIAGNOSTICO));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG);
@@ -1001,7 +1005,7 @@ static void crear_aj_idioma()
 // ---------------------------------------------------------------------------
 // Configuración → Accesibilidad
 // ---------------------------------------------------------------------------
-enum OpcAcc : uint8_t { A_PERS, A_LARGA, A_LARGA_MS, A_ENE, A_ATRAS, A_OJO, A_LETRA, A_BOLA, A_REBOTE, A_N };
+enum OpcAcc : uint8_t { A_PERS, A_LARGA, A_LARGA_MS, A_ENE, A_ATRAS, A_OJO, A_LETRA, A_BOLA, A_REBOTE, A_BORDE, A_N };
 static lv_obj_t *s_acc_btn[A_N], *s_acc_lbl[A_N];
 static const uint16_t LARGA_OPC[] = {400, 500, 600, 800, 1000, 1200};
 static const uint16_t REBOTE_OPC[] = {0, 150, 250, 400};
@@ -1044,6 +1048,7 @@ static void texto_opc_acc(OpcAcc o, char *b, size_t n)
         if (!a.rebote_ms) snprintf(b, n, TXT(IGNORAR_REPETICIONES), NO);
         else { segundos_txt(s, sizeof(s), a.rebote_ms); snprintf(b, n, TXT(IGNORAR_REPETICIONES_26C6DA), s); }
         break;
+    case A_BORDE:    snprintf(b, n, TXT(DESPLAZAR_EN_LOS_BORDES), ajustes_borde() ? SI : NO); break;
     default: b[0] = 0; break;
     }
 }
@@ -1082,6 +1087,7 @@ static void acc_cb(lv_event_t *e)
     case A_LETRA:    a.letra_grande = !a.letra_grande; rehacer = true; break;
     case A_BOLA:     a.vel_bola = (a.vel_bola + 1) % 3; break;
     case A_REBOTE:   a.rebote_ms = siguiente(REBOTE_OPC, a.rebote_ms); break;
+    case A_BORDE:    ajustes_set_borde(!ajustes_borde()); refrescar_acc(); return;   // (no va en ConfigAcc)
     default: break;
     }
     ajustes_set_acc(a);
@@ -1119,9 +1125,9 @@ static void crear_accesibilidad()
     lv_obj_set_style_text_color(s_acc_aviso_raw, C_AMBAR, 0);
     lv_label_set_text(s_acc_aviso_raw, TXT(AVISO_EL_TECLADO_NO_ESTA_EN_MODO));
 
-    static const char *ICO[A_N] = {
+    static const char *const ICO[A_N] = {
         LV_SYMBOL_KEYBOARD, LV_SYMBOL_EDIT, LV_SYMBOL_LOOP, LV_SYMBOL_PLUS, LV_SYMBOL_LEFT,
-        LV_SYMBOL_EYE_OPEN, LV_SYMBOL_BARS, LV_SYMBOL_SHUFFLE, LV_SYMBOL_STOP,
+        LV_SYMBOL_EYE_OPEN, LV_SYMBOL_BARS, LV_SYMBOL_SHUFFLE, LV_SYMBOL_STOP, LV_SYMBOL_DOWN,
     };
     for (int o = 0; o < A_N; o++) {
         s_acc_btn[o] = fila_lista(lista, p.grp, ICO[o], "");
@@ -1189,6 +1195,8 @@ static void crear_diag()
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_TECLADO);
     b = fila_lista(lista, p.grp, LV_SYMBOL_REFRESH, TXT(ULTIMO_REINICIO_Y_FALLO));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_DIAG_REINICIO);
+    b = fila_lista(lista, p.grp, LV_SYMBOL_BATTERY_FULL, TXT(BAT_TITULO));   // (V9, 6.8) la misma de Configuración
+    lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_BATERIA);
     b = fila_lista(lista, p.grp, LV_SYMBOL_LIST, TXT(INFORMACION_DEL_EQUIPO));
     lv_obj_add_event_cb(b, ir_a_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)P_INFO);
 
@@ -1622,6 +1630,47 @@ static void crear_indicadores()
         s_ind[m] = p;
         s_ind_lbl[m] = l;
     }
+    // (V9, 6.8) La batería: el último de la fila (en la esquina). Sin variable fija: es el último hijo.
+    lv_obj_t *b = lv_label_create(s_ind_cont);
+    lv_obj_set_height(b, 32);
+    lv_obj_set_style_text_color(b, C_TEXTO2, 0);
+    lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_pad_top(b, 7, 0);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_text(b, "");
+}
+
+// (V9, 6.8) El indicador de batería: el último hijo de la fila de avisos.
+static lv_obj_t *indicador_bateria() { return lv_obj_get_child(s_ind_cont, -1); }
+
+// Lo que ocupa el indicador (para dejarle sitio en las cabeceras): según lo que se muestra.
+lv_coord_t ui_bateria_ancho()
+{
+    const BatEstado *e = bateria_estado();
+    if (!e) return 0;
+    switch (e->cfg.mostrar) {
+    case BAT_VER_V: return 84;
+    case BAT_VER_AMBOS: return 64;
+    default: return 72;
+    }
+}
+
+static void actualizar_bateria()
+{
+    const BatEstado *e = bateria_estado();
+    lv_obj_t *b = indicador_bateria();
+    if (!e || !b) return;
+    char t[48];
+    bat_texto(*e, t, sizeof(t));
+    if (strcmp(lv_label_get_text(b), t)) {
+        bool dos = e->cfg.mostrar == BAT_VER_AMBOS && !e->cable;   // los dos: en dos líneas pequeñas
+        lv_obj_set_style_text_font(b, dos ? &font_es_12 : &font_es_14, 0);
+        lv_obj_set_style_pad_top(b, dos ? 2 : 7, 0);
+        lv_label_set_text(b, t);
+    }
+    lv_color_t c = e->cable ? C_TURQUESA : (e->pct >= 0 && e->pct < 10) ? C_ROJO
+                                          : (e->pct >= 0 && e->pct < 25) ? C_AMBAR : C_TEXTO2;
+    if (lv_obj_get_style_text_color(b, LV_PART_MAIN).full != c.full) lv_obj_set_style_text_color(b, c, 0);
 }
 
 static void actualizar_indicadores();
@@ -1666,6 +1715,7 @@ bool ui_prueba_avisos(char *d, size_t n)
 
 static void actualizar_indicadores()
 {
+    actualizar_bateria();
     // El candado (V7): solo con la bóveda cerrada de verdad por detrás y fuera de las pantallas del acceso. En
     // «Teclado y ratón», a la izquierda de su icono USB.
     bool ver = !auth_sesion_abierta() && ui_auth_cerrada_detras() && !pantalla_publica(s_actual);
@@ -1732,6 +1782,7 @@ static void crear_pantallas()
     crear_pantallas_transferir(); // Transferir por la web (Fase 7)
     crear_pantallas_usb();        // Escribir por USB: la capa de la cuenta atrás y Configuración → Teclado USB (V3)
     crear_pantallas_tr();         // Utilidades → Teclado y ratón (V6)
+    crear_pantalla_bateria();     // Configuración → Batería (V9)
 }
 
 // Cambiar el tamaño de letra, el botón Atrás, el ojo o el idioma rehace todas las pantallas
@@ -1935,6 +1986,7 @@ void ui_loop()
         }
     }
 
+    bateria_tick();   // (V9) mide cada 5 s y lleva la calibración por descarga
     actualizar_capa_superior();
     if (s_actual == P_DIAG_TECLAS) actualizar_diag_teclas();
     ui_cripto_loop();
@@ -1944,6 +1996,7 @@ void ui_loop()
     ui_ajustes_loop();
     ui_transferir_loop();
     ui_usb_loop();
+    ui_bateria_loop();
 
     uint32_t ahora = millis();
     if (ahora - s_ult_refresco >= 500) {

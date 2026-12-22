@@ -25,6 +25,7 @@
 #include "auth.h"
 #include "basedatos.h"
 #include "boveda.h"
+#include "copia_tar.h"
 #include "crypto.h"
 #include "entrada.h"
 #include "errores.h"
@@ -43,6 +44,7 @@
 #include "ui_interno.h"
 #include "utf8.h"
 #include "utilidades.h"
+#include "version.h"
 #include "web.h"
 #include "web_esp.h"
 
@@ -76,6 +78,16 @@ struct DatosTr {
     // Entrar aprobando en el T-Deck: el modo de esta vez y la petición del navegador.
     bool aprobar;
     Aprobacion apr;
+    // «Descargar copia de seguridad»: se pide desde el navegador, se aprueba en el T-Deck y se baja con un enlace
+    // de un solo uso (el navegador la baja él solo, sin la cabecera de la sesión).
+    Aprobacion copia_apr;
+    bool copia_sin;                       // sin grabaciones
+    uint8_t copia_llave[WEB_SESION_TAM];  // el enlace
+    uint32_t copia_llave_t;               // cuándo se aprobó (0 = no hay enlace)
+    volatile bool copia_enviando;         // se está descargando: no se guarda nada
+    volatile uint32_t copia_enviados_kb;
+    uint32_t copia_total_kb, copia_archivos;
+    volatile uint8_t copia_fin;           // 1 = se envió entera, 2 = se cortó (para el aviso del T-Deck)
 };
 
 static EstadoTr s_tr = TR_PARADO;
@@ -495,6 +507,177 @@ static void bajar_grabacion(BaseDatos &bd, PeticionWeb &p)
     enviar(r);
 }
 
+// --- Descargar copia de seguridad ----------------------------------------------------------------------------
+// Toda la carpeta de la bóveda en un .tar, cifrada tal cual está (copia_tar.cpp). La tarea del servidor la lee de
+// la microSD por trozos mientras la envía; entretanto no se guarda nada (ui_transferir_copia_en_marcha).
+#define COPIA_ENLACE_MS (60u * 1000u)
+struct EnvioCopia {
+    CopiaTar *t;
+    DatosTr *d;
+    uint64_t enviados;
+    bool acabada;
+};
+
+static size_t trozo_copia(void *ctx, const uint8_t **datos, bool *error)
+{
+    EnvioCopia *e = (EnvioCopia *)ctx;
+    size_t k = copia_tar_trozo(e->t, datos, error);
+    e->enviados += k;
+    e->d->copia_enviados_kb = (uint32_t)(e->enviados / 1024u);
+    if (!k && !*error) e->acabada = true;
+    return k;
+}
+
+static void fin_copia(void *ctx)
+{
+    EnvioCopia *e = (EnvioCopia *)ctx;
+    copia_tar_cerrar(e->t);
+    e->d->copia_fin = e->acabada ? 1 : 2;
+    e->d->copia_enviando = false;
+    mem_liberar(e);
+}
+
+// La grabación que se está grabando no entra (le falta el final).
+static bool copia_excluir(const char *rel)
+{
+    static const char G[] = "grabaciones/";
+    if (strncmp(rel, G, sizeof(G) - 1)) return false;
+    BaseDatos *bd = ui_bd_datos();
+    if (!bd) return false;
+    for (size_t i = 0; i < bd->grabaciones.size(); i++) {
+        const GrabacionBd &g = bd->grabaciones[i];
+        if (g.estado != GRAB_GRABANDO) continue;
+        char r[SS_RUTA_MAX];
+        snprintf(r, sizeof(r), "%s%s.bvg", G, g.fid);
+        if (!strcmp(r, rel)) return true;
+    }
+    return false;
+}
+
+// POST /api/copia/pedir {"sin":true|false}: el T-Deck pregunta «¿Dejar descargar la copia?».
+static void copia_pedir(PeticionWeb &p)
+{
+    if (pantalla_actual() != P_TR_WEB && !s_prueba) {
+        enviar_error(409, TXT(ABRE_TRANSFERIR_EN_EL_TDECK_PARA));
+        return;
+    }
+    if (s_d->copia_enviando) {
+        enviar_error(409, TXT(COPIA_YA_SE_ESTA_DESCARGANDO));
+        return;
+    }
+    uint8_t az[WEB_APR_AZAR];
+    if (!trng_llenar(az, sizeof(az))) {
+        enviar_error(503, TXT(EL_GENERADOR_ALEATORIO_DEL_T));
+        return;
+    }
+    uint32_t espera = 0;
+    ResPedir rp = web_apr_pedir(s_d->copia_apr, az, millis(), &espera);
+    cripto_borrar(az, sizeof(az));
+    if (rp == PEDIR_OK) {
+        s_d->copia_sin = p.cuerpo && strstr(p.cuerpo, "\"sin\":true");
+        cripto_borrar(s_d->copia_llave, sizeof(s_d->copia_llave));
+        s_d->copia_llave_t = 0;
+    }
+    RespuestaWeb r;
+    if (rp == PEDIR_BLOQUEADO) web_espera(r, espera);
+    else if (rp == PEDIR_OCUPADO) web_error(r, 409, TXT(YA_HAY_UNA_PETICION_ESPERANDO));
+    else web_apr_respuesta_pedir(r, s_d->copia_apr);
+    enviar(r);
+    pintar_web();
+}
+
+// POST /api/copia/pedido {"pide":"…"}: la respuesta del T-Deck. Si dijo que sí: {"descargar":"<hex>"}, el enlace
+// de un solo uso (vale COPIA_ENLACE_MS).
+static void copia_pedido(PeticionWeb &p)
+{
+    uint8_t id[WEB_SESION_TAM];
+    if (!web_apr_leer(p.cuerpo, p.n, id)) {
+        enviar_error(400, TXT(LOS_DATOS_LLEGARON_MAL_VUELVE_A));
+        return;
+    }
+    EstadoApr e = web_apr_consultar(s_d->copia_apr, id, millis());
+    cripto_borrar(id, sizeof(id));
+    RespuestaWeb r;
+    if (e == APR_ESPERA) {
+        web_apr_respuesta_espera(r);
+        enviar(r);
+        return;
+    }
+    if (e == APR_RECHAZADA) {
+        enviar_error(403, TXT(EN_EL_TDECK_HAN_DICHO_QUE_NO));
+        return;
+    }
+    if (e != APR_APROBADA) {
+        enviar_error(403, TXT(COPIA_ENLACE_YA_NO_VALE));
+        return;
+    }
+    if (!trng_llenar(s_d->copia_llave, sizeof(s_d->copia_llave))) {
+        enviar_error(503, TXT(EL_GENERADOR_ALEATORIO_DEL_T));
+        return;
+    }
+    s_d->copia_llave_t = millis() | 1u;
+    char hex[WEB_SESION_TXT], json[80];
+    web_hex(s_d->copia_llave, sizeof(s_d->copia_llave), hex);
+    int k = snprintf(json, sizeof(json), "{\"descargar\":\"%s\"}", hex);
+    cripto_borrar(hex, sizeof(hex));
+    r.estado = 200;
+    r.cuerpo = (char *)mem_reservar((size_t)k + 1);
+    if (r.cuerpo) {
+        memcpy(r.cuerpo, json, (size_t)k + 1);
+        r.n = (size_t)k;
+    }
+    cripto_borrar(json, sizeof(json));
+    enviar(r);
+}
+
+// GET /api/copia?d=<hex>: con la sesión abierta y el enlace aprobado hace menos de COPIA_ENLACE_MS (una sola vez).
+static void copia_bajar(PeticionWeb &p)
+{
+    uint8_t llave[WEB_SESION_TAM];
+    const char *q = strncmp(p.query, "d=", 2) ? nullptr : p.query + 2;
+    bool ok = q && web_hex_leer(q, llave, sizeof(llave)) && s_d->copia_llave_t &&
+              millis() - s_d->copia_llave_t < COPIA_ENLACE_MS && web_sesion_quedan_ms(s_ses, millis()) > 0 &&
+              cripto_iguales(llave, s_d->copia_llave, sizeof(llave));
+    cripto_borrar(llave, sizeof(llave));
+    cripto_borrar(s_d->copia_llave, sizeof(s_d->copia_llave));   // (de un solo uso, valga o no)
+    s_d->copia_llave_t = 0;
+    if (!ok) {
+        enviar_error(403, TXT(COPIA_ENLACE_YA_NO_VALE));
+        return;
+    }
+    uint32_t err_desde = err_ultimo();
+    EnvioCopia *e = (EnvioCopia *)mem_reservar(sizeof(EnvioCopia));
+    CopiaTar *t = e ? copia_tar_abrir(ui_bd_carpeta(), s_d->copia_sin, copia_excluir, ui_bd_ahora()) : nullptr;
+    if (!t) {
+        mem_liberar(e);
+        enviar_error(500, TXT(COPIA_E_LEER));
+        registro_error_grave(TXT(COPIA_E_LEER), err_desde);
+        return;
+    }
+    e->t = t;
+    e->d = s_d;
+    s_d->copia_archivos = copia_tar_archivos(t);
+    s_d->copia_total_kb = (uint32_t)(copia_tar_bytes(t) / 1024u);
+    s_d->copia_enviados_kb = 0;
+    s_d->copia_fin = 0;
+    s_d->copia_enviando = true;
+    char nombre[64];
+    snprintf(nombre, sizeof(nombre), s_d->copia_sin ? NO_T("boveda-copia-sin-grabaciones-v%s.tar")
+                                                    : NO_T("boveda-copia-v%s.tar"), BOVEDA_VERSION);
+    web_disposicion(nombre, p.disposicion, sizeof(p.disposicion));
+    p.trozo = trozo_copia;
+    p.fin = fin_copia;
+    p.ctx = e;
+    p.tipo = "application/x-tar";
+    entrada_marcar_actividad();
+    RespuestaWeb r;
+    r.estado = 200;   // (sin cuerpo: va por trozos)
+    enviar(r);
+    pintar_web();
+}
+
+bool ui_transferir_copia_en_marcha() { return s_d && s_d->copia_enviando; }
+
 static void borrar_subido()
 {
     if (!s_fid_nuevo[0]) return;
@@ -648,6 +831,11 @@ static void procesar_peticion()
         return;
     }
     if (ui_bd_ocupada()) return;   // se espera a que termine de guardar (o de abrir)
+    // La copia de seguridad la baja el navegador él solo (sin la cabecera de la sesión): vale el enlace aprobado.
+    if (!p.post && !strcmp(p.ruta, "/api/copia")) {
+        copia_bajar(p);
+        return;
+    }
     // Lo demás, con la sesión abierta (y cuenta como uso del T-Deck para el bloqueo automático, 5.7).
     EstadoSesion es = p.con_token ? web_sesion_comprobar(s_ses, p.token, millis()) : SES_NINGUNA;
     if (es != SES_VALIDA) {
@@ -677,6 +865,14 @@ static void procesar_peticion()
     }
     if (!p.post && !strcmp(p.ruta, "/api/grabacion")) {
         bajar_grabacion(*bd, p);
+        return;
+    }
+    if (p.post && !strcmp(p.ruta, "/api/copia/pedir")) {
+        copia_pedir(p);
+        return;
+    }
+    if (p.post && !strcmp(p.ruta, "/api/copia/pedido")) {
+        copia_pedido(p);
         return;
     }
     PeticionApi pa = {p.post, p.ruta, p.query, p.cuerpo, p.n, ui_bd_ahora()};
@@ -920,6 +1116,17 @@ static void procesar_arranque()
         }
         uint32_t ult = web_srv_ult_peticion();
         if (despues(s_t_uso, ult)) ult = s_t_uso;
+        if (s_d && s_d->copia_enviando) {   // la descarga cuenta como uso (también de la sesión y del bloqueo
+            s_t_uso = ahora;                 // automático) y no se apaga a los 30 min; «Detener» sí la corta
+            if (s_ses.abierta) s_ses.ult_uso = ahora;
+            entrada_marcar_actividad();
+            break;
+        }
+        if (s_d && s_d->copia_fin) {   // la descarga ha terminado (la tarea del servidor no toca la pantalla)
+            ui_nota(s_d->copia_fin == 1 ? TXT(COPIA_ENVIADA) : TXT(COPIA_CORTADA));
+            s_d->copia_fin = 0;
+            pintar_web();
+        }
         MotivoApagado m = web_ap_apagar(s_t_inicio, ult, ahora);
         if (m == WA_INACTIVO) detener(TXT(SE_APAGO_SOLO_10_MIN_SIN_USARLO));
         else if (m == WA_MAXIMO) detener(TXT(SE_APAGO_SOLO_LLEVA_ENCENDIDO_30));
@@ -1199,15 +1406,36 @@ static void pintar_modo(bool https)
 // deja entrar a nadie).
 static void pintar_aprobar(TrV5 *x, bool activo)
 {
-    bool hay = activo && s_d && s_d->aprobar && web_apr_pendiente(s_d->apr, millis());
-    ver(x->apr, hay);
-    if (!hay) {
+    // Lo que el navegador está esperando: entrar o (con la sesión abierta) descargar la copia de seguridad.
+    bool entrar = activo && s_d && s_d->aprobar && web_apr_pendiente(s_d->apr, millis());
+    bool copia = !entrar && activo && s_d && web_apr_pendiente(s_d->copia_apr, millis());
+    bool bajando = activo && s_d && s_d->copia_enviando;
+    ver(x->apr, entrar || copia || bajando);
+    ver(x->apr_si, !bajando);
+    ver(x->apr_no, !bajando);
+    if (!entrar && !copia && !bajando) {
         x->apr_visto = false;
         return;
     }
-    char t[120];
-    snprintf(t, sizeof(t), TXT(DEJAR_ENTRAR_AL_NAVEGADOR_N), (unsigned)s_d->apr.numero);
+    char t[300];
+    if (bajando) {
+        char a[24], b[24];
+        texto_tamano((uint64_t)s_d->copia_enviados_kb * 1024u, a, sizeof(a));
+        texto_tamano((uint64_t)s_d->copia_total_kb * 1024u, b, sizeof(b));
+        snprintf(t, sizeof(t), TXT(COPIA_DESCARGANDO), a, b);
+        pintar(x->apr_txt, C_AMBAR, t);
+        x->apr_visto = false;
+        return;
+    }
+    if (entrar) {
+        snprintf(t, sizeof(t), TXT(DEJAR_ENTRAR_AL_NAVEGADOR_N), (unsigned)s_d->apr.numero);
+    } else {
+        snprintf(t, sizeof(t), TXT(COPIA_DEJAR_DESCARGAR),
+                 s_d->copia_sin ? TXT(COPIA_TIPO_SIN_GRABACIONES) : TXT(COPIA_TIPO_COMPLETA),
+                 (unsigned)s_d->copia_apr.numero);
+    }
     pintar(x->apr_txt, C_AMBAR, t);
+    texto_boton(x->apr_si, entrar ? TXT(SI_DEJAR_ENTRAR) : TXT(COPIA_SI_DEJAR));
     if (!x->apr_visto) {
         x->apr_visto = true;
         lv_group_focus_obj(x->apr_no);
@@ -1219,7 +1447,8 @@ static void apr_cb(lv_event_t *e)
 {
     if (!s_d || s_tr != TR_ACTIVO) return;
     bool si = (uintptr_t)lv_event_get_user_data(e) != 0;
-    web_apr_responder(s_d->apr, si, millis());
+    if (s_d->aprobar && web_apr_pendiente(s_d->apr, millis())) web_apr_responder(s_d->apr, si, millis());
+    else web_apr_responder(s_d->copia_apr, si, millis());
     pintar_web();
 }
 
@@ -1255,8 +1484,14 @@ static void pintar_web()
         if (despues(s_t_uso, ult)) ult = s_t_uso;
         char d[16];
         duracion(web_ap_quedan_ms(s_t_inicio, ult, ahora), d, sizeof(d));
-        int cl = web_srv_clientes();
-        const char *ses = s_ses.abierta ? TXT(NAVEGADOR_DENTRO) : (cl > 0 ? TXT(MOVIL_CONECTADO) : TXT(ESPERANDO_AL_MOVIL));
+        int rssi = 0;
+        EstadoAp ap = web_srv_ap(&rssi);
+        char pide[80];
+        snprintf(pide, sizeof(pide), TXT(AP_ESPERANDO_DIRECCION), rssi);
+        const char *ses = s_ses.abierta            ? TXT(NAVEGADOR_DENTRO)
+                          : ap == AP_LISTO         ? TXT(MOVIL_CONECTADO)
+                          : ap == AP_SIN_DIRECCION ? pide
+                                                   : TXT(ESPERANDO_AL_MOVIL);
         char f[48] = "";
         if (fallos()) snprintf(f, sizeof(f), TXT(FALLOS_DE_2), (unsigned)fallos(), (unsigned)auth_config().limite_fallos);
         snprintf(t, sizeof(t), TXT(ENCENDIDO_SE_APAGA_EN), ses, d, f);
@@ -1348,12 +1583,19 @@ static void refrescar_web()
     if (ahora - s_w_t < 500) return;
     s_w_t = ahora;
     if (s_tr == TR_ACTIVO) {
-        int cl = web_srv_clientes();
+        int cl = web_srv_ap() == AP_LISTO ? 1 : 0;   // (conectado y con su dirección)
         if (cl > 0 && s_w_clientes == 0 && !s_w_paso2 && !s_w_auto) {
             s_w_paso2 = true;   // el móvil ya está en la red: toca abrir la página
             s_w_auto = true;
         }
         s_w_clientes = cl;
+        uint8_t av = web_srv_aviso_ap();
+        if (av && !s_prueba) {   // conectado y sin dirección: se dice y se deja un informe en la tarjeta
+            const char *que = av == 2 ? TXT(AP_NO_LLEGA_LA_DIRECCION) : TXT(AP_NO_PIDE_DIRECCION);
+            uint32_t u = err_ultimo();
+            registro_error_grave(que, u ? u - 1 : 0);
+            ui_nota(que);
+        }
     }
     pintar_web();
 }

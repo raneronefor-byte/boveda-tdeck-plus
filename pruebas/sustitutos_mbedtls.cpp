@@ -27,6 +27,7 @@ const mbedtls_md_info_t *mbedtls_md_info_from_type(mbedtls_md_type_t t)
 
 void mbedtls_md_init(mbedtls_md_context_t *c)
 {
+    c->md = nullptr;
     c->mac = nullptr;
     c->digest = "SHA256";
     c->largo = 32;
@@ -36,11 +37,19 @@ void mbedtls_md_free(mbedtls_md_context_t *c)
 {
     if (c->mac) EVP_MAC_CTX_free((EVP_MAC_CTX *)c->mac);
     c->mac = nullptr;
+    if (c->md) EVP_MD_CTX_free((EVP_MD_CTX *)c->md);
+    c->md = nullptr;
 }
 
 int mbedtls_md_setup(mbedtls_md_context_t *c, const mbedtls_md_info_t *info, int hmac)
 {
-    if (!info || !hmac) return -1;
+    if (!info) return -1;
+    if (!hmac) {   // SHA-256 por partes
+        c->digest = info_de(info)->digest;
+        c->largo = info_de(info)->largo;
+        c->md = EVP_MD_CTX_new();
+        return c->md ? 0 : -1;
+    }
     EVP_MAC *mac = EVP_MAC_fetch(nullptr, "HMAC", nullptr);
     if (!mac) return -1;
     c->mac = EVP_MAC_CTX_new(mac);
@@ -200,4 +209,20 @@ int mbedtls_ecp_mul(mbedtls_ecp_group *g, mbedtls_ecp_point *r, const mbedtls_mp
     EVP_PKEY_free(q);
     EVP_PKEY_free(k);
     return ok ? 0 : -0x4C80;   // MBEDTLS_ERR_ECP_INVALID_KEY
+}
+
+int mbedtls_md_starts(mbedtls_md_context_t *c)
+{
+    return c->md && EVP_DigestInit_ex((EVP_MD_CTX *)c->md, EVP_get_digestbyname(c->digest), nullptr) == 1 ? 0 : -1;
+}
+
+int mbedtls_md_update(mbedtls_md_context_t *c, const unsigned char *in, size_t n)
+{
+    return c->md && EVP_DigestUpdate((EVP_MD_CTX *)c->md, in, n) == 1 ? 0 : -1;
+}
+
+int mbedtls_md_finish(mbedtls_md_context_t *c, unsigned char *out)
+{
+    unsigned int l = 0;
+    return c->md && EVP_DigestFinal_ex((EVP_MD_CTX *)c->md, out, &l) == 1 ? 0 : -1;
 }

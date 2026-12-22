@@ -138,14 +138,4 @@ void sonido_loop()
     }
 }
 
-// --- Batería -----------------------------------------------------------------------------------------
-bool bateria_leer_mv(uint32_t *mv)
-{
-    cripto_adc_tomar();   // el TRNG usa el ADC: nunca a la vez
-    analogSetPinAttenuation(BOARD_BAT_ADC, ADC_11db);
-    uint32_t s = 0;
-    for (int i = 0; i < 8; i++) s += analogReadMilliVolts(BOARD_BAT_ADC);
-    cripto_adc_soltar();
-    *mv = s / 8 * 2;   // divisor 1:2 de la placa
-    return *mv > 1000 && *mv < 5500;
-}
+// --- Batería: en bateria_esp.cpp (V9, con la calibración de fábrica del ADC y el factor) ---------------------

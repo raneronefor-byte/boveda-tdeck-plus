@@ -7,6 +7,7 @@
 #include "idioma.h"
 #include "textos.h"
 #include "utilidades.h"
+#include "bateria.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -1017,20 +1018,28 @@ EstadoSol sol_horas(int y, int m, int d, double lat, double lon, double *salida,
 // =====================================================================================================
 // 8. Estado del equipo
 // =====================================================================================================
-int bateria_porcentaje(uint32_t mv)
+// Curva de una batería de litio (LiPo de una celda) con poca carga: mV de verdad del 100 % al 0 %, de 5 en 5
+// (bateria.h). La de cada batería, tras calibrarla, va en la NVS.
+const uint16_t BAT_CURVA_LITIO[BAT_PUNTOS] = {4200, 4150, 4110, 4080, 4020, 3980, 3950, 3910, 3870, 3850, 3840,
+                                              3820, 3800, 3790, 3770, 3750, 3730, 3710, 3690, 3610, 3270};
+
+int bat_pct_curva(uint32_t mv, const uint16_t curva[BAT_PUNTOS])
 {
-    // Curva típica de descarga de una batería LiPo (sin carga).
-    static const uint16_t MV[] = {4200, 4100, 4000, 3900, 3800, 3700, 3600, 3500, 3400, 3300};
-    static const uint8_t PC[] = {100, 88, 77, 63, 47, 30, 14, 6, 2, 0};
-    if (mv >= MV[0]) return 100;
-    for (size_t i = 1; i < sizeof(MV) / sizeof(MV[0]); i++) {
-        if (mv >= MV[i]) {
-            double f = (double)(mv - MV[i]) / (MV[i - 1] - MV[i]);
-            return (int)(PC[i] + f * (PC[i - 1] - PC[i]) + 0.5);
+    if (mv >= curva[0]) return 100;
+    if (mv <= curva[BAT_PUNTOS - 1]) return 0;
+    for (int i = 1; i < BAT_PUNTOS; i++) {
+        if (mv >= curva[i]) {
+            uint32_t arriba = curva[i - 1], abajo = curva[i];
+            int pct_arriba = 100 - 5 * (i - 1), pct_abajo = 100 - 5 * i;
+            if (arriba == abajo) return pct_arriba;
+            double f = (double)(mv - abajo) / (double)(arriba - abajo);
+            return (int)(pct_abajo + f * (pct_arriba - pct_abajo) + 0.5);
         }
     }
     return 0;
 }
+
+int bateria_porcentaje(uint32_t mv) { return bat_pct_curva(mv, BAT_CURVA_LITIO); }
 
 void texto_tamano(uint64_t bytes, char *out, size_t n)
 {

@@ -7,8 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "autoprueba.h"
+#include "bateria.h"
 #include "crypto.h"
 #include "idioma.h"
+#include "memoria.h"
 #include "textos.h"
 #include "utilidades.h"
 
@@ -578,8 +580,8 @@ static bool t_sol(char *d, size_t n)
 // --- 8. Equipo --------------------------------------------------------------------------------------------------------------
 static bool t_equipo_calculos(char *d, size_t n)
 {
-    if (bateria_porcentaje(4250) != 100 || bateria_porcentaje(4200) != 100 || bateria_porcentaje(3300) != 0 ||
-        bateria_porcentaje(3000) != 0 || bateria_porcentaje(3700) != 30)
+    if (bateria_porcentaje(4250) != 100 || bateria_porcentaje(4200) != 100 || bateria_porcentaje(3270) != 0 ||
+        bateria_porcentaje(3000) != 0 || bateria_porcentaje(3800) != 40)
         return mal(d, n, TXT(PORCENTAJE_DE_BATERIA_MAL_4_2_V));
     for (uint32_t mv = 3000; mv < 4300; mv += 10)
         if (bateria_porcentaje(mv + 10) < bateria_porcentaje(mv)) return mal(d, n, TXT(EL_PORCENTAJE_BAJA_AL_SUBIR_LA));
@@ -593,6 +595,137 @@ static bool t_equipo_calculos(char *d, size_t n)
             return mal(d, n, TXT(BYTES_SE_ESCRIBEN_DEBERIA_SER), (unsigned long long)c.b, t, esperado);
     }
     snprintf(d, n, TXT(BATERIA_3_7_V_30_TARJETA_29_7_GB));
+    return true;
+}
+
+// --- 8b. Indicador de batería (V9): media, filtro, cable, carga, curva de una descarga -------------------------------
+static BatConfig bat_cfg_prueba()
+{
+    BatConfig c;
+    memset(&c, 0, sizeof(c));
+    c.version = BAT_CONFIG_VERSION;
+    c.factor = BAT_FACTOR_DEF;
+    return c;
+}
+
+// Varias lecturas iguales, una cada 5 s (como el T-Deck).
+static uint32_t bat_leer_varias(BatEstado &e, uint32_t crudo, bool carga, uint32_t t, uint32_t veces)
+{
+    for (uint32_t i = 0; i < veces; i++, t += 5000) bat_nueva_lectura(e, crudo, carga, t);
+    return t;
+}
+
+static bool t_bat_medida(char *d, size_t n)
+{
+    // La media sin las más raras: 64 lecturas con 6 disparatadas dan lo mismo que sin ellas.
+    uint16_t v[64];
+    for (int i = 0; i < 64; i++) v[i] = (uint16_t)(3900 + (i % 5) - 2);
+    v[3] = 100; v[10] = 4095; v[20] = 0; v[33] = 5000; v[40] = 2000; v[50] = 4400;
+    uint32_t m = bat_media_recortada(v, 64);
+    if (m < 3898 || m > 3902) return mal(d, n, TXT(BAT_P_MEDIA), (unsigned long)m);
+    // La corrección: ×1,05 por defecto; «Batería llena ahora» con 4000 crudos = 4,20 V → 10 500.
+    BatConfig c = bat_cfg_prueba();
+    if (bat_corregir(c, 4000) != 4200) return mal(d, n, TXT(BAT_P_CORREGIR), (unsigned long)bat_corregir(c, 4000));
+    uint16_t f = 0;
+    if (!bat_factor_llena(4000, &f) || f != 10500 || bat_factor_llena(3000, &f) || bat_factor_llena(5000, &f))
+        return mal(d, n, TXT(BAT_P_LLENA));
+    // El filtro: una lectura rara no mueve casi nada y, pasado el primer minuto, sin cable nunca sube.
+    BatEstado e;
+    bat_reiniciar(e, c);
+    uint32_t t = bat_leer_varias(e, 3800, false, 1000, 14);   // 70 s: ya no es el primer minuto
+    int p0 = e.pct;
+    uint16_t mv0 = e.mv;
+    if (!e.leido || p0 < 0 || mv0 < 3950 || mv0 > 4040) return mal(d, n, TXT(BAT_P_PRIMERA), (int)p0, (unsigned)mv0);
+    t = bat_leer_varias(e, 4150, false, t, 1);   // una que sube mucho (sin cable)
+    if (e.pct > p0 || e.mv > mv0) return mal(d, n, TXT(BAT_P_SUBE), (int)e.pct, (int)p0);
+    t = bat_leer_varias(e, 3500, false, t, 1);   // una que baja mucho: solo baja un poco
+    if (p0 - e.pct > 3) return mal(d, n, TXT(BAT_P_SALTO), (int)p0, (int)e.pct);
+    t = bat_leer_varias(e, 3700, false, t, 60);   // la batería baja de verdad: el porcentaje la sigue
+    if (e.pct >= p0) return mal(d, n, TXT(BAT_P_NO_BAJA), (int)p0, (int)e.pct);
+    snprintf(d, n, TXT(BAT_P_MEDIDA_BIEN), (int)p0, (int)e.pct);
+    return true;
+}
+
+static bool t_bat_cable_carga(char *d, size_t n)
+{
+    BatConfig c = bat_cfg_prueba();
+    BatEstado e;
+    bat_reiniciar(e, c);
+    uint32_t t = bat_leer_varias(e, 3850, false, 1000, 14);
+    // Con el cable: rayo y «con cable», sin número.
+    t = bat_leer_varias(e, 4470, false, t, 1);
+    char txt[48];
+    bat_texto(e, txt, sizeof(txt));
+    if (!e.cable || e.leido || !strstr(txt, TXT(BAT_CON_CABLE)) || strcmp(bat_icono(e), "\xEF\x83\xA7"))
+        return mal(d, n, TXT(BAT_P_CABLE), txt);
+    t = bat_leer_varias(e, 4280, false, t, 2);   // entre los dos umbrales: sigue con cable
+    if (!e.cable) return mal(d, n, TXT(BAT_P_CABLE_BAILA));
+    // Al quitarlo, unos segundos sin número (se asienta) y luego vuelve.
+    t = bat_leer_varias(e, 3950, false, t, 1);
+    if (e.cable || e.leido) return mal(d, n, TXT(BAT_P_SIN_CABLE));
+    t = bat_leer_varias(e, 3950, false, t, 4);
+    if (!e.leido || e.pct < 0) return mal(d, n, TXT(BAT_P_VUELVE));
+    // Con carga (Wi-Fi, grabar): baja 200 mV, pero se compensa; al acabar, 20 s sin leer y sigue igual.
+    t = bat_leer_varias(e, 3950, false, t, 14);
+    int p0 = e.pct;
+    t = bat_leer_varias(e, 3750, true, t, 30);
+    if (p0 - e.pct > 2) return mal(d, n, TXT(BAT_P_CARGA), (int)p0, (int)e.pct);
+    t = bat_leer_varias(e, 3950, false, t, 10);
+    if (p0 - e.pct > 2 || e.pct > p0) return mal(d, n, TXT(BAT_P_CARGA), (int)p0, (int)e.pct);
+    // El texto, según lo elegido.
+    e.cfg.mostrar = BAT_VER_V;
+    bat_texto(e, txt, sizeof(txt), true);
+    char coma = idioma_coma_decimal();
+    if (!strchr(txt, coma) || !strstr(txt, NO_T(" V"))) return mal(d, n, TXT(BAT_P_TEXTO), txt);
+    e.cfg.mostrar = BAT_VER_PCT;
+    bat_texto(e, txt, sizeof(txt), true);
+    if (!strchr(txt, '%')) return mal(d, n, TXT(BAT_P_TEXTO), txt);
+    snprintf(d, n, TXT(BAT_P_CABLE_BIEN), (int)p0);
+    return true;
+}
+
+static bool t_bat_curva_en(char *d, size_t n, uint16_t *mv, uint16_t *trabajo, const size_t N);
+static bool t_bat_curva(char *d, size_t n)
+{
+    // Una descarga falsa de 300 minutos: de 4,05 V a 3,30 V crudos, con huecos y un salto suelto.
+    const size_t N = 300;
+    uint16_t *mv = (uint16_t *)mem_reservar(3 * N * sizeof(uint16_t));   // (la PSRAM en el T-Deck)
+    if (!mv) return mal(d, n, TXT(BAT_SIN_MEMORIA));
+    bool ok = t_bat_curva_en(d, n, mv, mv + N, N);
+    mem_liberar(mv);
+    return ok;
+}
+
+static bool t_bat_curva_en(char *d, size_t n, uint16_t *mv, uint16_t *trabajo, const size_t N)
+{
+    for (size_t i = 0; i < N; i++) mv[i] = (uint16_t)(4050 - (750 * i) / (N - 1));
+    mv[17] = 0; mv[80] = 0; mv[81] = 0; mv[150] = 4300;
+    uint16_t curva[BAT_PUNTOS];
+    if (!bat_calcular_curva(mv, N, curva, trabajo)) return mal(d, n, TXT(BAT_P_CURVA_NO));
+    for (int k = 1; k < BAT_PUNTOS; k++)
+        if (curva[k] > curva[k - 1]) return mal(d, n, TXT(BAT_P_CURVA_SUBE), k);
+    if (curva[0] < 4030 || curva[0] > 4050 || curva[BAT_PUNTOS - 1] < 3300 || curva[BAT_PUNTOS - 1] > 3330)
+        return mal(d, n, TXT(BAT_P_CURVA_EXTREMOS), (unsigned)curva[0], (unsigned)curva[BAT_PUNTOS - 1]);
+    // Con la curva propia, el porcentaje sale del tiempo que quedaba: a mitad de la descarga, ~50 %.
+    BatConfig c = bat_cfg_prueba();
+    memcpy(c.curva, curva, sizeof(curva));
+    c.curva_ok = 1;
+    BatEstado e;
+    bat_reiniciar(e, c);
+    bat_leer_varias(e, mv[(N - BAT_CAL_MARGEN) / 2], false, 1000, 3);
+    if (e.pct < 45 || e.pct > 55) return mal(d, n, TXT(BAT_P_CURVA_MITAD), (int)e.pct);
+    // No valen: corta, sin bajar o con demasiados huecos.
+    if (bat_calcular_curva(mv, 50, curva, trabajo)) return mal(d, n, TXT(BAT_P_CURVA_CORTA));
+    for (size_t i = 0; i < N; i++) mv[i] = 3900;
+    if (bat_calcular_curva(mv, N, curva, trabajo)) return mal(d, n, TXT(BAT_P_CURVA_PLANA));
+    for (size_t i = 0; i < N; i++) mv[i] = (i % 2) ? 0 : (uint16_t)(4050 - (750 * i) / (N - 1));
+    if (bat_calcular_curva(mv, N, curva, trabajo)) return mal(d, n, TXT(BAT_P_CURVA_HUECOS));
+    // Las líneas del archivo: «minuto;mV».
+    uint32_t mi = 0, v = 0;
+    if (!bat_leer_linea(NO_T("12;3950\n"), &mi, &v) || mi != 12 || v != 3950 || bat_leer_linea(NO_T("x;1"), &mi, &v) ||
+        bat_leer_linea(NO_T("12;3950;9"), &mi, &v) || bat_leer_linea(NO_T("# Bateria"), &mi, &v))
+        return mal(d, n, TXT(BAT_P_LINEAS));
+    snprintf(d, n, TXT(BAT_P_CURVA_BIEN), (unsigned)N);
     return true;
 }
 
@@ -656,6 +789,9 @@ const Prueba PRUEBAS_UTILIDADES[] = {
     {TX_TEMPORIZADOR, 0, t_temporizador},
     {TX_SALIDA_Y_PUESTA_DE_SOL, 0, t_sol},
     {TX_ESTADO_DEL_EQUIPO_BATERIA_Y, 0, t_equipo_calculos},
+    {TX_BAT_P_NOMBRE_MEDIDA, 0, t_bat_medida},
+    {TX_BAT_P_NOMBRE_CABLE, 0, t_bat_cable_carga},
+    {TX_BAT_P_NOMBRE_CURVA, 0, t_bat_curva},
     {TX_DADOS_Y_MONEDA, 0, t_dados},
 };
 const size_t N_PRUEBAS_UTILIDADES = sizeof(PRUEBAS_UTILIDADES) / sizeof(PRUEBAS_UTILIDADES[0]);

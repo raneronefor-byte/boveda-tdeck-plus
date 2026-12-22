@@ -963,6 +963,48 @@ static bool w_pagina(char *d, size_t n)
     return campos >= 10 ? true : mal(d, n, TXT(SOLO_CAMPOS_HA_CAMBIADO_LA), campos);
 }
 
+// La respuesta DHCP directa: las cabeceras, comprobadas como lo haría quien la recibe.
+static bool w_dhcp(char *d, size_t n)
+{
+    static const uint8_t MAC[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55}, IP[4] = {192, 168, 4, 1};
+    static const uint8_t YO[6] = {0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE};
+    static const size_t TAMS[] = {240, 301, 548};   // (también uno impar)
+    uint8_t *f = (uint8_t *)mem_reservar(DHCP_CABECERAS + 600);
+    int paso = f ? 0 : 99;
+    for (size_t t : TAMS) {
+        if (paso) break;
+        uint8_t *m = f + DHCP_CABECERAS;
+        for (size_t i = 0; i < t; i++) m[i] = (uint8_t)(i * 7 + 3);
+        m[0] = 2, m[1] = 1, m[2] = 6;
+        memcpy(m + 28, YO, 6);
+        m[236] = 0x63, m[237] = 0x82, m[238] = 0x53, m[239] = 0x63;
+        if (!web_dhcp_marco(f, t, MAC, IP)) paso = 1;
+        else if (memcmp(f, YO, 6) || memcmp(f + 6, MAC, 6) || f[12] != 8 || f[13] != 0) paso = 2;
+        else if (f[14] != 0x45 || f[23] != 17 || (size_t)(f[16] * 256 + f[17]) != 28 + t || memcmp(f + 26, IP, 4)) paso = 3;
+        else if (f[35] != 67 || f[37] != 68 || (size_t)(f[38] * 256 + f[39]) != 8 + t) paso = 4;
+        if (paso) break;
+        // Las sumas de comprobación: todo sumado, con la suma dentro, da 0xFFFF.
+        uint32_t a = 0, b = 17 + 8 + (uint32_t)t;
+        for (size_t i = 14; i < 34; i += 2) a += f[i] * 256u + f[i + 1];
+        for (size_t i = 26; i < 34; i += 2) b += f[i] * 256u + f[i + 1];
+        for (size_t i = 34; i < 42 + t; i += 2) b += f[i] * 256u + (i + 1 < 42 + t ? f[i + 1] : 0u);
+        while (a >> 16) a = (a & 0xFFFF) + (a >> 16);
+        while (b >> 16) b = (b & 0xFFFF) + (b >> 16);
+        if (a != 0xFFFF || b != 0xFFFF) paso = 5;
+        // Lo que no es una respuesta DHCP no se envía.
+        m[0] = 1;
+        if (!paso && web_dhcp_marco(f, t, MAC, IP)) paso = 6;
+        m[0] = 2, m[239] = 0;
+        if (!paso && web_dhcp_marco(f, t, MAC, IP)) paso = 7;
+        m[239] = 0x63;
+        if (!paso && web_dhcp_marco(f, 239, MAC, IP)) paso = 8;
+    }
+    mem_liberar(f);
+    if (paso) return mal(d, n, TXT(WEB_P_DHCP_MAL), paso);
+    snprintf(d, n, TXT(WEB_P_DHCP_BIEN));
+    return true;
+}
+
 const Prueba PRUEBAS_WEB[] = {
     {TX_RED_CLAVE_DEL_WI_FI_Y_CONTRASENA, 0, w_claves},
     {TX_CODIGO_DEL_QR_DE_UN_SOLO_USO, 0, w_token},
@@ -985,5 +1027,6 @@ const Prueba PRUEBAS_WEB[] = {
     {TX_ENTRAR_CONTRASENA_WEB_O_CODIGO, 0, w_entrar},
     {TX_ENTRAR_APROBANDO_EN_EL_TDECK, 0, w_aprobar},
     {TX_LA_PAGINA_NO_GUARDA_NADA_EN_EL, 0, w_pagina},
+    {TX_WEB_P_DHCP_NOMBRE, 0, w_dhcp},
 };
 const size_t N_PRUEBAS_WEB = sizeof(PRUEBAS_WEB) / sizeof(PRUEBAS_WEB[0]);

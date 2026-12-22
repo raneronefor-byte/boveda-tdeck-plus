@@ -2374,7 +2374,9 @@ static void trabajos_paso()
         else guardado();
     }
     // 2) Lanzar lo pedido en cuanto la tarea de fondo esté libre.
-    if (s_pedido != TB_NADA && s_en_marcha == TB_NADA && !cripto_ocupado()) {
+    // (mientras el navegador descarga la copia de seguridad no se guarda nada: espera a que termine)
+    if (s_pedido != TB_NADA && s_en_marcha == TB_NADA && !cripto_ocupado() &&
+        !(s_pedido == TB_GUARDAR && ui_transferir_copia_en_marcha())) {
         Trabajo t = s_pedido;
         s_err_trabajo = err_ultimo();
         uint32_t n = (t == TB_CARGAR) ? cripto_lanzar_n(trabajo_cargar, &s_cargar)

@@ -189,6 +189,14 @@ bool web_apr_respuesta_espera(RespuestaWeb &r);
 // 200 {"aprobar":true|false}: cómo se entra en este T-Deck (lo pregunta la página al abrirse; no hace falta sesión).
 bool web_respuesta_modo(RespuestaWeb &r, bool aprobar);
 
+// --- Respuesta DHCP directa ----------------------------------------------------------------------------------
+// El servidor DHCP de ESP-IDF contesta en difusión, y por radio la difusión va sin confirmar ni repetir: si el
+// aparato no la oye, se queda sin dirección. La misma respuesta se envía además directa a quien la pidió (con
+// confirmación y repeticiones, como el resto). 'marco' tiene DHCP_CABECERAS bytes libres y detrás la respuesta de
+// 'n' bytes: rellena las cabeceras Ethernet, IP y UDP. false si no es una respuesta DHCP a una dirección Ethernet.
+#define DHCP_CABECERAS 42
+bool web_dhcp_marco(uint8_t *marco, size_t n, const uint8_t mac_ap[6], const uint8_t ip_ap[4]);
+
 // --- La página (web/index.html, app.js y estilo.css, metidas en el programa por web/generar_web.py) ---------
 // "/", "/index.html", "/app.js" y "/estilo.css" -> sus bytes y su tipo. nullptr si no existe (web_pagina.cpp).
 const uint8_t *web_archivo_pagina(const char *ruta, size_t *n, const char **tipo);
